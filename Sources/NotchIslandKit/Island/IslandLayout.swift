@@ -208,6 +208,8 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     /// One app in the gallery (`GalleryCell`: 6 + 48-pt icon + 4 + caption line + 6) and the space
     /// between rows: the gallery is exactly the user's number of rows tall, never a cut-off row.
     static let galleryCellHeight: CGFloat = 77
+    /// The gallery as a list: the system's Apps list's width (measured from its window, ~560 pt).
+    static let galleryListWidth: CGFloat = 560
     static let galleryRowSpacing: CGFloat = 4
     /// What's New's width against Settings'.
     static let whatsNewWidthShare: CGFloat = 0.8
@@ -434,6 +436,11 @@ nonisolated struct IslandLayout: Sendable, Equatable {
             // The panel's width times Siri's own factor, so Siri grows out of the header as wide.
             let panel = (size(for: .expanded(.home)).width * siri.widthFactor).rounded()
             let gallery = (Self.galleryColumnWidth(icon: siri.galleryIcon) * f * CGFloat(siri.galleryColumns)).rounded()
+            // The list: as narrow as the system's Apps list, whatever the grid's columns.
+            if room.isGallery, siri.galleryIsList {
+                return CGSize(width: min((Self.galleryListWidth * f).rounded(), screen.width - 2 * Self.settingsSideMargin),
+                              height: notch.height + page)
+            }
             return CGSize(
                 width: min(room.isGallery ? max(panel, gallery) : panel, screen.width - 2 * Self.settingsSideMargin),
                 height: notch.height + page

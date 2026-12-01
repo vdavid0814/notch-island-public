@@ -210,6 +210,16 @@ import Testing
         #expect(AssistantGallery.listIndex(from: 0, rows: 1, counts: [0, 4, 0]) == 1)
     }
 
+    @Test func theListIsNarrowerThanTheGrid() {
+        var layout = IslandLayout(notch: CGSize(width: 156, height: 28), scale: .standard)
+        let grid = layout.size(for: .assistant(.gallery))
+        layout.siri.galleryIsList = true
+        let list = layout.size(for: .assistant(.gallery))
+        #expect(list.width == IslandLayout.galleryListWidth)
+        #expect(list.width < grid.width)
+        #expect(list.height == grid.height)
+    }
+
     @Test func categoriesFallInTheSystemsGroups() {
         #expect(AssistantGallery.group(of: "public.app-category.developer-tools") == "Developer Tools")
         #expect(AssistantGallery.group(of: "public.app-category.finance") == "Productivity & Finance")

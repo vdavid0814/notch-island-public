@@ -162,7 +162,7 @@ nonisolated struct SiriSettings: Sendable, Equatable, Codable {
     /// The part of the settings that sizes Siri's window, for `IslandLayout`.
     var layout: SiriLayout {
         SiriLayout(widthFactor: CGFloat(widthFactor), listRows: listRows, galleryRows: galleryRows, galleryColumns: galleryColumns,
-                   galleryIcon: CGFloat(galleryIcon))
+                   galleryIcon: CGFloat(galleryIcon), galleryIsList: galleryLayout == .list)
     }
 
     /// The suggestions (⌘1–⌘7) that are switched on, in order.
@@ -191,6 +191,8 @@ nonisolated struct SiriLayout: Sendable, Equatable {
     var galleryColumns = 9
     /// The gallery's icon side (`SiriGalleryIconSize`).
     var galleryIcon: CGFloat = SiriGalleryIconSize.medium.points
+    /// The gallery as a list: narrower, as the system's (`IslandLayout.galleryListWidth`).
+    var galleryIsList = false
 }
 
 nonisolated enum SiriShortcut: String, Sendable, Codable, CaseIterable, Identifiable {

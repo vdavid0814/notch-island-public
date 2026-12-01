@@ -44,7 +44,7 @@ Clear now looks like Control Center, the shelf and Clipboard do much more, and t
 - **New volume card.** The island covers macOS's new volume card and leaves with it, over full-screen apps too.
 - **Icons follow macOS.** App icons in Spotlight and Usage by App change at once when you change the icon style in System Settings.
 - **Tour, in beta.** A step-by-step tour of Settings, in About ▸ Take the Tour. It never starts by itself.
-- **Apps as a list.** The … in Spotlight's field (where the microphone was) shows the App Gallery as a grid or as a list, as the system's Spotlight does: categories on top, the apps you used last in a row, then every app with its name. Also in Settings ▸ Spotlight ▸ App Gallery.
+- **Apps as a list.** The … in Spotlight's field (where the microphone was) shows the App Gallery as a grid or as a list, as the system's Spotlight does: in a narrower window, categories on top, the apps you used last in a row, then every app with its name. Also in Settings ▸ Spotlight ▸ App Gallery.
 - **Spotlight's cursor.** The insertion point in the field is white like the system's, not blue.
 - **Recent colors.** The color mixer keeps your recent colors in one row under the hex code.
 
