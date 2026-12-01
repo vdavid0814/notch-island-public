@@ -520,10 +520,6 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
         // (`IslandGlassStyle.appearsLight`), as the system draws its own.
         // A black pill at the notch's height keeps the dark appearance (white content on it).
         .environment(\.colorScheme, glassStyle.appearsLight(isDark: SystemAppearance.shared.glassIsDark) && !pillScheme ? .light : .dark)
-        // Light Mode on Clear (asked for, Dec 1): the bright text stays white, the dim (grey) text
-        // is black; the glass stays dark (`WidgetSurface`, `infoTileBackground`).
-        .modifier(DarkIslandText(isOn: glassStyle.usesDarkText(isDark: SystemAppearance.shared.glassIsDark,
-                                                               tint: SystemAppearance.shared.glassTint) && !pillScheme))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .overlay {
             // Liquid Glass's clear glass in Light Mode: a thin black edge round the island
@@ -544,20 +540,5 @@ extension AnyTransition {
     /// on battery, see `IslandRootView`).
     static func islandContent(reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : AnyTransition(.blurReplace)
-    }
-}
-
-/// Light Mode on Clear: the island's text dark (`IslandGlassStyle.usesDarkText`).
-private struct DarkIslandText: ViewModifier {
-    let isOn: Bool
-
-    func body(content: Content) -> some View {
-        if isOn {
-            content
-                .foregroundStyle(Color.white, Color.black, Color.black)
-                .environment(\.islandDarkText, true)
-        } else {
-            content
-        }
     }
 }

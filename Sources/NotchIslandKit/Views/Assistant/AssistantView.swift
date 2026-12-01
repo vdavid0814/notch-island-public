@@ -334,14 +334,14 @@ struct AssistantTile: View {
         self.side = side
     }
 
-    /// Light Mode on Clear (`islandDarkText`): the icon style's light variant, else its dark one,
-    /// as the island's own mode goes (asked for, Dec 1).
-    @Environment(\.islandDarkText) private var onLightIsland
+    @Environment(\.islandGlassStyle) private var glassStyle
 
     var body: some View {
         let look = SystemAppearance.shared.iconLook
         let tint = look.tint.map { Color(red: $0[0], green: $0[1], blue: $0[2]) } ?? .accentColor
-        let plate = plate(Self.variant(look.kind, light: onLightIsland), tint: tint)
+        // On Clear, the icon style's light or dark variant as the Mac's mode goes (asked for, Dec 1).
+        let kind = glassStyle == .liquidGlass ? Self.variant(look.kind, light: !SystemAppearance.shared.glassIsDark) : look.kind
+        let plate = plate(kind, tint: tint)
         RoundedRectangle(cornerRadius: side * 0.27, style: .continuous)
             .fill(plate.fill)
             .overlay {
@@ -358,8 +358,8 @@ struct AssistantTile: View {
             }
     }
 
-    /// The style's variant for the island's mode: Clear, Tinted and Default each have a light and a
-    /// dark one (System Settings ▸ Appearance), picked here by the island, not by the style's setting.
+    /// The style's variant for a mode: Clear, Tinted and Default each have a light and a dark one
+    /// (System Settings ▸ Appearance), picked here by the Mac's mode, not by the style's setting.
     static func variant(_ kind: IconLook.Kind, light: Bool) -> IconLook.Kind {
         switch kind {
         case .regular, .dark: light ? .regular : .dark

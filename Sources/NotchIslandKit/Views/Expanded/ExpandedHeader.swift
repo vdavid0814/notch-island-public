@@ -35,26 +35,6 @@ struct ExpandedHeader: View {
         }
         // Header controls are sized by the notch-height band, whatever the island scale.
         .controlSize(Metrics.Control.size(fittingBand: height))
-        // On the notch's black band, light controls whatever the island's text (`islandDarkText`).
-        .modifier(HeaderOnBand(isOn: headerOnNotchBand))
-    }
-
-    @Environment(\.headerOnNotchBand) private var headerOnNotchBand
-}
-
-/// The header on the notch's black band: drawn dark, its controls white, in Light Mode on Clear too.
-private struct HeaderOnBand: ViewModifier {
-    let isOn: Bool
-
-    func body(content: Content) -> some View {
-        if isOn {
-            content
-                .environment(\.colorScheme, .dark)
-                .environment(\.islandDarkText, false)
-                .foregroundStyle(Color.white, Color.white.opacity(0.6), Color.white.opacity(0.4))
-        } else {
-            content
-        }
     }
 }
 

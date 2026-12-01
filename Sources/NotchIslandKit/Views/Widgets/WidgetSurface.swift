@@ -36,15 +36,12 @@ struct WidgetSurface: View {
             // (`IslandGlassStyle.plateGlass`), the glass's own tint, so the glass stays glass.
             let plate = IslandGlassStyle.plateGlass(strength: strength)
             shape.fill(.black.opacity(plate.dim)).glassEffect(plate.glass, in: shape)
-                // The glass as in Dark Mode, whatever the text's scheme (`islandDarkText`).
-                .environment(\.colorScheme, .dark)
         case .tinted where onCenterGlass:
             // Its colour in the glass, as strong as its strength (`IslandGlassStyle.tintedGlass`);
             // automatic: black at 15 % (`centerAutomaticColour`).
             let color = widget.backgroundColor?.color ?? IslandGlassStyle.centerAutomaticColour
             shape.fill(.black.opacity(IslandGlassStyle.tileDim))
                 .glassEffect(IslandGlassStyle.tintedGlass(color, strength: IslandGlassStyle.centerTintedStrength(widget)), in: shape)
-                .environment(\.colorScheme, .dark)
         case .plate:
             // 0.4, its default, is the plate it always was.
             shape.fill(.white.opacity(0.28 * strength))
