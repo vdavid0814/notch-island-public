@@ -78,20 +78,20 @@ struct WhatsNewHighlights: View {
         VStack(spacing: 10) {
             Text(verbatim: "NotchIsland \(notes.version)")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                .islandText(0.85)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(.white.opacity(0.1), in: .capsule)
                 .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
             Text("What's \(Text("New").foregroundStyle(LinearGradient(colors: [.cyan, .blue, .purple], startPoint: .leading, endPoint: .trailing)))")
                 .font(.system(size: 48, weight: .bold))
-                .foregroundStyle(.white)
+                .islandText()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             if !notes.summary.isEmpty {
                 Text(notes.summary)
                     .font(.system(size: 14.5))
-                    .foregroundStyle(.white.opacity(0.68))
+                    .islandText(0.68)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .padding(.horizontal, 12)
@@ -123,7 +123,7 @@ private struct HighlightTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text(highlight.title)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                .islandText(0.85)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -234,11 +234,11 @@ private struct Gauge: View {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(verbatim: value).font(.system(size: diameter * 0.26, weight: .bold, design: .rounded))
                     Text(verbatim: unit).font(.system(size: diameter * 0.1, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .islandText(0.7)
                 }
-                .foregroundStyle(.white)
+                .islandText()
                 if !note.isEmpty {
-                    Text(note).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.55))
+                    Text(note).font(.system(size: 11.5)).islandText(0.55)
                 }
             }
         }
@@ -259,7 +259,7 @@ private struct Bars: View {
                 VStack(spacing: 5) {
                     Text(verbatim: bar.value)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .islandText(0.85)
                         .lineLimit(1)
                         .fixedSize()
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -270,7 +270,7 @@ private struct Bars: View {
                         .shadow(color: index == bars.count - 1 ? bar.tint.opacity(0.4) : .clear, radius: 8, y: 3)
                     Text(verbatim: bar.label)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .islandText(0.55)
                 }
             }
         }

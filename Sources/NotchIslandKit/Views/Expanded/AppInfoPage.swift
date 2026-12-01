@@ -202,7 +202,7 @@ struct InfoCardGrid: View {
                         InfoWidget(title: card.title, symbol: card.symbol, tint: card.tint) {
                             Text(card.detail)
                                 .font(.system(size: 14.5))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .islandText(0.72)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .infoColumns()
@@ -277,7 +277,7 @@ struct InfoWidget<Content: View>: View {
                     if let symbol {
                         Image(systemName: symbol).foregroundStyle(tint)
                     }
-                    Text(title).foregroundStyle(.white.opacity(0.78))
+                    Text(title).islandText(0.78)
                 }
                 .font(.system(size: 16, weight: .semibold))
             }
@@ -307,6 +307,7 @@ private struct InfoTileBackground: ViewModifier {
             .background {
                 if onCenterGlass {
                     shape.fill(.black.opacity(IslandGlassStyle.tileDim)).glassEffect(IslandGlassStyle.controlCenterGlass, in: shape)
+                        .environment(\.colorScheme, .dark)
                 } else {
                     shape.fill(.white.opacity(0.07))
                 }
@@ -329,12 +330,12 @@ struct InfoStat: View {
         InfoWidget(title: title, symbol: symbol, tint: tint) {
             Text(value)
                 .font(.system(size: rowHeight == nil ? 46 : 38, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+                .islandText()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(detail)
                 .font(.system(size: 14.5))
-                .foregroundStyle(.white.opacity(0.68))
+                .islandText(0.68)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -355,10 +356,10 @@ struct InfoLine: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .islandText()
                 Text(detail)
                     .font(.system(size: 14.5))
-                    .foregroundStyle(.white.opacity(0.68))
+                    .islandText(0.68)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -427,11 +428,11 @@ private struct EnergyInfo: View {
                             HStack(spacing: 10) {
                                 Text(part.title)
                                     .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .islandText()
                                     .frame(width: 140, alignment: .leading)
                                 Text(part.detail)
                                     .font(.system(size: 14))
-                                    .foregroundStyle(.white.opacity(0.6))
+                                    .islandText(0.6)
                                     .frame(width: 90, alignment: .leading)
                                 GeometryReader { proxy in
                                     Capsule()
@@ -441,7 +442,7 @@ private struct EnergyInfo: View {
                                 .frame(height: 8)
                                 Text(verbatim: part.joules.formatted(.number.precision(.fractionLength(part.joules < 1 ? 1 : 0))) + " J")
                                     .font(.system(size: 14, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.75))
+                                    .islandText(0.75)
                                     .frame(width: 44, alignment: .trailing)
                             }
                         }
@@ -462,7 +463,7 @@ private struct EnergyInfo: View {
                 InfoWidget(title: String(localized: "How it was measured"), symbol: "ruler.fill", tint: .white.opacity(0.7)) {
                     Text("On a MacBook Pro M5 in October 2026. Your Mac will differ. Not counted: music bars following the music, an anchored window and time in Settings.")
                         .font(.system(size: 14.5))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .islandText(0.68)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .infoColumns()

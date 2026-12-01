@@ -190,6 +190,12 @@ nonisolated enum IslandGlassStyle: String, Sendable, CaseIterable, Identifiable,
         }
     }
 
+    /// Whether the island's text is dark: Liquid Glass in Light Mode, short of the slider's frosted
+    /// end (asked for, Dec 1): grey text black, white text white, the glass itself as in Dark Mode.
+    func usesDarkText(isDark: Bool, tint: Double) -> Bool {
+        self == .liquidGlass && !isDark && tint < Self.frostedFrom
+    }
+
     /// Whether a pill at the notch's height is solid black, its glass off: Fade (its shade is black
     /// there) and Liquid Glass, in Dark and Light Mode (asked for, October 13).
     func blacksNotchPill(isDark: Bool) -> Bool { self == .fade || self == .liquidGlass }
@@ -249,6 +255,9 @@ extension EnvironmentValues {
     /// The island's widgets on Control Center's glass (`IslandGlassStyle.widgetsOnCenterGlass`).
     /// Set by the island alone: pictures and Settings keep the plates.
     @Entry var widgetsOnCenterGlass = false
+    /// Liquid Glass in Light Mode (asked for, Dec 1): the island's dim (grey) text black, its bright
+    /// text white (`IslandGlassStyle.usesDarkText`, `islandText`).
+    @Entry var islandDarkText = false
     /// Settings' Background blur (`Preferences.islandBlur`), set at the island's root.
     @Entry var islandBlurAmount: Double = Preferences.defaultIslandBlur
 }
@@ -779,4 +788,21 @@ extension EnvironmentValues {
     @Entry var outlinesIslandText = false
     /// The header band lies on black (`IslandNotchBand`): its controls are drawn for a dark surface.
     @Entry var headerOnNotchBand = false
+}
+
+extension View {
+    /// Text drawn white at `opacity` on the island: in Light Mode on Clear (`islandDarkText`) white
+    /// (0.75 and up) stays white and the greyer whites are black (asked for, Dec 1).
+    func islandText(_ opacity: Double = 1) -> some View {
+        modifier(IslandTextColor(opacity: opacity))
+    }
+}
+
+private struct IslandTextColor: ViewModifier {
+    let opacity: Double
+    @Environment(\.islandDarkText) private var darkText
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(darkText ? (opacity >= 0.75 ? Color.white : Color.black) : Color.white.opacity(opacity))
+    }
 }

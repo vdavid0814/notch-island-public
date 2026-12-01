@@ -31,6 +31,7 @@ struct WidgetLabel<Plain: View>: View {
     @ViewBuilder let plain: () -> Plain
 
     @Environment(\.isElementEditing) private var isEditing
+    @Environment(\.islandDarkText) private var darkText
     @Environment(\.inkText) private var inkText
     @Environment(\.linePreview) private var linePreview
     @Environment(\.widgetShape) private var widgetShape
@@ -159,7 +160,10 @@ struct WidgetLabel<Plain: View>: View {
 
     private func color(_ color: TextStyle.TextColor) -> AnyShapeStyle {
         switch color {
-        case .automatic: automaticColor.map { AnyShapeStyle($0) } ?? (isSecondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+        // Light Mode on Clear (`islandDarkText`): the bright text white, the dim one black (asked for, Dec 1).
+        case .automatic: automaticColor.map { AnyShapeStyle($0) }
+            ?? (darkText ? AnyShapeStyle(isSecondary ? Color.black : Color.white)
+                : isSecondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
         case .custom(let rgb): AnyShapeStyle(rgb.color)
         case .artwork: AnyShapeStyle(model.media.artworkColor.map { Color($0) } ?? .islandAccent)
         }

@@ -334,10 +334,14 @@ struct AssistantTile: View {
         self.side = side
     }
 
+    /// Light Mode on Clear (`islandDarkText`): the icon style's light variant, else its dark one,
+    /// as the island's own mode goes (asked for, Dec 1).
+    @Environment(\.islandDarkText) private var onLightIsland
+
     var body: some View {
         let look = SystemAppearance.shared.iconLook
         let tint = look.tint.map { Color(red: $0[0], green: $0[1], blue: $0[2]) } ?? .accentColor
-        let plate = plate(look.kind, tint: tint)
+        let plate = plate(Self.variant(look.kind, light: onLightIsland), tint: tint)
         RoundedRectangle(cornerRadius: side * 0.27, style: .continuous)
             .fill(plate.fill)
             .overlay {
@@ -354,6 +358,16 @@ struct AssistantTile: View {
             }
     }
 
+    /// The style's variant for the island's mode: Clear, Tinted and Default each have a light and a
+    /// dark one (System Settings ▸ Appearance), picked here by the island, not by the style's setting.
+    static func variant(_ kind: IconLook.Kind, light: Bool) -> IconLook.Kind {
+        switch kind {
+        case .regular, .dark: light ? .regular : .dark
+        case .clearLight, .clearDark: light ? .clearLight : .clearDark
+        case .tintedLight, .tintedDark: light ? .tintedLight : .tintedDark
+        }
+    }
+
     private func plate(_ kind: IconLook.Kind, tint: Color) -> (fill: AnyShapeStyle, symbol: AnyShapeStyle, rim: Color?) {
         func down(_ top: Color, _ bottom: Color) -> AnyShapeStyle {
             AnyShapeStyle(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
@@ -362,7 +376,8 @@ struct AssistantTile: View {
         case .regular: (fill, AnyShapeStyle(.white), nil)
         case .dark: (down(Color(white: 0.2), Color(white: 0.1)), fill, nil)
         case .clearDark: (down(.white.opacity(0.2), .white.opacity(0.13)), AnyShapeStyle(.white.opacity(0.85)), .white.opacity(0.14))
-        case .clearLight: (down(.white.opacity(0.72), .white.opacity(0.52)), AnyShapeStyle(.black.opacity(0.55)), .white.opacity(0.6))
+        // As macOS draws Clear in Light Mode: a mid grey, the symbol white (the user's picture, Dec 1).
+        case .clearLight: (down(.black.opacity(0.2), .black.opacity(0.3)), AnyShapeStyle(.white), .white.opacity(0.35))
         case .tintedDark: (down(tint.opacity(0.36), tint.opacity(0.2)), AnyShapeStyle(tint), tint.opacity(0.3))
         case .tintedLight: (AnyShapeStyle(tint.gradient), AnyShapeStyle(.white), nil)
         }
