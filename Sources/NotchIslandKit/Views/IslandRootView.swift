@@ -359,6 +359,8 @@ private struct IslandContent: View {
                 .animation(Motion.content, value: isCamera)
         case .assistant:
             AssistantView()
+                // Its text black on Clear in Light Mode (`lightClearText`).
+                .lightClearText()
         case .settings:
             IslandSettingsView()
         }

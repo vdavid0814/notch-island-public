@@ -780,3 +780,21 @@ extension EnvironmentValues {
     /// The header band lies on black (`IslandNotchBand`): its controls are drawn for a dark surface.
     @Entry var headerOnNotchBand = false
 }
+
+extension View {
+    /// Spotlight's and the shelf's text black on Clear in Light Mode (asked for, Dec 1): drawn in the
+    /// light scheme there, so the system's text roles (and the field's) come out dark.
+    func lightClearText() -> some View {
+        modifier(LightClearText())
+    }
+}
+
+private struct LightClearText: ViewModifier {
+    @Environment(\.islandGlassStyle) private var style
+
+    func body(content: Content) -> some View {
+        let isOn = style == .liquidGlass && !SystemAppearance.shared.glassIsDark
+            && SystemAppearance.shared.glassTint < IslandGlassStyle.frostedFrom
+        content.environment(\.colorScheme, isOn ? .light : .dark)
+    }
+}

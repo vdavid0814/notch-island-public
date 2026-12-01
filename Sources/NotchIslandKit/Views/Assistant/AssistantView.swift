@@ -520,7 +520,8 @@ private struct PickBox<Icon: View>: View {
                 icon()
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(isHovered || isMarked ? 1 : 0.8))
+                    // The scheme's text colour: white, or black on Clear in Light Mode (`lightClearText`).
+                    .foregroundStyle(Color.primary.opacity(isHovered || isMarked ? 1 : 0.8))
                     .lineLimit(1)
             }
             // The caption's line reaches below its letters: a point lower, the icon's top is as far
