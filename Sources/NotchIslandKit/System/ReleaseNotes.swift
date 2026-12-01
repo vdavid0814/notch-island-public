@@ -190,7 +190,7 @@ nonisolated struct ReleaseNotes: Sendable {
             Item(symbol: "circle.fill", tint: .gray, title: String(localized: "Black by default"),
                  detail: String(localized: "Picking Clear makes Color backgrounds black at 20 %.")),
             Item(symbol: "sun.max.fill", tint: .yellow, title: String(localized: "Light Mode too"),
-                 detail: String(localized: "Clear looks the same in Light and Dark Mode, as Control Center does.")),
+                 detail: String(localized: "The same glass in both modes. In Light Mode, Spotlight and the shelf read in black.")),
             Item(symbol: "capsule.fill", tint: .gray, title: String(localized: "Fade for volume"),
                  detail: String(localized: "On Clear, the volume, brightness and AirPods cards keep the Fade look.")),
             Item(symbol: "speaker.wave.2.fill", tint: .cyan, title: String(localized: "New volume card"),
