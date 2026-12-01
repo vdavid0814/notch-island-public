@@ -365,3 +365,133 @@ extension View {
         self.flight = flight
     }
 }
+
+/// The island's content growing out of the notch as it opens, and drawing back into it as it closes,
+/// moved by the render server.
+///
+/// The outline alone used to carry the opening: the panel (kept or built ahead) was simply there
+/// and the growing outline uncovered it, so its widgets stood still, full size, while the island
+/// sprang around them. Here each of the content's item layers starts a little smaller, pulled
+/// towards the notch, and springs into place as it fades in — the content arrives with the island
+/// instead of being uncovered by it. Closing, the items draw back towards the notch as SwiftUI
+/// fades them. Only Core Animation's additive animations on the items' own layers: nothing of
+/// SwiftUI's runs for it, and no frame is dropped.
+@MainActor final class IslandRevealMotion {
+    static let shared = IslandRevealMotion()
+    static let key = "ni.reveal"
+    /// The items' size at the start of an opening (and the end of a closing), as a share of theirs.
+    static let openScale: CGFloat = 0.9
+    static let closeScale: CGFloat = 0.94
+
+    private struct Flight {
+        let start: CFTimeInterval
+        let duration: CFTimeInterval
+    }
+
+    private var flight: Flight?
+    /// Where the items converge: the island's top centre, in the hosting view's layer.
+    weak var hostingLayer: CALayer?
+
+    /// The island opens: the items SwiftUI draws in this update (and those it adds while the spring
+    /// runs) grow out of the notch. `duration`: the user's open length.
+    func open(duration: CFTimeInterval) {
+        flight = Flight(start: CACurrentMediaTime(), duration: duration)
+    }
+
+    /// The island closes: what is shown now draws back towards the notch while it fades.
+    func close(duration: CFTimeInterval) {
+        flight = nil
+        let items = (LeafLayers.between(.panelBegin, .panelEnd) ?? []) + (LeafLayers.between(.contentBegin, .contentEnd) ?? [])
+        let length = min(0.22, max(0.14, duration * 0.4))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for item in items where item.opacity > 0 {
+            guard let pull = pull(for: item, scale: Self.closeScale) else { continue }
+            let timing = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.9, 0.6)
+            let scale = CABasicAnimation(keyPath: "transform.scale")
+            scale.isAdditive = true
+            scale.fromValue = 0
+            scale.toValue = Self.closeScale - 1
+            let move = CABasicAnimation(keyPath: "position")
+            move.isAdditive = true
+            move.fromValue = NSValue(point: .zero)
+            move.toValue = NSValue(point: pull)
+            for animation in [scale, move] {
+                animation.duration = length
+                animation.timingFunction = timing
+                animation.fillMode = .forwards
+            }
+            item.add(scale, forKey: Self.key + ".scale")
+            item.add(move, forKey: Self.key + ".move")
+        }
+        CATransaction.commit()
+    }
+
+    /// After each of SwiftUI's updates (`IslandHostingView.layout`), while an opening runs.
+    func follow() {
+        // Only the items of the opening's first update: SwiftUI replaces some layers in later ones
+        // (a text redrawn, the pill's blur-replace), and each new one starting its fade again from
+        // nothing flickered (seen, Nov 24).
+        guard let flight else { return }
+        if CACurrentMediaTime() > flight.start + flight.duration * 0.5 {
+            self.flight = nil
+            return
+        }
+        let items = (LeafLayers.between(.panelBegin, .panelEnd) ?? []) + (LeafLayers.between(.contentBegin, .contentEnd) ?? [])
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for item in items where item.opacity > 0 {
+            guard let pull = pull(for: item, scale: Self.openScale) else { continue }
+            let scale = CASpringAnimation(perceptualDuration: flight.duration, bounce: 0.18)
+            scale.keyPath = "transform.scale"
+            scale.isAdditive = true
+            scale.fromValue = Self.openScale - 1
+            scale.toValue = 0
+            let move = CASpringAnimation(perceptualDuration: flight.duration, bounce: 0.18)
+            move.keyPath = "position"
+            move.isAdditive = true
+            move.fromValue = NSValue(point: pull)
+            move.toValue = NSValue(point: .zero)
+            for spring in [scale, move] {
+                spring.duration = spring.settlingDuration
+            }
+            item.add(Self.frozen(scale), forKey: Self.key + ".scale")
+            item.add(Self.frozen(move), forKey: Self.key + ".move")
+            // Faded in — unless the content swap's own fade is on it (`ContentSwapMotion`).
+            if item.animation(forKey: ContentSwapMotion.key) == nil {
+                // Additive, so whatever SwiftUI does to the item's opacity meanwhile (its own fades)
+                // is kept rather than overridden.
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.isAdditive = true
+                fade.fromValue = -1
+                fade.toValue = 0
+                fade.duration = flight.duration * 0.55
+                fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0.2, 1)
+                item.add(Self.frozen(fade), forKey: Self.key + ".fade")
+            }
+        }
+        CATransaction.commit()
+        self.flight = items.contains { $0.opacity > 0 } ? nil : flight
+    }
+
+    /// `demo/freeze`: held at that moment, as the island's springs are.
+    private static func frozen(_ animation: CAAnimation) -> CAAnimation {
+        guard let time = LeanSpring.frozenTime else { return animation }
+        animation.speed = 0
+        animation.timeOffset = time
+        animation.fillMode = .both
+        animation.isRemovedOnCompletion = false
+        return animation
+    }
+
+    /// How far `item` moves when the content around the island's top centre is at `scale`: the
+    /// items keep their places relative to each other, as if the whole content were scaled there.
+    private func pull(for item: CALayer, scale: CGFloat) -> CGPoint? {
+        guard let parent = item.superlayer, let host = hostingLayer,
+              let mark = LeafLayers.marks[.contentBegin]?.view?.layer, let markParent = mark.superlayer else { return nil }
+        let x = parent.convert(CGPoint(x: host.bounds.midX, y: 0), from: host).x
+        let y = parent.convert(mark.position, from: markParent).y
+        let factor = 1 - scale
+        return CGPoint(x: (x - item.position.x) * factor, y: (y - item.position.y) * factor)
+    }
+}

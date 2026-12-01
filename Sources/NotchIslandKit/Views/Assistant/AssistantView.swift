@@ -674,12 +674,13 @@ struct GalleryCell: View {
                     RoundedRectangle(cornerRadius: iconSize * 0.23, style: .continuous)
                         .fill(.white.opacity(0.08))
                         .padding(4)
-                        .task(id: "\(Int(drawnSize)) \(hit.url.path)") {
+                        .task(id: "\(Int(drawnSize)) \(hit.url.path) \(SystemAppearance.shared.iconLook)") {
                             icon = await AssistantIcons.thumbnail(for: hit, points: drawnSize)
                         }
                 }
             }
             .frame(width: iconSize, height: iconSize)
+            .onChange(of: SystemAppearance.shared.iconLook) { icon = nil }
             Text(hit.name)
                 .font(.caption)
                 .lineLimit(1)
@@ -770,6 +771,8 @@ struct RowView: View {
     }
 
     @ViewBuilder private var icon: some View {
+        // Read so a change of the system's icon style draws the icons again (`AssistantIcons.purgeAll`).
+        let _ = SystemAppearance.shared.iconLook
         switch row {
         case .category(let category):
             category.tile

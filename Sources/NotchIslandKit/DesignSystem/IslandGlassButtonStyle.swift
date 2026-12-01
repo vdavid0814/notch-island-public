@@ -116,9 +116,26 @@ extension View {
     /// `width`: the bar made that wide, its segments spread equally across it (never narrower than
     /// 90 % of its own width).
     func choiceBar(width: CGFloat? = nil) -> some View {
-        pickerStyle(.tabs)
+        modifier(ChoiceBar(width: width))
+    }
+}
+
+/// `choiceBar`'s bar, framed as wide as its probe measured it: told only through AppKit
+/// (`invalidateIntrinsicContentSize`), SwiftUI kept the bar's first width at the first opening of a
+/// page, and the spread segments hung past it — the first one cut off at the left until a click
+/// (the gallery's categories, Dec 1).
+private struct ChoiceBar: ViewModifier {
+    var width: CGFloat?
+    @State private var measured: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .pickerStyle(.tabs)
             .buttonBorderShape(.capsule)
-            .background(SegmentedControlRemeasure(width: width))
+            .background(SegmentedControlRemeasure(width: width) { measured = $0 })
+            // Only for a bar given a width: one sized by its own segments keeps following them
+            // (a bar whose segments change would otherwise stay at its old width).
+            .frame(width: width == nil ? nil : measured)
     }
 }
 
@@ -132,10 +149,13 @@ extension View {
 /// width): the bar reports it as its own, and SwiftUI lays it out so.
 private struct SegmentedControlRemeasure: NSViewRepresentable {
     var width: CGFloat?
+    /// The bar's width once measured and spread, for SwiftUI's frame.
+    var measured: (CGFloat) -> Void
 
     func makeNSView(context: Context) -> Probe { Probe() }
 
     func updateNSView(_ view: Probe, context: Context) {
+        view.measured = measured
         guard view.width != width else { return }
         view.width = width
         if view.window != nil { DispatchQueue.main.async { [weak view] in view?.remeasure() } }
@@ -143,6 +163,9 @@ private struct SegmentedControlRemeasure: NSViewRepresentable {
 
     final class Probe: NSView {
         var width: CGFloat?
+        var measured: ((CGFloat) -> Void)?
+        /// What was last told to `measured`.
+        private var told: CGFloat?
         /// The segments' widths as the bar measured them before any were set.
         private var natural: CGFloat?
         /// Tries left for a bar not laid out yet (one coming in with an animation has no size at
@@ -186,6 +209,12 @@ private struct SegmentedControlRemeasure: NSViewRepresentable {
                         if control.frame.width + 0.5 < control.intrinsicContentSize.width {
                             control.invalidateIntrinsicContentSize()
                         }
+                    }
+                    // The widest of them (stacked bars are made as wide): SwiftUI's frame for it.
+                    let wide = (controls.map(\.intrinsicContentSize.width).max() ?? 0).rounded(.up)
+                    if wide > 0, told.map({ abs($0 - wide) > 0.5 }) ?? true {
+                        told = wide
+                        measured?(wide)
                     }
                     return
                 }

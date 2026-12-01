@@ -7,6 +7,111 @@ Format: `YYYY-MM-DD hh:mm` — the decision. *Why.*
 
 ---
 
+- **2026-11-28 20:48** — The Camera widget's picture is one `AVCaptureVideoPreviewLayer` for the app
+  (`CameraCenter.previewLayer`), moved between the widget and the island's camera stages, never one
+  per view; the camera runs only while a view of it is shown (`attach`/`detach`), stopping 0.4 s after
+  the last one goes. *With a layer per view, the session rebuilt its capture graph at every add and
+  remove, and crossing the widget's and the island's it failed: the picture stayed black (seen live).*
+
+- **2026-11-24 11:54** — Withdraws today's liquid-card animation lines (black in place, fading with macOS's card,
+  the hold and stand-in, the drop home, the pill-end flow): put back to the flow as it was, keeping only the timing
+  and bug fixes (measured lifetimes, 150 ms gone, volume touches, leaving with macOS's card, sticky handover under
+  the notch, hover hold only with the pointer on the card). *Asked for: set aside for now; the animation work is
+  kept outside the code (`LiquidCard.swift.animated` in the session's scratchpad) if it is taken up again.*
+- **2026-11-24 11:36** — Replaces the line below: nothing of macOS's card may show, ever (asked for, Nov 24). The
+  liquid runs out of the notch while the cover's glass comes up at once where it lands, ahead of macOS's card; at the
+  end it holds, untouched, while macOS's card fades under it (~0.3 s, measured at 60 fps with NotchIsland quit), then
+  leaves on macOS's own measured curve. A 5 % white stand-in under the glass puts back the light macOS's card gives
+  as it comes and goes. All of it timed on the render server. *Measured: the cover now changes ±0.1 of 255 while
+  macOS's card goes under it (1.2 without the stand-in); `Task.sleep` timing held the liquid black for 0.4 s.*
+- **2026-11-24 11:04** — Replaces 10:45: the liquid still runs out of the notch to macOS's card and back, but the
+  cover's glass and content come and go as macOS's card does, at the same moments, over it: up from 93 % and clear
+  over 0.35 s as it comes up (~0.09 s after the change), down to 90 % and clear over 0.5 s as it fades (0.53 s before
+  its window goes, evenly, never ahead of macOS's), then a small drop left in the card's middle runs home. *Turned
+  black in place it looked wrong (asked for); faded on macOS's own 0.4 s curve, the end of macOS's fade still showed
+  alone for 0.25 s; a big drop gathering during the fade read as ours leaving first.*
+- **2026-11-24 10:45** — Away from the notch the cover leaves in step with macOS's card's fade: it turns to black liquid
+  in place over 0.22 s from 0.6 s before the card's window goes (as macOS's shrinks and fades under it), then runs
+  home 0.12 s before, when nothing of macOS's card is left. *Run home 0.33 s before, a 30 fps screen video showed a
+  faint ghost of macOS's icon and bar for 0.1 s after the cover had gone; now none.*
+- **2026-11-24 10:31** — The cover over macOS's card also shows over a full-screen app (macOS's card comes up there
+  too), counts macOS's card gone only after 150 ms missing (it swaps its window for 30–50 ms when its content
+  changes), restarts its time on a volume touch that moves nothing (a swipe at the end of the range), and leaves
+  with macOS's card rather than at the banner's own time. *Each was seen in the window list with the user: a bare
+  card in Safari's full screen, the noise-control cover gone 2 s early, covers leaving 0.7–1.5 s before the card.*
+- **2026-11-24 10:11** — macOS's volume card changed (368 × 150 window at level 2005, a 308 × 66 capsule with the
+  output's picture and 16 segments): the island finds both window sizes, covers at 2006, draws the new card. How long
+  each card stays is the median of the last seven seen, kept across launches (`SystemCardLifetimes`), from measured
+  defaults (volume 1.56 s, connection 4.48, noise control 4.55). *The old 3.0 s took the cover off the connection card
+  1.5 s early, and a running average let a card kept up by swipes that moved no volume (2.7–2.9 s) stretch the next.*
+- **2026-11-24 09:21** — The island's content grows out of the notch as it opens (and Siri out of the panel) and
+  draws back into it as it closes: additive scale, move and fade on the items' own layers, the first
+  update's items only (`IslandRevealMotion`). *Faded by replacing opacity, or on layers SwiftUI swaps in
+  later, it flickered; additive keeps SwiftUI's own fades. On the render server, so no frame is lost.*
+- **2026-11-10 12:00** — The tour keeps the settings as it starts, not at launch, and every tour from its
+  first step does (`AppModel.startTour`: after an update and About's Take the Tour); a step opened by its
+  link keeps nothing. A tour the app quit in puts them back at the next launch
+  (`AppSettingsStore.applyPending` reads `ni2.tour.restore`); a tour ended before it changed anything puts
+  nothing back, and its copy goes. *Kept at launch, the copy waited where no tour ran (a permission
+  missing) and a later tour put weeks-old settings back; quitting in the tour left the island empty; Take
+  the Tour emptied the island with nothing kept.*
+- **2026-11-07 18:10** — In the tour, Now Playing's title and artist are as wide as its progress line
+  (179), and a step with an outline has an It Fits button, the part left as the user put it. *The user could
+  not get a button to count as on its outline; a hand does not hit a point or two on a small part.*
+- **2026-11-07 18:00** — The tour's Largest step counts the size the text comes to, not the number
+  stored. *A box too low for more leaves the slider at its top, which stores nothing: the step stood
+  at 15 pt and never went on (the user saw it).*
+- **2026-11-07 17:30** — The tour's last steps take Now Playing, Timer and Screen Recording (System
+  is as it comes) from as they come to the
+  developer's version by hand in Customize, every change a step of its own and nothing set for the user
+  (`TourBlueprint.look`; a step's link sets the steps before it, only to try it). A part to move or size
+  has its place outlined in the editor. *Asked for: nothing left out, no presets, after the rest of the
+  tour.* Left out as nothing shows: the cover's own place (To Edges decides it), lines set under Auto
+  lines, a colour kept for a plate or a symbol at Auto.
+- **2026-11-03 16:00** — A user from before (diagnostics' first launch or a Home board already stored)
+  who has not had this version of the tour (`SettingsTour.version`, `ni2.tour.version`) gets it at the
+  next launch, in What's New's place: every setting is saved first as "Before the Tour" and opened again
+  once the tour ends (last step, End Tour or Settings closed), the app restarting with it. A new user
+  gets neither. The tour's two keys are no settings, so putting the backup back keeps the tour had.
+  *Asked for: the tour rebuilds the island, and someone updating should end up with their own again.*
+  Raise `SettingsTour.version` when the tour changes and users should see it again.
+- **2026-11-03 15:45** — The tour's dim cuts its parts out as one even-odd path. *As a shape each in an
+  overlay, with several parts a hole was drawn lower down (a band of Top Bar's list left clear).* No view
+  of the focus layer but its host may take a hit: an extra holder view under the host swallowed the
+  clicks the host lets through, and Settings' buttons stopped working.
+- **2026-11-03 14:45** — The tour's island step shows its panel even when the island's board has not
+  drawn the widget's anchors (after 1.2 s, without the ring; the island then takes the clicks), and a
+  switch by the widget's own title counts too. *A tester's run got no panel at all and was stuck until
+  the widget's own title was clicked; it could not be reproduced here.*
+- **2026-11-03 14:25** — The colour mixer's recent colours are one row under the hex code (in a narrow
+  panel still under the basic colours); the spectrum keeps its size. *As a grid under the basic colours
+  they made Button Colour's box scroll.*
+- **2026-11-03 14:05** — That light blur is the system's within-window blur turned down (its
+  backdrop's Gaussian alone, radius 1, sampled at full pixels instead of an eighth), masked off the part;
+  replaces 13:40's masked variable blur. *That one softened the part too (the user saw it); a filter of
+  the app's own and a layer's background filters were not drawn by the window server at all.*
+- **2026-11-03 13:40** — A hands-on tour step blurs Settings a little round its part (a masked
+  variable blur, the part left clear to click), not only dims it. *Asked for; the part must stay sharp
+  and live, so a whole-layer blur would not do.*
+- **2026-11-03 13:20** — The tour's Usage and Energy step runs on the island itself: Settings closes,
+  the island opens on the tour's page and stays, the screen round it is blurred by a panel's material
+  (masked off the island with a soft edge), and the island blurs itself less, by its own views,
+  Usage by App excepted. *The user wanted the screen blurred and the island less so; the material's mask
+  only mixes the blur with the sharp screen, which read as a haze, not as a lighter blur.*
+- **2026-11-03 13:20** — The tour no longer changes Settings' page itself: it rings the page's row and
+  waits for the click (a step's link still opens the page). *The user wanted that part done by hand too.*
+- **2026-11-03 13:20** — A step opened by its link (`notchisland://tour/…`) is set up to be done
+  (what it asks for undone first) instead of passed over as done already. *For trying any one step.*
+- **2026-11-02 23:25** — Size's Reset Size puts the page back at the size every page shares (its own
+  size taken away), not at what Size mode found when it was opened. *That was the size last used, so a
+  page made too tall stayed too tall.*
+- **2026-11-02 23:25** — Top Bar mode shows a page at the shared size: the page shown if it has it, else
+  the first that does, else the shelf, else a blank page (`WidgetStudio.showsBlankPage`); leaving the
+  mode shows the page from before. *A taller page pushed Top Bar's cards below the window: editing the
+  bar should never need scrolling.*
+- **2026-11-02 22:40** — The tour ends only by its End Tour button (Settings' corner) or its last step: a
+  click beside a step's part just nudges the part, and a card dragged and let go counts as its Add.
+  *Testers ended the tour by mistake with a stray click while dragging widgets.*
 - **2026-11-02 10:40** — Usage by App's sweeps run on the charger too (replaces 10-13 15:18's "no timer
   on the charger"): every 5 min from launch, each sweep's joules kept by day for Energy by App (its
   title, a glass button, switches; `WidgetConfig.energy`). A day's percents are scaled down to Daily
@@ -325,3 +430,13 @@ Format: `YYYY-MM-DD hh:mm` — the decision. *Why.*
 - **Since the start** — No repeating timers: every signal is pushed by the system; one-shot deadlines
   are cancellable and owned by one object. The `NSHostingView` is never the panel's content view, and
   the panel refuses any frame it did not stage. *Both came from a live crash; see ARCHITECTURE.md.*
+- Dec 1: "…" only on a button that asks something more (a confirmation, a file picker, macOS's prompt) and the menu bar's Settings…; a button that opens a page or System Settings has none. A choiceBar given a width is framed by SwiftUI at the probe's measured width (AppKit's invalidation alone was ignored at a page's first opening).
+- Dec 1: Clear in Dark Mode is Control Center's look: the island's body only what is behind it blurred (`CABackdropLayer`, 3.8 pt, 8 % black, no glass), each widget on SwiftUI's private `controlCenter` glass role (set on a copy of `.regular`, checked by its description, falls back to `.regular`), 5 % black, neutral grey. Chosen over lettered backgrounds beside Control Center itself; the public `regular` glass blurred letters away, `clear` left them sharp. Fade, Black, Light Mode, Settings pictures and widget snapshots unchanged.
+- Dec 1: the settings tour is a beta: it never starts by itself (the after-update start for users from before is gone), only Settings ▸ About ▸ Take the Tour, marked Beta (`BetaBadge`).
+- Dec 1: Clear in Dark Mode's look is adjustable without losing the glass: the plate's strength makes the widget glass smokier or more frosted, a tinted widget's colour goes into the glass's own tint (`plateGlass`, `tintedGlass`); Settings ▸ General ▸ Background blur (`ni2.islandBlur`, 0…1, squared to 0…60 pt, default 0.25 = the tuned 3.75 pt), shown only where it applies.
+- Dec 1: Background blur sits with a widget's Background settings (plate, colour, opacity), not under General: it is the whole island's, shown where it applies. Settings' Clear pictures retaken with the new look.
+- Dec 1: Clear is the same in Light and Dark Mode, as Control Center is: Light Mode's white frosted glass with black content, its black edge and edged grey bars (Oct 13) are gone (`appearsLight` false); Settings' light Clear pictures retaken.
+- Dec 1: Background blur also sits under General ▸ Appearance, shown while Clear is picked (the same setting as beside a widget's background).
+- Dec 1: on Clear a Colour background's automatic colour is black at 15 % (`centerAutomaticColour/Opacity`), a set colour or strength stays the user's. A change of the system's icon style empties the in-memory app icon caches (Spotlight, Usage by App) and the views draw them again; until then they stayed in the old style until a relaunch.
+- Dec 1: on Clear the volume, brightness and AirPods cards (banner, pill, over macOS's card, the liquid card) are drawn in Fade's look (`IslandGlassStyle.onLevelCards`).
+- Dec 1: picking Clear in Settings sets its own defaults: Background blur 20 %, every Colour background back to its automatic strength (20 % on Clear).

@@ -193,6 +193,8 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     /// The assistant below its header band: the search field, a list of hits and actions, or an
     /// answer. As wide as the expanded panel, so from the header's Siri button it grows downward.
     static let assistantPageHeight: CGFloat = 280
+    /// How much wider than the panel the camera's island grows (`ExpandedPage.camera`).
+    static let cameraGrowth: CGFloat = 1.3
     static let settingsSideMargin: CGFloat = 50
     static let settingsBottomMargin: CGFloat = 64
     static let settingsMaximum = CGSize(width: 1180, height: 740)
@@ -359,6 +361,19 @@ nonisolated struct IslandLayout: Sendable, Equatable {
         case .expanded(.update):
             return CGSize(width: max(notch.width + 2 * updateEar, Self.updateCardMinimumWidth),
                           height: notch.height + Self.recordingCardDetailHeight)
+        case .expanded(.camera):
+            // The camera's picture filling the island: larger than the panel it grew from, in the
+            // camera's 16:9, within the screen as Settings is.
+            let screen = screen == .zero ? Self.fallbackScreen : screen
+            let panel = size(for: .expanded(.home))
+            let width = min((panel.width * Self.cameraGrowth).rounded(), screen.width - 2 * Self.settingsSideMargin)
+            let height = min((width * 9 / 16).rounded(), screen.height - Self.settingsBottomMargin)
+            return CGSize(width: width, height: max(height, panel.height))
+        case .expanded(.cameraFull):
+            // Almost the whole screen: a margin round it as wide as the window's stage margin, so
+            // the window is exactly the screen's width while it grows.
+            let screen = screen == .zero ? Self.fallbackScreen : screen
+            return CGSize(width: screen.width - 2 * Self.stageMargin, height: screen.height - Self.stageMargin)
         case .expanded(.appInfo):
             // How it works and what it costs: a display as large as Settings.
             return size(for: .settings)

@@ -69,7 +69,9 @@ struct IslandRootView: View {
             let isOpaquePage = surfaceOf.isSettings
             // Over macOS's own cards (volume, AirPods, noise control) the fade's glass as well: their
             // lines lie on macOS's own, so nothing doubles where it clears (asked for).
-            let glassStyle = isOpaquePage ? IslandGlassStyle.black : model.effectiveGlassStyle
+            // Volume, brightness and AirPods on Clear: Fade's look (`IslandGlassStyle.onLevelCards`).
+            let glassStyle = isOpaquePage ? IslandGlassStyle.black
+                : IslandGlassStyle.isLevelCard(surfaceOf) ? model.effectiveGlassStyle.onLevelCards : model.effectiveGlassStyle
             let wantsGlass = !glassStyle.blacksNotchPill(isDark: SystemAppearance.shared.glassIsDark)
                 || outline.size.height > layout.notch.height + 0.5
             // On battery the content swaps with a plain cross-fade: the blur-replace costs about a
@@ -99,6 +101,7 @@ struct IslandRootView: View {
                 notch: IslandOutline(size: layout.notch, bottomRadius: layout.bottomRadius(for: .idle),
                                      shoulderRadius: layout.shoulderRadius(for: .idle)),
                 glassStyle: glassStyle,
+                blurAmount: model.preferences.islandBlur,
                 showsGlass: wantsGlass || isGlassRetired == false,
                 solidDepth: IslandLayout.overdraw + layout.notch.height,
                 fadeStretch: IslandLayout.liesOnSystemCard(surfaceOf) ? IslandFade.coveringStretch : 1,
@@ -323,6 +326,8 @@ private struct IslandContent: View {
     let presentation: IslandPresentation
     let thumbnails: ThumbnailCache
 
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         switch presentation {
         case .idle:
@@ -336,7 +341,22 @@ private struct IslandContent: View {
         case .expanded(.update):
             UpdateCard()
         case .expanded(let page):
-            ExpandedView(page: page, thumbnails: thumbnails)
+            // The camera grown into the island lies over the panel it grew from, which waits under
+            // it unseen (its board as it was, the widget's view of the camera kept): yellow and red
+            // only show it again.
+            let isCamera = page.isCamera
+            ExpandedView(page: isCamera ? model.camera.returnPage : page, thumbnails: thumbnails)
+                .opacity(isCamera ? 0 : 1)
+                .allowsHitTesting(!isCamera)
+                .overlay {
+                    if isCamera {
+                        CameraStageView(page: page)
+                            // Out of the notch, as the island's content opens: from the top, larger.
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.86, anchor: .top)),
+                                                    removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .top))))
+                    }
+                }
+                .animation(Motion.content, value: isCamera)
         case .assistant:
             AssistantView()
         case .settings:
@@ -390,6 +410,8 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
     /// The idle outline, where an emerging island starts.
     let notch: IslandOutline
     let glassStyle: IslandGlassStyle
+    /// Settings' Background blur (`Preferences.islandBlur`), for the glass under Clear in Dark Mode.
+    let blurAmount: Double
     let showsGlass: Bool
     /// The shade's solid black from the top (fade style).
     let solidDepth: CGFloat
@@ -489,6 +511,9 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
                         .fill(glassOn ? glassStyle.shoulderFill : .clear, style: FillStyle(eoFill: true))
                 }
                 .environment(\.islandGlassStyle, glassStyle)
+                .environment(\.islandBlurAmount, blurAmount)
+                .environment(\.widgetsOnCenterGlass, glassStyle.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
+                                                                                      tint: SystemAppearance.shared.glassTint))
                 .padding(.top, -IslandLayout.overdraw)
         }
         // The glass and its content in the Mac's appearance where the glass is Liquid Glass

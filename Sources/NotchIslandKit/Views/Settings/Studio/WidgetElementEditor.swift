@@ -181,6 +181,22 @@ struct WidgetElementEditor: View {
                     .opacity(isIn ? 1 : 0)
                     .allowsHitTesting(false)
             }
+            // The part a step of the tour wants picked: ringed here until it is; one to move or size,
+            // where it goes outlined.
+            .overlay {
+                if let look = model.tour.focus?.lookPart, let frame = currentFrames(of: shown)[look.part] {
+                    Color.clear
+                        .frame(width: frame.width * scale, height: frame.height * scale)
+                        .tourAnchor(spot: .editorPart(look.part))
+                        .position(x: origin.x + frame.midX * scale, y: origin.y + frame.midY * scale)
+                        .allowsHitTesting(false)
+                    if look.row == .place, !model.tour.hasChosen, let goal = tourGoal(look.part) {
+                        TourPartOutline(size: CGSize(width: goal.width * scale, height: goal.height * scale))
+                            .position(x: origin.x + goal.midX * scale, y: origin.y + goal.midY * scale)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
             .contentShape(Rectangle())
             .gesture(dragGesture(origin: origin))
             .finishingCancelledDrag(isDragging) { finish() }
@@ -408,6 +424,12 @@ struct WidgetElementEditor: View {
         parts.reduce(into: [:]) { result, entry in
             result[entry.key] = Self.whole(widget.drawn(entry.key, ink: entry.value, box: frames[entry.key] ?? entry.value))
         }
+    }
+
+    /// Where the tour's step wants `part`, in the widget's points.
+    private func tourGoal(_ part: ElementID) -> CGRect? {
+        if let box = frames[part], let goal = TourBlueprint.goalBox(part, of: widget.kind, layout: box, ink: parts[part]) { return goal }
+        return currentFrames(of: TourBlueprint.placed(part, on: widget))[part]
     }
 
     /// A part sized as `widget` has it, before its offset, on whole points.

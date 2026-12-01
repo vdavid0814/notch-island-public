@@ -61,7 +61,11 @@ nonisolated extension BannerKind {
     var showsWhileHidden: Bool {
         switch self {
         case .level, .levelPill: true
-        case .levelCovering, .power, .timerFinished, .dropTarget, .anchorTarget, .airPods, .displays, .trackTitle: false
+        // Over macOS's own card, which comes up over a full-screen app all the same: hiding it is
+        // the point (asked for, Nov 24 2026: in Safari's full screen macOS's card showed bare).
+        case .levelCovering: true
+        case .airPods: IslandLayout.coversAirPodsCard
+        case .power, .timerFinished, .dropTarget, .anchorTarget, .displays, .trackTitle: false
         }
     }
 }
@@ -239,6 +243,8 @@ nonisolated extension BannerKind {
         if page != nil, model.recorder.isRecording || model.updater.notice != nil { wantsPanelWhileRecording = true }
         if let page, model.island.page != page, model.availablePages.contains(page) || page == .whatsNew || page == .appInfo { model.island.show(page) }
         if pinned, !model.island.isPinned { model.island.isPinned = true }
+        // Closed on the camera's stage, the island opens again on the page the camera grew from.
+        if page == nil, !wantsExpanded, model.island.page.isCamera { model.island.page = model.camera.returnPage }
         // Opened without a page asked for, on one the user has since hidden from the picker: the
         // first page it offers.
         if page == nil, !wantsExpanded, !model.pickerPages.contains(model.island.page), let first = model.pickerPages.first {
@@ -270,9 +276,37 @@ nonisolated extension BannerKind {
         expand(page: .whatsNew, pinned: true, userInitiated: true)
     }
 
+    /// A page in Settings' place, kept open (the tour's step on the island itself,
+    /// `TourFocus.usageEnergy`): Settings closes as the page opens, one change of the island.
+    func showOverSettings(page: ExpandedPage) {
+        wantsSettings = false
+        expand(page: page, pinned: true, userInitiated: true)
+    }
+
     /// How NotchIsland works and what it costs (`AppInfoPage`), kept open the same way.
     func showAppInfo() {
         expand(page: .appInfo, pinned: true, userInitiated: true)
+    }
+
+    // MARK: Camera
+
+    /// The camera's stage (`ExpandedPage.camera`, `.cameraFull`) or the panel's page it grew from,
+    /// in the open panel, kept open (pinned: a click elsewhere closes it, as every pinned panel).
+    /// The page changes as SwiftUI animates it (not on the items' layers): the island's outline
+    /// grows out of the notch to the new size, the picture with it.
+    func showCamera(_ page: ExpandedPage) {
+        MainThrift.raise()
+        hoverDwell.cancel()
+        if !model.island.isPinned { model.island.isPinned = true }
+        if model.island.page != page { model.island.page = page }
+        if !wantsExpanded {
+            wantsExpanded = true
+            openWasUserInitiated = true
+        }
+        pointerHasVisited = pointerInside
+        closeTimer.cancel()
+        unvisitedTimer.cancel()
+        inputsChanged()
     }
 
     // MARK: Recording

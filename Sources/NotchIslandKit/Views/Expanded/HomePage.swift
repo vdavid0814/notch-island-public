@@ -10,7 +10,7 @@ struct HomePage: View {
     var body: some View {
         WidgetBoardView(board: model.boards.store(for: page).board, page: page)
             .contextMenu {
-                Button("Customize Island…", systemImage: "square.grid.3x2") {
+                Button("Customize Island", systemImage: "square.grid.3x2") {
                     model.studio.showPage(page)
                     model.showCustomize()
                 }

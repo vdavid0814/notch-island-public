@@ -37,6 +37,20 @@ struct AppUsageWidget: View {
     /// Rows until the user sets how many: three in a widget two cells tall, five in a taller one.
     static func count(_ widget: IslandWidget) -> Int { widget.config.count ?? (widget.frame.height <= 2 ? 3 : 5) }
 
+    /// Where the title is in the widget drawn `size` large (zoomed out as `ZoomedWidgetView` draws
+    /// it): the tour rings it on the stage, whose widgets are pictures with no views to find.
+    static func titleRect(_ widget: IslandWidget, size: CGSize) -> CGRect {
+        let scale = WidgetZoom.scale(span: widget.frame.size, size: size)
+        let laid = CGSize(width: size.width / scale, height: size.height / scale)
+        let padding = WidgetMetrics.padding(for: widget)
+        let inner = CGSize(width: max(0, laid.width - 2 * padding), height: max(0, laid.height - 2 * padding))
+        let points = titlePoints(inner: inner)
+        let text = (title(widget) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: points, weight: .semibold)])
+        // The mini capsule's own padding round the text.
+        let rect = CGRect(x: padding, y: padding, width: min(text.width + 16, inner.width), height: headerHeight(widget, inner: inner))
+        return CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
+    }
+
     static func headerHeight(_ widget: IslandWidget, inner: CGSize) -> CGFloat {
         guard widget.shows(.label) || widget.shows(.usageDay) else { return 0 }
         return (titlePoints(inner: inner) * 1.4).rounded(.up)
@@ -265,7 +279,12 @@ struct AppUsageIcon: View {
         return icon
     }
 
+    /// The system's icon style changed (`SystemAppearance.iconLook`): drawn again from the system.
+    static func forgetIcons() { icons = [:] }
+
     var body: some View {
+        // Read so a change of the system's icon style draws the icon again.
+        let _ = SystemAppearance.shared.iconLook
         if let path = row.path, !row.isSystem, !row.isUnmeasured {
             Image(nsImage: Self.icon(path))
                 .resizable()

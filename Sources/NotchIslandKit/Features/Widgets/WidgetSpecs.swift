@@ -52,6 +52,24 @@ nonisolated enum WidgetSpecs {
             texts: [.controlName, .controlStatus],
             buttons: [.controlButton]
         ),
+        // On or Off; on, its live picture in the widget's place, with the green button that grows
+        // it to fill the island (`CameraWidget`).
+        .camera: WidgetKindSpec(
+            title: "Camera", summary: "Turn the camera on to see yourself in the notch. The green button makes it larger.",
+            symbol: "video.fill", iconColors: [.rgb(0.4, 0.9, 0.45), .rgb(0.16, 0.7, 0.3)], category: .tools,
+            minimumSize: GridSize(width: 1, height: 1), defaultSize: GridSize(width: 3, height: 2),
+            maximumSize: GridSize(width: 4, height: 3),
+            elements: [
+                ElementSpec(.controlButton, "Button", symbol: "video", isRequired: true),
+                ElementSpec(.controlName, "Name", symbol: "textformat"),
+                ElementSpec(.controlStatus, "On or Off", symbol: "power"),
+            ],
+            movable: [.controlButton, .controlName, .controlStatus],
+            texts: [.controlName, .controlStatus],
+            buttons: [.controlButton],
+            settings: [.autoStart],
+            isAvailable: { CameraCenter.hasCamera }
+        ),
         // Siri opens; it has no state to show.
         .assistant: WidgetKindSpec(
             title: "Siri", summary: "Search apps and files, or ask Apple Intelligence, right in the notch.", symbol: "siri",

@@ -31,6 +31,8 @@ struct ControlWidget: View {
     static func isOn(_ control: WidgetControl, model: AppModel, picture: Bool) -> Bool {
         // A picture shows the recording as it starts: off.
         if control == .screenRecording { return !picture && model.recorder.isRecording }
+        // A picture shows the camera off, as it is until turned on.
+        if control == .camera { return !picture && model.camera.isOn }
         guard !control.isAction, let system = control.systemControl else { return false }
         return picture || model.controls.isOn(system)
     }
@@ -189,6 +191,7 @@ struct ControlWidget: View {
         case .system(let system): model.controls.toggle(system)
         case .assistant: model.perform(.assistant)
         case .screenRecording: model.perform(.toggleRecording)
+        case .camera: model.camera.toggle()
         }
     }
 

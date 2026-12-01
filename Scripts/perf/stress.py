@@ -58,7 +58,7 @@ CUSTOMIZE = tuple(float(v) for v in os.environ.get("CUSTOMIZE", "1122,431").spli
 DONE = tuple(float(v) for v in os.environ.get("DONE", "851,62").split(","))
 
 def customize_cycle():
-    # Settings ▸ Widgets with a widget picked: its Customize… button, then the editor's Done.
+    # Settings ▸ Widgets with a widget picked: its Customize button, then the editor's Done.
     move(*CUSTOMIZE, 6, 8); click(*CUSTOMIZE, hold=0.12); time.sleep(3.0)
     move(*DONE, 6, 8); click(*DONE, hold=0.12); time.sleep(3.0)
 

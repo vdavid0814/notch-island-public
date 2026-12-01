@@ -526,7 +526,9 @@ import SwiftUI
             hosting.afterLayout = {
                 PanelPageMotion.shared.follow()
                 ContentSwapMotion.shared.follow()
+                IslandRevealMotion.shared.follow()
             }
+            IslandRevealMotion.shared.hostingLayer = hosting.layer
         }
         self.panel = panel
         hostingView = hosting
@@ -542,12 +544,28 @@ import SwiftUI
         // Covering macOS's AirPods card: raised while ours grows, is shown and shrinks.
         if Self.covers(to) || Self.covers(from) { panel?.level = IslandPanel.coveringLevel }
         updateRestLine(for: to, fades: true)
+        reveal(from: from, to: to)
         guard let metrics else { return }
         let layout = model.layout
         let fromRect = StageGeometry.islandFrame(for: from, layout: stagedLayout ?? layout, metrics: metrics)
         let toRect = StageGeometry.islandFrame(for: to, layout: layout, metrics: metrics)
         grow(toCover: fromRect.union(toRect))
         if to.isSettings, !from.isSettings, !from.isIdle { crossFadeToSettings() }
+    }
+
+    /// The content grows out of the notch as the island opens (and as Siri grows out of the panel),
+    /// and draws back into it as it closes (`IslandRevealMotion`). Not into or out of Settings
+    /// (its own cross-fade), not under Reduce Motion.
+    private func reveal(from: IslandPresentation, to: IslandPresentation) {
+        guard ProcessInfo.processInfo.environment["NI_LAYER_MOTION"] != "0",
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              !from.isSettings, !to.isSettings else { return }
+        let duration = model.preferences.animationDuration
+        if (!from.isOpen && to.isOpen) || (to.isAssistant && !from.isAssistant) {
+            IslandRevealMotion.shared.open(duration: duration)
+        } else if from.isOpen, !to.isOpen {
+            IslandRevealMotion.shared.close(duration: duration)
+        }
     }
 
     /// Into Settings the island's content cross-fades on the render server, as one picture: the

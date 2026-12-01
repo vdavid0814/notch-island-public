@@ -36,6 +36,8 @@ import Observation
     let fans = FanCenter()
     /// The Screen Recording widget's recorder; the island shows it while it records.
     let recorder = ScreenRecorder()
+    /// The Camera widget's camera, on only while shown (`CameraCenter`).
+    let camera = CameraCenter()
     /// The saved movie in the screen's corner, as macOS shows its own recordings.
     @ObservationIgnored let recordingThumbnail = RecordingThumbnail()
     let levels = LevelsController()
@@ -48,6 +50,7 @@ import Observation
     /// Widgets on the black in Light Mode with Liquid Glass (`LightGlassBackdrop`).
     @ObservationIgnored private(set) var lightBackdrop: LightGlassBackdrop!
     let studio = WidgetStudio()
+    let tour = SettingsTour()
     let fullscreen = FullscreenMonitor()
     let assistant = AssistantModel()
     /// What the user copied, for Siri's Clipboard (⌘4).
@@ -81,9 +84,11 @@ import Observation
     var layout: IslandLayout { layout(for: island.page) }
 
     /// The island at `page`'s size: its own (`PageSize`), or every page's.
-    func layout(for page: ExpandedPage) -> IslandLayout {
-        let size = size(of: page)
-        return IslandLayout(notch: metrics?.notchSize ?? Self.fallbackNotchSize, scale: size.scale,
+    func layout(for page: ExpandedPage) -> IslandLayout { layout(for: size(of: page)) }
+
+    /// The island at `size`.
+    func layout(for size: PageSize) -> IslandLayout {
+        IslandLayout(notch: metrics?.notchSize ?? Self.fallbackNotchSize, scale: size.scale,
                             screen: metrics?.screenFrame.size ?? .zero, siri: preferences.siri.layout,
                             nowPlayingWidth: CGFloat(preferences.nowPlayingWidth),
                             trackTitleSize: CGFloat(preferences.trackTitleSize),
@@ -92,13 +97,46 @@ import Observation
                             settingsFillsLikeReference: DisplayProfile.isKnown(metrics))
     }
 
-    /// The island at the size of the page Settings ▸ Widgets shows and edits.
-    var studioLayout: IslandLayout { layout(for: studio.page) }
+    /// The island at the size of the page Settings ▸ Widgets shows and edits (Top Bar mode's blank
+    /// page: every page's size).
+    var studioLayout: IslandLayout {
+        studio.showsBlankPage ? layout(for: PageSize(panel: preferences.panel, scale: preferences.scale)) : layout(for: studio.page)
+    }
+
+    /// Top Bar mode on the island at the size every page shares, so the stage stays short and the
+    /// bars' cards under it are in sight without scrolling: the page shown if it has that size, or
+    /// the first page that does, or the shelf, or a blank page (`WidgetStudio.showsBlankPage`). As
+    /// the mode goes, the page shown before it again.
+    private func studioModeChanged(from old: WidgetStudio.Mode, to new: WidgetStudio.Mode) {
+        if new == .topBar {
+            studio.pageBeforeTopBar = studio.page
+            let pages = StudioPageBar.pages(self)
+            let shared = { (page: ExpandedPage) in self.preferences.pageSizes[page.rawValue] == nil }
+            let page = pages.contains(studio.page) && shared(studio.page) ? studio.page
+                : pages.first { $0.isBoard && shared($0) } ?? (availablePages.contains(.shelf) ? .shelf : nil)
+            studio.showsBlankPage = page == nil
+            if let page { showStudioPage(page) }
+        } else if old == .topBar {
+            studio.showsBlankPage = false
+            if let before = studio.pageBeforeTopBar, StudioPageBar.pages(self).contains(before) { showStudioPage(before) }
+            studio.pageBeforeTopBar = nil
+        }
+    }
+
+    /// `page` on the stage at once (in a mode switch's own turn), the shelf's card with it.
+    private func showStudioPage(_ page: ExpandedPage) {
+        let old = studio.page
+        guard page != old else { return }
+        studio.showPage(page)
+        if page == .shelf || old == .shelf { ShelfCardFade.set(isShown: page == .shelf) }
+    }
 
     /// A page's size: its own (set on it in Size), or every page's (`preferences.panel`, `.scale`).
     /// A page drawn otherwise (the shelf) takes every page's.
     func size(of page: ExpandedPage) -> PageSize {
-        preferences.pageSizes[page.rawValue] ?? PageSize(panel: preferences.panel, scale: preferences.scale)
+        // The camera's stages grow from the size of the page it was on.
+        let page = page.isCamera ? camera.returnPage : page
+        return preferences.pageSizes[page.rawValue] ?? PageSize(panel: preferences.panel, scale: preferences.scale)
     }
 
     /// The board's cells of `page`.
@@ -145,6 +183,33 @@ import Observation
         preferences.scale = size.scale
         preferences.pageSizes = [:]
         boards.follow(size.panel.grid)
+    }
+
+    /// The page Size shows back at the size every page shares, its own taken away (Reset Size): its
+    /// board on that grid, the columns it loses or gains shared between its sides.
+    func resetPageSize() {
+        let page = studio.page
+        guard pageHasOwnSize else { return }
+        let store = boards.store(for: page)
+        preferences.pageSizes[page.rawValue] = nil
+        let grid = panel(for: page).grid
+        store.follow(grid, leadingColumns: Self.leadingColumns(of: store.board, to: grid.columns))
+    }
+
+    /// Whether the page Size shows has a size of its own (Reset Size takes it away).
+    var pageHasOwnSize: Bool { preferences.pageSizes[studio.page.rawValue] != nil }
+
+    /// The columns `board` gains (or, negative, loses) at its leading side on its way to `columns`:
+    /// half of them, kept centred — and, losing some, so that none of its widgets is cut off where
+    /// that can be.
+    nonisolated static func leadingColumns(of board: WidgetBoard, to columns: Int) -> Int {
+        let change = columns - board.grid.columns
+        guard change < 0, !board.widgets.isEmpty else { return change / 2 }
+        let lost = -change
+        let first = board.widgets.map(\.frame.column).min() ?? 0
+        let end = board.widgets.map { $0.frame.column + $0.frame.width }.max() ?? board.grid.columns
+        let fewest = max(0, lost - (board.grid.columns - end)), most = min(lost, first)
+        return -(fewest <= most ? min(max(lost / 2, fewest), most) : lost / 2)
     }
 
     /// Whether some page's size differs from the one Size shows (Apply to All Pages would change it).
@@ -226,6 +291,16 @@ import Observation
     /// The board the Widgets stage shows and edits: the studio's page's.
     var editedWidgets: WidgetStore { boards.store(for: studio.page) }
 
+    /// Clear picked in Settings (asked for, Dec 1): it starts from its own defaults, the background
+    /// blur at 20 % and every Colour background at its automatic strength (20 % on Clear), whatever
+    /// they were set to before.
+    func pickClear() {
+        preferences.islandBlur = Preferences.defaultIslandBlur
+        boards.updateEveryWidget { widget in
+            if widget.background == .tinted, widget.backgroundOpacity != nil { widget.backgroundOpacity = nil }
+        }
+    }
+
     /// A new page of the user's, an empty board, at the picker's end; nil at the limit.
     @discardableResult
     func addPage(title: String? = nil, symbol: String = CustomPage.defaultSymbol) -> ExpandedPage? {
@@ -261,7 +336,20 @@ import Observation
     /// The page the panel shows: the one chosen, or home once that one is gone (the shelf switched
     /// off while it was the page).
     var panelPage: ExpandedPage {
-        island.page == .whatsNew || island.page == .appInfo || availablePages.contains(island.page) ? island.page : .home
+        island.page == .whatsNew || island.page == .appInfo || island.page.isCamera || availablePages.contains(island.page) ? island.page : .home
+    }
+
+    /// The camera at a stage of its own in the island (`ExpandedPage.camera`, `.cameraFull`), or
+    /// back on the panel's page it grew from: the island keeps open until it is closed.
+    func showCamera(_ page: ExpandedPage) {
+        if page.isCamera, !island.page.isCamera { camera.returnPage = island.page }
+        controller.showCamera(page)
+    }
+
+    /// Red: the camera off, the panel back as it was.
+    func closeCamera() {
+        camera.turnOff()
+        controller.showCamera(camera.returnPage)
     }
 
     /// Created at the end of `init` (it needs `self`) and never replaced, hence not observed.
@@ -314,6 +402,7 @@ import Observation
         studio.onCustomizingChange = { [unowned self] old in
             settingsHistory.moved(from: SettingsPlace(pane: settingsPane, customizing: old), to: settingsPlace)
         }
+        studio.onModeChange = { [unowned self] old, new in studioModeChanged(from: old, to: new) }
         assistant.onClose = { [weak self] in self?.controller.closeAssistant() }
         recorder.onStop = { [weak self] in self?.controller.recordingStopped() }
         recorder.onStart = { [weak self] in self?.recordingThumbnail.dismiss(animated: false) }
@@ -465,8 +554,9 @@ import Observation
         }
 
         // Just updated and a permission in use is missing (a copy signed differently): About shows
-        // which one, instead of features that silently do nothing.
-        // Otherwise what the new version brought, in the notch, until it is closed.
+        // which one, instead of features that silently do nothing. Otherwise what the new version
+        // brought, in the notch, until it is closed. The tour never comes by itself (a beta, Dec 1):
+        // only Settings ▸ About ▸ Take the Tour starts it.
         if updater.updatedFrom != nil {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(3))
@@ -575,6 +665,8 @@ import Observation
             showSettings()
         case .showSettingsPane(let pane):
             showSettings(pane: pane)
+        case .tour(let focus):
+            showTour(focus, byLink: true)
         case .showStorage:
             showSettings(pane: .about)
             // Once About is up, its drive opened, as a click on it does.
@@ -594,7 +686,7 @@ import Observation
             case .instance(let id): boards.page(containing: id) != nil ? id : nil
             }
             editWidget(id)
-            // Once Settings is up on the widget, its Customize, as the Customize… button does.
+            // Once Settings is up on the widget, its Customize, as the Customize button does.
             if let id { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.studio.customizing = id } }
         case .customize:
             showCustomize()
@@ -745,6 +837,460 @@ import Observation
 
     /// Settings grows out of the notch, on `pane` (none: General); without a notch screen (nothing
     /// to grow out of) it opens as a window.
+    /// The tour on `focus`, on its page of Settings (About's Take the Tour, `tour/…`); nil ends it.
+    /// By its link, the step is set up first to be done (`setUpTourStep`).
+    func showTour(_ focus: TourFocus?, byLink: Bool = false) {
+        // The battery page's steps only where there is a battery: on to Size without them.
+        if let focus, TourFocus.batteryPage.contains(focus), !BatteryAvailability.hasBattery { return showTour(.openSize, byLink: byLink) }
+        if let pane = focus?.pane {
+            // From one of the tour's pages to another, the tour shows the way and waits for the
+            // click (`SettingsFocusView`); otherwise — or opened by its link — Settings opens on it.
+            let leads = SettingsPresence.shared.isShown && tour.focus?.pane != nil && settingsPane != pane && !byLink
+            if !leads { showSettings(pane: pane) }
+        }
+        tour.choice = nil
+        if focus == .widgets, tour.focus != .widgets { emptyIslandForTour() }
+        if focus == .newPage {
+            // Room for it: the pages earlier tours made, gone with their widgets.
+            for page in preferences.header.customPages where page.title == Self.tourPageTitle { removePage(page.page) }
+            // No room for another page of the user's own (none of theirs is taken): on to Size without it.
+            if preferences.header.customPages.count >= CustomPage.limit { return showTour(.openSize) }
+            tour.page = nil
+            tour.pagesBefore = Set(preferences.header.customPages.map(\.page))
+            studio.customizing = nil
+        }
+        if byLink, let focus { setUpTourStep(focus) }
+        // Its page on the stage (made here where the tour came to the step by its link).
+        if focus?.isOnNewPage == true {
+            let page = tourPage()
+            if studio.page != page, studio.pendingPage != page { studio.showPage(page) }
+        }
+        // Its widget there first, where the tour came here without it; an elements step's tiles are
+        // in the widget's settings, which open as its Edit opens them.
+        if let focus, let kind = focus.needs {
+            let store = tourStore(for: focus)
+            if store.board.first(of: kind) == nil { place(kind, on: store) }
+            if !focus.elements.isEmpty, let id = store.board.first(of: kind)?.id { editingWidget = id }
+        }
+        // By its link, the steps before it on its widget done. Customize as the step has it: closed,
+        // the widget's settings open on its Customize; or open on the widget.
+        if byLink, let focus, let kind = focus.needs, !focus.isOnNewPage, let id = boards.home.board.first(of: kind)?.id {
+            let earlier = TourFocus.allCases.prefix { $0 != focus }
+            boards.home.update(id) { widget in earlier.forEach { TourBlueprint.dress(&widget, after: $0) } }
+        }
+        if let focus, let kind = focus.customizes, let id = boards.home.board.first(of: kind)?.id {
+            if focus.opensCustomize {
+                if studio.customizing != nil { studio.customizing = nil }
+                // On Home's widgets, from wherever the tour was (Top Bar mode, its battery page); the
+                // page changes a moment later, and the widget's settings open on Home's.
+                let elsewhere = studio.mode != .widgets || studio.page != .home
+                if studio.mode != .widgets { studio.mode = .widgets }
+                showStudioPage(.home)
+                DispatchQueue.main.asyncAfter(deadline: .now() + (elsewhere ? 0.45 : 0)) { [weak self] in
+                    guard let self, self.tour.focus == focus else { return }
+                    self.editingWidget = id
+                }
+            } else if studio.customizing != id {
+                studio.customizing = id
+            }
+        } else if byLink, studio.customizing != nil {
+            studio.customizing = nil
+        }
+        // What the stage's page is as its sizing begins: one row more, or a column, is the step's goal.
+        if focus?.resizes == true { tour.panelBefore = panel(for: studio.pendingPage ?? studio.page) }
+        // A step already as it asks (Size open already, Siri out, Shelf last, one page only to size):
+        // the one after it.
+        if let focus, !focus.resizes, tourGoal(focus) != nil { return showTour(focus.next) }
+        // Usage and Energy on the island itself, Settings closed; Settings again after it.
+        if focus == .usageEnergy {
+            controller.showOverSettings(page: tourPage())
+        } else if tour.focus == .usageEnergy {
+            TourIslandPanel.hide()
+            if focus?.pane == nil { controller.collapse() }
+        }
+        let ends = focus == nil && tour.focus != nil
+        tour.focus = focus
+        if focus == .usageEnergy { TourIslandPanel.show(model: self) }
+        if focus == .welcome { TourWelcomePanel.show(model: self) } else { TourWelcomePanel.hide() }
+        // Over the screen it shows at once; on Settings once the page is there (`SettingsFocusView`).
+        if let focus, focus.pane == nil { tourHeadlineShown(focus) }
+        // Ended (its last step, End Tour, Settings closed): the settings kept as it started back, once
+        // the tour has faded.
+        if ends { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.restoreAfterTour() } }
+    }
+
+    /// The tour from its first step (About's Take the Tour, the only way it starts): every setting kept
+    /// first, to be put back once it ends — the tour rebuilds the island. Not started where they
+    /// could not be kept. A step opened by its link, to try it, keeps nothing.
+    func startTour() {
+        guard keepSettingsForTour() else { return }
+        showTour(TourFocus.allCases.first)
+    }
+
+    /// Every setting as it is now kept as "Before the Tour", among the saved app settings, and named
+    /// as the one to put back (`SettingsTour.restoreKey`): by the tour's end (`restoreAfterTour`), or
+    /// by the next launch where the app quit in the tour (`AppSettingsStore.applyPending`). Only as
+    /// the tour starts, so none waits where no tour ran; one waiting already (a tour begun again)
+    /// stays, the settings from before the first.
+    private func keepSettingsForTour() -> Bool {
+        let defaults = UserDefaults.standard
+        if let id = defaults.string(forKey: SettingsTour.restoreKey), appSettings.saved.contains(where: { $0.id.uuidString == id }) {
+            return true
+        }
+        // The boards' changes still waiting to be written are settings too.
+        boards.flush()
+        guard let backup = appSettings.save(name: String(localized: "Before the Tour")) else {
+            Log.app.error("tour not started: the settings could not be kept")
+            return false
+        }
+        defaults.set(backup.id.uuidString, forKey: SettingsTour.restoreKey)
+        Log.app.notice("tour: settings kept as \(backup.name, privacy: .public)")
+        return true
+    }
+
+    /// The tour has ended: every setting as it was before it — widgets, pages, top bar, look — the
+    /// app opening again with them (`open(_:)`). Ended before it changed any (End Tour on its first
+    /// steps): nothing to put back, the app stays as it is and the copy kept goes.
+    private func restoreAfterTour() {
+        let defaults = UserDefaults.standard
+        guard tour.focus == nil, let id = defaults.string(forKey: SettingsTour.restoreKey) else { return }
+        defaults.removeObject(forKey: SettingsTour.restoreKey)
+        guard let backup = appSettings.saved.first(where: { $0.id.uuidString == id }) else { return }
+        boards.flush()
+        if appSettings.isCurrent(backup) {
+            Log.app.notice("tour ended: no setting changed, nothing to put back")
+            return appSettings.delete(backup.id)
+        }
+        Log.app.notice("tour ended: settings back from \(backup.name, privacy: .public)")
+        open(backup)
+    }
+
+    /// A step opened by its link (`notchisland://tour/…`, to try any one of them) as the tour comes
+    /// to it: what it asks for not done yet — its widget not Added, the one it works on put there
+    /// anew, Siri back in the bar, Shelf before the last page — and the stage in the step's mode on
+    /// its page. Otherwise a step already as it asks would be passed over at once.
+    private func setUpTourStep(_ focus: TourFocus) {
+        let all = TourFocus.allCases
+        let index = { (step: TourFocus) in all.firstIndex(of: step) ?? 0 }
+        let isOnHome = (index(focus) > index(.widgets) && index(focus) < index(.newPage)) || focus.customizes != nil
+        // The mode at once (not slid to): the page it shows comes after it, Top Bar's own pick.
+        let mode: WidgetStudio.Mode? = switch focus {
+        case .openSize: studio.mode == .size ? .widgets : nil
+        case .resizeIsland, .resizeWider, .applyAllPages, .resetSize: .size
+        case .openTopBar: studio.mode == .topBar ? .widgets : nil
+        case .removeSiri, .shelfLast, .colourAll, .colourOne: .topBar
+        default: (index(focus) > index(.widgets) && index(focus) < index(.openSize)) || focus.customizes != nil ? .widgets : nil
+        }
+        if let mode, studio.mode != mode { studio.mode = mode }
+        // Home's steps on Home; Size's on a page of widgets (not the shelf).
+        if isOnHome || (mode == .size && !studio.page.isBoard) { showStudioPage(.home) }
+        // The widget it Adds off its board, and the later steps' (their places free, as the tour has
+        // them); the one it works on too, put back where the tour's step finds it (`needs`, in
+        // `showTour`).
+        if isOnHome || focus.isOnNewPage {
+            let store = tourStore(for: focus)
+            let steps = all[index(focus)...].filter { $0.isOnNewPage == focus.isOnNewPage }
+            // Those Customize's later steps work on too, or those steps would all count as done already.
+            let later = steps.compactMap(\.widgetKind) + steps.compactMap(\.customizes).filter { $0 != focus.customizes }
+            for kind in later + [focus.needs].compactMap({ $0 }) {
+                if let widget = store.board.first(of: kind) { store.remove(widget.id) }
+            }
+        }
+        // Home's widgets to pick, or to customize, as the Add steps before leave them; their plate back
+        // at its 40 %.
+        if isOnHome, index(focus) >= index(.pickAll) {
+            for step in all[..<index(focus)] where !step.isOnNewPage {
+                if let kind = step.widgetKind { place(kind, on: boards.home) }
+            }
+        }
+        // Battery as its parts' step leaves it: its time left alone.
+        if focus == .timeShown {
+            let store = tourStore(for: focus)
+            place(.battery, on: store)
+            if let id = store.board.first(of: .battery)?.id {
+                for element in TourFocus.batteryParts.elements { store.setOption(element.id, element.on, for: id) }
+            }
+        }
+        if focus == .plate {
+            for widget in boards.home.board.widgets where widget.background == .plate {
+                boards.home.update(widget.id) { $0.backgroundOpacity = nil }
+            }
+        }
+        // A page of a size of its own for Apply to All Pages to give every page, or Reset Size to
+        // take back: a row taller, as Make It Taller leaves it.
+        if (focus == .applyAllPages && !pagesDifferInSize) || (focus == .resetSize && !pageHasOwnSize) {
+            var panel = panel(for: studio.page)
+            panel.rows += panel.rows < PanelSettings.rowRange.upperBound ? 1 : -1
+            setPanel(panel)
+        }
+        var header = preferences.header
+        if focus == .removeSiri, !header.contains(.siri) {
+            let side = HeaderLayout.standard.side(of: .siri) ?? .trailing
+            header.place(.siri, on: side, at: HeaderLayout.standard.items(on: side).firstIndex(of: .siri) ?? 0)
+        }
+        // Button Colour: every button in its own colour again, nothing picked; the one to colour alone
+        // not green yet.
+        if focus == .colourAll {
+            header.setTint(nil, of: HeaderItem.allCases.map(HeaderPart.item) + header.orderedPages.map(HeaderPart.page))
+            studio.headerPicks = []
+        }
+        if focus == .colourOne, header.tint(of: .item(TourFocus.colourOneItem)).map(Self.isGreen) == true {
+            header.setTint(nil, of: [.item(TourFocus.colourOneItem)])
+        }
+        if focus == .shelfLast, availablePages.contains(.shelf) {
+            header.setPage(.shelf, hidden: false, among: availablePages)
+            let pages = header.pages(among: availablePages)
+            if pages.count >= 2, pages.last == .shelf, let before = header.orderedPages.firstIndex(of: pages[pages.count - 2]) {
+                header.movePage(.shelf, to: before)
+            }
+        }
+        if header != preferences.header { preferences.header = header }
+    }
+
+    /// The island the tour's widget steps start from: the top bar as it comes, Home and Shelf alone
+    /// in the page picker, nothing on Home; the Widgets page on Home's widgets.
+    private func emptyIslandForTour() {
+        // The pages earlier tours made, gone with their widgets: this one makes its own.
+        for page in preferences.header.customPages where page.title == Self.tourPageTitle { removePage(page.page) }
+        var header = preferences.header
+        header.resetBars()
+        for page in availablePages where page != .home && page != .shelf {
+            _ = header.setPage(page, hidden: true, among: availablePages)
+        }
+        preferences.header = header
+        let home = boards.home
+        home.load(WidgetBoard(widgets: [], grid: home.board.grid))
+        studio.customizing = nil
+        // The mode first: leaving Top Bar mode shows the page shown before it again.
+        studio.mode = .widgets
+        studio.showPage(.home)
+    }
+
+    /// An Add step's widget put on Home where the tour's island has it (or as near as there is
+    /// room), in its look; then on, as a choice on the step.
+    func tourPlace(_ kind: IslandWidgetKind, on focus: TourFocus) {
+        guard tour.focus == focus, !tour.hasChosen else { return }
+        place(kind, on: tourStore(for: focus))
+        tourChoiceMade(on: focus, picked: String(localized: "\(kind.title) added"))
+    }
+
+    /// What the tour names the page it makes, as its headline asks.
+    static let tourPageTitle = "Battery"
+
+    /// The board `focus` builds: the tour's page from `newPage` on, Home before it.
+    func tourStore(for focus: TourFocus? = nil) -> WidgetStore {
+        (focus ?? tour.focus)?.isOnNewPage == true ? boards.store(for: tourPage()) : boards.home
+    }
+
+    /// The page `newPage` made; where the tour came without it, the Battery page of the user's
+    /// there is, or a new one.
+    @discardableResult
+    func tourPage() -> ExpandedPage {
+        let custom = preferences.header.customPages
+        if let page = tour.page, custom.contains(where: { $0.page == page }) { return page }
+        let page = custom.first { $0.title == Self.tourPageTitle }?.page
+            ?? addPage(title: Self.tourPageTitle, symbol: "battery.100percent") ?? .home
+        tour.page = page
+        return page
+    }
+
+    /// The tour's widget of `kind` on Home, where its island has it, its switched elements the
+    /// other way for their step.
+    private func placeOnHome(_ kind: IslandWidgetKind) { place(kind, on: boards.home) }
+
+    /// The tour's widget of `kind` on `store`'s board: where the tour's island has it, or where
+    /// a later step moves it from (`TourBlueprint.start`).
+    private func place(_ kind: IslandWidgetKind, on store: WidgetStore) {
+        let board = store.board
+        // Once: a step taken again does not add a second.
+        guard board.first(of: kind) == nil else { return }
+        if var widget = TourBlueprint.widget(kind) {
+            widget.id = WidgetID()
+            if let start = TourBlueprint.start(kind) { widget.frame = start }
+            if TourBlueprint.comesReset(kind) { widget.options = kind.defaultOptions }
+            if TourBlueprint.comesPlain(kind) { TourBlueprint.clearLooks(of: &widget) }
+            // The elements a later step switches, the other way for now: each one there to switch.
+            for element in TourFocus.switched(on: kind) {
+                if element.on { widget.options.remove(element.id) } else { widget.options.insert(element.id) }
+            }
+            if !board.isFree(widget.frame, for: kind),
+               let rect = board.placement(for: kind, size: widget.frame.size, near: widget.frame) ?? board.freeSlot(for: kind) {
+                widget.frame = rect
+            }
+            store.load(WidgetBoard(widgets: board.widgets + [widget], grid: board.grid, parked: board.parked, foreign: board.foreign))
+        } else {
+            _ = store.add(kind)
+        }
+    }
+
+    /// An element switched by an elements step's tile; once each is as the step has it, on.
+    func tourSetElement(_ element: TourFocus.Element, _ on: Bool) {
+        guard let focus = tour.focus, focus.elements.contains(where: { $0.kind == element.kind && $0.id == element.id }),
+              !tour.hasChosen else { return }
+        let store = tourStore(for: focus)
+        guard let widget = store.board.first(of: element.kind) else { return }
+        store.setOption(element.id, on, for: widget.id)
+        guard let now = store.board.first(of: element.kind),
+              focus.elements.allSatisfy({ now.shows($0.id) == $0.on }) else { return }
+        let done = focus.elements.map { element in
+            let title = element.kind.spec.element(element.id)?.title ?? element.id.rawValue
+            return element.on ? String(localized: "\(title) on") : String(localized: "\(title) off")
+        }
+        tourChoiceMade(on: focus, picked: ListFormatter.localizedString(byJoining: done))
+    }
+
+    /// Usage by App's title clicked on the tour's copy of it: Usage ⇄ Energy, as on the island.
+    func tourSwitchMeasure() {
+        guard tour.focus == .usageEnergy, !tour.hasChosen else { return }
+        let store = tourStore(for: .usageEnergy)
+        guard let widget = store.board.first(of: .appUsage) else { return }
+        let energy = !AppUsageWidget.showsEnergy(widget)
+        store.update(widget.id) { $0.config.energy = energy ? true : nil }
+        tourMeasureSwitched()
+    }
+
+    /// Usage by App switched, by the tour's ring or its own title on the island: the step is done.
+    func tourMeasureSwitched() {
+        guard tour.focus == .usageEnergy, !tour.hasChosen,
+              let widget = tourStore(for: .usageEnergy).board.first(of: .appUsage) else { return }
+        let shown = AppUsageWidget.showsEnergy(widget) ? AppUsageWidget.energyTitle : AppUsageWidget.title
+        tourChoiceMade(on: .usageEnergy, picked: String(localized: "\(shown) shown"))
+    }
+
+    /// A step done on Settings itself: every widget on Home picked, their plate at 20 %, the new
+    /// page made, the tour page's chart made bigger and its Battery moved — or an Add step's widget
+    /// put on the board some other way than its card's Add (dragged onto the stage).
+    func tourProgress() {
+        guard let focus = tour.focus, focus.isHandsOn || focus.widgetKind != nil, !tour.hasChosen else { return }
+        // Customize closed before its step was done (Esc): its Customize again, to carry on.
+        if focus.isInCustomize, !focus.closesCustomize, studio.customizing == nil, SettingsPresence.shared.isShown {
+            return showTour(TourFocus.allCases.first { $0.opensCustomize && $0.customizes == focus.customizes })
+        }
+        if let kind = focus.widgetKind {
+            guard tourStore(for: focus).board.first(of: kind) != nil else { return }
+            return tourChoiceMade(on: focus, picked: String(localized: "\(kind.title) added"))
+        }
+        let widgets = boards.home.board.widgets
+        switch focus {
+        case .pickAll:
+            guard widgets.count >= 2, tour.pickCount >= widgets.count else { return }
+            tourChoiceMade(on: focus, picked: String(localized: "All \(widgets.count) widgets picked"))
+        case .plate:
+            let plates = widgets.filter { $0.background == .plate }
+            guard !plates.isEmpty, plates.allSatisfy({ abs(($0.backgroundOpacity ?? $0.background.defaultOpacity) - 0.2) < 0.026 }) else { return }
+            tourChoiceMade(on: focus, picked: String(localized: "Plate at 20 %"))
+        case .newPage:
+            guard let made = preferences.header.customPages.first(where: { !tour.pagesBefore.contains($0.page) }) else { return }
+            tour.page = made.page
+            tourChoiceMade(on: focus, picked: String(localized: "“\(made.title)” page created"))
+        case .openSize, .resizeIsland, .resizeWider, .applyAllPages, .resetSize, .openTopBar, .removeSiri, .shelfLast,
+             .colourAll, .colourOne,
+             .customizeNowPlaying, .coverFit, .coverOpacity, .titleAutoSize, .titleAutoLines, .titleColour, .titlePlace, .titleLargest,
+             .artistAutoSize, .artistAutoLines, .artistBold, .artistPlace, .artistLargest, .progressColour, .playGlass, .previousGlass,
+             .previousShape, .previousPlace, .nextGlass, .nextShape, .nextPlace, .closeNowPlaying, .customizeTimer, .timerElements,
+             .rulerPlace, .timeSize, .timeAlign, .timePlace, .timerGlass, .timerShape, .timerColour,
+             .timerPlace, .cancelGlass, .cancelSize, .cancelSymbol, .cancelPlace, .closeTimer,
+             .customizeRecording, .recordingGlass, .recordingSize, .recordingSymbol, .recordingAutoSize, .recordingLines, .recordingSmallest, .recordingPlace, .closeRecording:
+            if let picked = tourGoal(focus) { tourChoiceMade(on: focus, picked: picked) }
+        case .resizeChart, .moveBattery:
+            let kind: IslandWidgetKind = focus == .resizeChart ? .batteryChart : .battery
+            guard let now = tourStore(for: focus).board.first(of: kind), let goal = TourBlueprint.widget(kind) else { return }
+            if focus == .resizeChart {
+                guard now.frame.size == goal.frame.size else { return }
+                tourChoiceMade(on: focus, picked: String(localized: "\(kind.title) is \(goal.frame.width) × \(goal.frame.height)"))
+            } else {
+                guard now.frame.column == goal.frame.column, now.frame.row == goal.frame.row else { return }
+                tourChoiceMade(on: focus, picked: String(localized: "\(kind.title) moved"))
+            }
+        default:
+            break
+        }
+    }
+
+    /// What a Size or Top Bar step has come to once it is done, for its pill; nil: not yet.
+    private func tourGoal(_ focus: TourFocus) -> String? {
+        let panel = panel(for: studio.page)
+        let size = "\(panel.columns) × \(panel.rows)"
+        switch focus {
+        case .openSize, .openTopBar:
+            let mode: WidgetStudio.Mode = focus == .openSize ? .size : .topBar
+            guard (studio.pendingMode ?? studio.mode) == mode else { return nil }
+            return focus == .openSize ? String(localized: "Size open") : String(localized: "Top Bar open")
+        case .resizeIsland, .resizeWider:
+            guard let before = tour.panelBefore,
+                  focus == .resizeIsland ? panel.rows > before.rows : panel.columns > before.columns else { return nil }
+            return String(localized: "This page is \(size)")
+        case .applyAllPages:
+            return pagesDifferInSize ? nil : String(localized: "Every page is \(size)")
+        case .resetSize:
+            return pageHasOwnSize ? nil : String(localized: "This page is back at \(size)")
+        case .removeSiri:
+            return preferences.header.contains(.siri) ? nil : String(localized: "Siri taken out")
+        case .shelfLast:
+            return pickerPages.last == .shelf || !pickerPages.contains(.shelf) ? String(localized: "Shelf at the end") : nil
+        case .colourAll:
+            // Every button and page in one colour (nothing picked).
+            let header = preferences.header
+            let parts = HeaderItem.allCases.filter { $0 != .pages }.map(HeaderPart.item) + header.orderedPages.map(HeaderPart.page)
+            guard let first = header.tint(of: parts[0]), parts.allSatisfy({ header.tint(of: $0) == first }) else { return nil }
+            return String(localized: "Every button coloured")
+        case .colourOne:
+            // The one green, alone: some other button not.
+            let header = preferences.header, item = TourFocus.colourOneItem
+            guard let tint = header.tint(of: .item(item)), Self.isGreen(tint),
+                  (header.leading + header.trailing).contains(where: { $0 != item && $0 != .pages && header.tint(of: .item($0)) != tint })
+            else { return nil }
+            return String(localized: "\(item.title) is green")
+        case .customizeNowPlaying, .customizeTimer, .customizeRecording:
+            guard let id = focus.customizes.flatMap({ boards.home.board.first(of: $0)?.id }), studio.customizing == id else { return nil }
+            return String(localized: "Customize open")
+        case .closeNowPlaying, .closeTimer, .closeRecording:
+            guard studio.customizing == nil, let kind = focus.customizes else { return nil }
+            return String(localized: "\(kind.title) is done")
+        default:
+            guard let kind = focus.customizes, let widget = boards.home.board.first(of: kind),
+                  TourBlueprint.isDone(focus, widget) else { return nil }
+            return String(localized: "Done")
+        }
+    }
+
+    /// A colour a person would call green.
+    nonisolated static func isGreen(_ rgb: IslandTheme.RGB) -> Bool {
+        let color = NSColor(srgbRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+        return (0.2...0.47).contains(color.hueComponent) && color.saturationComponent > 0.3 && color.brightnessComponent > 0.25
+    }
+
+    /// A step's second way on (`TourFocus.skipTitle`): Only This Page, the size kept for it; or a part
+    /// on its outline as the user sees it, left as it is.
+    func tourSkip() {
+        guard let focus = tour.focus, focus.skipTitle != nil, !tour.hasChosen else { return }
+        if focus.lookPart != nil { return tourChoiceMade(on: focus, picked: String(localized: "Done")) }
+        let panel = panel(for: studio.page)
+        tourChoiceMade(on: focus, picked: String(localized: "Only this page is \(panel.columns) × \(panel.rows)"))
+    }
+
+    /// A headline is on screen: after its while, on to the next step (a click goes on sooner).
+    func tourHeadlineShown(_ focus: TourFocus) {
+        guard let hold = focus.hold else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: hold)
+            guard let self, self.tour.focus == focus else { return }
+            self.showTour(focus.next)
+        }
+    }
+
+    /// A choice made on the tour's part: it shows for a moment, then the next part (or the end).
+    /// Only the first counts: meanwhile the part takes no other.
+    func tourChoiceMade(on focus: TourFocus, picked: String) {
+        guard tour.focus == focus, !tour.hasChosen else { return }
+        tour.choice = picked
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: focus.afterChoice)
+            guard let self, self.tour.focus == focus else { return }
+            self.showTour(focus.next)
+        }
+    }
+
     func showSettings(pane: IslandSettingsPane? = nil) {
         if isRunning, metrics != nil {
             controller.openSettings(pane: pane)
@@ -828,6 +1374,7 @@ import Observation
         airPods.systemCard = { [weak self] in self?.preferences.airPodsSystemCard ?? .cover }
         airPods.onUpdate = { [weak self] info in self?.airPodsUpdated(info) }
         levels.onChange = { [weak self] kind, source in self?.levelChanged(kind, source: source) }
+        levels.onVolumeTouched = { [weak self] in self?.liquidCard.volumeTouched() }
         timers.onFinished = { [weak self] in self?.timerFinished() }
         media.onTrackChange = { [weak self] in self?.trackChanged() }
         dragMonitor.onDragBegan = { [weak self] in self?.externalDragBegan() }
@@ -858,8 +1405,10 @@ import Observation
 
     func airPodsConnected(_ info: AirPodsInfo) {
         DiagnosticsFlow.record(info.listeningMode.map { "airpods mode: \(info.name) → \($0)" } ?? "airpods connected: \(info)")
-        // Passive, like a power notice: nothing appears by itself over a full-screen video.
-        guard preferences.showAirPods, appliedFeatures?.hidden != true else { return }
+        // Passive, like a power notice: nothing appears by itself over a full-screen video — but
+        // macOS's own card does, and covering it is hiding it, not showing something more.
+        guard preferences.showAirPods,
+              appliedFeatures?.hidden != true || preferences.airPodsSystemCard == .cover else { return }
         // Covering macOS's card away from the notch: the liquid runs to it.
         if preferences.airPodsSystemCard == .cover,
            liquidCard.airPodsConnected(info, duration: preferences.airPodsDuration, flows: preferences.liquidAirPods) {
@@ -899,9 +1448,10 @@ import Observation
         // `.island`: the user is dragging the island's own slider and already sees the value.
         if source == .external { DiagnosticsFlow.record("\(kind) changed elsewhere") }
         guard preferences.showLevelHUD, source != .island else { return }
-        // Over a full-screen video only a key press is answered; a Control Center, AirPods or
-        // auto-brightness change stays invisible there.
-        if appliedFeatures?.hidden == true, source != .key { return }
+        // Over a full-screen video only a key press is answered; a Control Center or auto-brightness
+        // change stays invisible there. A volume change elsewhere (an AirPods stem swipe) brings
+        // macOS's own card up there too: that one is covered.
+        if appliedFeatures?.hidden == true, source != .key, !(kind == .volume && source == .external) { return }
         // macOS's own card away from the notch (the desktop, a tiled window): the liquid runs to it.
         if liquidCard.handleLevel(kind, source: source, duration: preferences.levelDuration + Self.coveringExtra,
                                   flows: preferences.liquidVolume) {

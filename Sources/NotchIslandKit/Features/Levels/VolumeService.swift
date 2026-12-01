@@ -175,7 +175,10 @@ actor VolumeService {
     private func publishIfChanged() {
         guard let onUpdate else { return }
         let snapshot = read()
-        guard snapshot != lastPublished else { return }
+        guard snapshot != lastPublished else {
+            onUpdate(snapshot, .touched)
+            return
+        }
         lastPublished = snapshot
         onUpdate(snapshot, .external)
     }

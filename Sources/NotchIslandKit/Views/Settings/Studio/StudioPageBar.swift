@@ -105,6 +105,7 @@ struct StudioPageBar: View {
                     .glassEffectID("add", in: glass)
                     .disabled(!canAdd)
                     .accessibilityLabel("New Page")
+                    .tourAnchor(.newPage)
                     .popover(isPresented: $isAdding, arrowEdge: .bottom) {
                         NewPageEditor(hidden: hidden, isFull: isFull) { title, symbol in
                             isAdding = false
@@ -176,6 +177,8 @@ private struct PageLookFields: View {
     let symbol: String
     let pick: (String) -> Void
     var submit: () -> Void = {}
+    /// The symbol the tour asks for, ringed until it is picked.
+    var hint: String?
 
     @FocusState private var isNameFocused: Bool
     private let columns = Array(repeating: GridItem(.fixed(30), spacing: 6), count: 8)
@@ -202,6 +205,13 @@ private struct PageLookFields: View {
                         .frame(width: 30, height: 30)
                         .background(isPicked ? Color.islandAccent.opacity(0.35) : .white.opacity(0.06), in: .circle)
                         .overlay { Circle().strokeBorder(isPicked ? Color.islandAccent : .clear, lineWidth: 1.5) }
+                        .overlay {
+                            if candidate == hint, !isPicked {
+                                Circle().strokeBorder(TourHeadline.gradient, lineWidth: 2.5)
+                                    .shadow(color: .purple.opacity(0.8), radius: 6)
+                                    .padding(-3)
+                            }
+                        }
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
@@ -286,10 +296,13 @@ private struct NewPageEditor: View {
                     .foregroundStyle(SettingsPalette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                PageLookFields(title: $title, symbol: symbol, pick: { symbol = $0 }, submit: make)
+                PageLookFields(title: $title, symbol: symbol, pick: { symbol = $0 }, submit: make,
+                               hint: isTour ? Self.tourSymbol : nil)
                 Divider().opacity(0.6)
             }
-            if !hidden.isEmpty {
+            // Not on the tour, which asks for a page of the user's own: its own Battery page offered
+            // here, added instead, left the tour waiting for one made.
+            if !hidden.isEmpty, !isTour {
                 HStack(spacing: 6) {
                     ForEach(hidden) { page in
                         Button { show(page) } label: {
@@ -310,12 +323,26 @@ private struct NewPageEditor: View {
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
                 .keyboardShortcut(.defaultAction)
+                // The tour's next click, once its symbol is picked.
+                .overlay {
+                    if isTour, symbol == Self.tourSymbol {
+                        Capsule().strokeBorder(TourHeadline.gradient, lineWidth: 2.5)
+                            .shadow(color: .purple.opacity(0.8), radius: 8)
+                            .padding(-4)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .animation(.spring(duration: 0.35), value: symbol)
             }
         }
         .padding(PageLookFields.inset)
         .frame(width: PageLookFields.width)
-        .onAppear { title = model.preferences.header.nextCustomTitle }
+        // The tour's new page comes named; its symbol is the user's to pick (ringed), then Create.
+        .onAppear { title = isTour ? AppModel.tourPageTitle : model.preferences.header.nextCustomTitle }
     }
+
+    private var isTour: Bool { model.tour.focus == .newPage }
+    private static let tourSymbol = "battery.100percent"
 
     private func make() {
         create(title, symbol)

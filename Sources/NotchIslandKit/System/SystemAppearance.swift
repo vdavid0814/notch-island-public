@@ -103,7 +103,13 @@ nonisolated struct IconLook: Sendable, Equatable {
 
     private func refreshIconLook() {
         let look = Self.readIconLook(isDark: isDark)
-        if look != iconLook { iconLook = look }
+        guard look != iconLook else { return }
+        // The app icons drawn in the old style go (asked for, Dec 1: set to Dark or Default, the
+        // island's icons stayed Clear until a relaunch); the views showing them read `iconLook` and
+        // draw them again from the system.
+        AssistantIcons.purgeAll()
+        AppUsageIcon.forgetIcons()
+        iconLook = look
     }
 
     nonisolated static let tintKey = "NSGlassTintAmount"

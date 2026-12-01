@@ -135,6 +135,7 @@ struct ElementInspector: View, Equatable {
                         if on { giveBox(id, &style) }
                     }
                 }
+                .tourAnchor(spot: .row(id, .autoSize))
                 // Its size, where it is not the box's (Auto size off, or no box of its own).
                 if style.overflow != .shrink || style.box == nil {
                     // Fitting itself (no box of its own), its size is the largest it shrinks from.
@@ -152,6 +153,7 @@ struct ElementInspector: View, Equatable {
                             .foregroundStyle(SettingsPalette.secondary)
                             .monospacedDigit()
                     }
+                    .tourAnchor(spot: .row(id, .size))
                 }
                 // Fitted to its box: from its smallest to its largest, in points, the largest as large
                 // as one line of letters the box holds — the box's, whatever the text.
@@ -170,10 +172,12 @@ struct ElementInspector: View, Equatable {
                             if let minimum = style.minimumSize, minimum > points { style.minimumSize = points }
                         }
                     }
+                    .tourAnchor(spot: .row(id, .largest))
                     pointSlider("Smallest", value: smallest, in: TextStyle.sizes.lowerBound...max(largest, TextStyle.sizes.lowerBound + 1),
                                 help: "The smallest the letters may shrink to before a text too long is cut") { points in
                         update(id) { $0.minimumSize = points }
                     }
+                    .tourAnchor(spot: .row(id, .smallest))
                 } else if style.overflow == .shrink {
                     let smallest = style.effectiveMinimumScale
                     HStack(spacing: 10) {
@@ -199,6 +203,7 @@ struct ElementInspector: View, Equatable {
                 styleToggle("Strikethrough", "strikethrough", id, \.isStruckThrough)
                 Spacer(minLength: 0)
             }
+            .tourAnchor(spot: .row(id, .bold))
             // The menu right after its name, as the other rows' controls are.
             HStack(spacing: 10) {
                 Text("Typeface").font(.callout)
@@ -241,6 +246,7 @@ struct ElementInspector: View, Equatable {
                     .font(.callout)
             }
             .disabled(auto)
+            .tourAnchor(spot: .row(id, .lines))
             switchRow("Auto lines", isOn: auto,
                       help: "On: as many lines as the box holds, more or fewer as you size it in the editor. Off: the lines set above") { on in
                 update(id) { style in
@@ -251,6 +257,7 @@ struct ElementInspector: View, Equatable {
                     if on { giveBox(id, &style) }
                 }
             }
+            .tourAnchor(spot: .row(id, .autoLines))
             Picker("Alignment", selection: Binding(get: { style.alignment }, set: { alignment in update(id) { $0.alignment = alignment } })) {
                 ForEach(TextStyle.Alignment.allCases) { alignment in
                     Label(alignment.title, systemImage: alignment.symbol).labelStyle(.iconOnly).tag(alignment)
@@ -260,6 +267,7 @@ struct ElementInspector: View, Equatable {
             .labelsHidden()
             .fixedSize()
             .help("Left, centre, right, or justified: every full line as wide as the box")
+            .tourAnchor(spot: .row(id, .alignment))
             // Letters sized to fit, the text on fewer lines than it may take: how a longer one would
             // look (in the editor only).
             if let preview = LabelFit.preview(text(of: id), style: style, size: textSize(id, style), weight: weight(of: id)) {
@@ -363,6 +371,7 @@ struct ElementInspector: View, Equatable {
         section("Colour", caption: "The colour of the letters.") {
             colourChoice(style.color, mixing: .text(id)) { color in update(id) { $0.color = color } }
         }
+        .tourAnchor(spot: .row(id, .letterColour))
     }
 
     /// A background behind this text alone, and its corners.
@@ -915,6 +924,7 @@ struct ElementInspector: View, Equatable {
             .labelsHidden()
             .fixedSize()
         }
+        .tourAnchor(spot: .row(id, .material))
         if look.material.hasShape {
             StudioDivider()
             section("Shape") {
@@ -927,6 +937,7 @@ struct ElementInspector: View, Equatable {
                 .labelsHidden()
                 .fixedSize()
             }
+            .tourAnchor(spot: .row(id, .shape))
             StudioDivider()
             section("Corners", caption: "With sharp or rounded corners a circle is a square, a capsule a rectangle.") {
                 Picker("Corners", selection: Binding(get: { look.corners }, set: { corners in
@@ -974,6 +985,7 @@ struct ElementInspector: View, Equatable {
                 }
                 .help("The button's shape larger or smaller; its symbol keeps its size")
             }
+            .tourAnchor(spot: .row(id, .background))
         }
         StudioDivider()
         section("Symbol") {
@@ -1243,6 +1255,7 @@ struct ElementInspector: View, Equatable {
             .labelsHidden()
             .fixedSize()
         }
+        .tourAnchor(spot: .row(id, .fit))
         StudioDivider()
         section("Opacity") {
             HStack(spacing: 10) {
@@ -1260,6 +1273,7 @@ struct ElementInspector: View, Equatable {
             }
             .help("How strongly the picture is drawn: less lets the widget's background show through")
         }
+        .tourAnchor(spot: .row(id, .opacity))
         StudioDivider()
         section("Resize") {
             switchRow("Keep shape", isOn: look.keepsShape,
@@ -1365,6 +1379,7 @@ struct ElementInspector: View, Equatable {
         section(isRing ? "Filled" : "Progress", caption: isRing ? "The part filled. Automatic: the colour of its value." : "The part played.") {
             colourChoice(look.fillColor, mixing: .played) { color in updateLine(id) { $0.fillColor = color } }
         }
+        .tourAnchor(spot: .row(id, .played))
         StudioDivider()
         section("Ends") {
             Picker("Ends", selection: Binding(get: { look.ends }, set: { ends in

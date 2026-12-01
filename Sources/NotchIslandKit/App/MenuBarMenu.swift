@@ -66,7 +66,7 @@ struct MenuBarMenu: View {
 
         Divider()
 
-        Button("Customize Island…", systemImage: "square.grid.3x2") {
+        Button("Customize Island", systemImage: "square.grid.3x2") {
             model.perform(.customize)
         }
 

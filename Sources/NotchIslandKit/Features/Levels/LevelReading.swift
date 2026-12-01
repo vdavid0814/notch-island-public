@@ -63,4 +63,7 @@ nonisolated enum LevelUpdateReason: Sendable, Equatable {
     case silent
     /// A change a person made somewhere else; worth a HUD.
     case external
+    /// The volume was touched but reads as before: an AirPods stem swipe at the top or bottom of the
+    /// range, or up and back within one read. No HUD, but macOS's card stays up for it.
+    case touched
 }

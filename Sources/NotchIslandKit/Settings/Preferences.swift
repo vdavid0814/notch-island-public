@@ -15,6 +15,11 @@ import Foundation
     nonisolated static let closeDelayRange: ClosedRange<Double> = 0...1
     nonisolated static let defaultCloseDelay: Double = 0.1
     nonisolated static let defaultHoverDelay: Double = 0.1
+    /// How much what is behind the island is blurred under Clear in Dark Mode, 0 (none) … 1 (almost
+    /// solid); `IslandGlassStyle.bodyBlur(amount:)` makes it points. 20 %, set again each time Clear
+    /// is picked (asked for, Dec 1; 25 % was the blur tuned beside Control Center).
+    nonisolated static let islandBlurRange: ClosedRange<Double> = 0...1
+    nonisolated static let defaultIslandBlur: Double = 0.2
     /// The Now Playing pill's ears, as a part of their usual width (Live Activities ▸ Now Playing).
     nonisolated static let nowPlayingWidthRange: ClosedRange<Double> = 0.9...1.2
     /// How long the notice a connected display brings stays up (Live Activities ▸ Displays).
@@ -44,6 +49,7 @@ import Foundation
         static let hideInFullscreen = prefix + "hideInFullscreen"
         static let commandSpaceOpensSiri = prefix + "commandSpaceOpensSiri"
         static let closeDelay = prefix + "closeDelay"
+        static let islandBlur = prefix + "islandBlur"
         static let levelStyle = prefix + "levelStyle"
         static let showAirPods = prefix + "showAirPods"
         static let siri = prefix + "siri"
@@ -86,6 +92,8 @@ import Foundation
     var hoverDelay: Double { didSet { defaults.set(hoverDelay, forKey: Key.hoverDelay) } }
     /// Seconds after the pointer leaves the open island before it closes.
     var closeDelay: Double { didSet { defaults.set(closeDelay, forKey: Key.closeDelay) } }
+    /// Settings ▸ Widgets, a widget's Background: Background blur (`islandBlurRange`).
+    var islandBlur: Double { didSet { defaults.set(islandBlur, forKey: Key.islandBlur) } }
     /// How volume and brightness changes show: the banner under the notch, or the small pill.
     var levelStyle: LevelHUDStyle { didSet { defaults.set(levelStyle.rawValue, forKey: Key.levelStyle) } }
     /// Size of the expanded island (compact and banner always hug the notch).
@@ -240,6 +248,9 @@ import Foundation
         let close = defaults.object(forKey: Key.closeDelay) as? Double ?? Self.defaultCloseDelay
         closeDelay = min(max(close.isFinite ? close : Self.defaultCloseDelay, Self.closeDelayRange.lowerBound),
                          Self.closeDelayRange.upperBound)
+        let blur = defaults.object(forKey: Key.islandBlur) as? Double ?? Self.defaultIslandBlur
+        islandBlur = min(max(blur.isFinite ? blur : Self.defaultIslandBlur, Self.islandBlurRange.lowerBound),
+                         Self.islandBlurRange.upperBound)
         levelStyle = defaults.string(forKey: Key.levelStyle).flatMap(LevelHUDStyle.init(rawValue:)) ?? .pill
         scale = defaults.string(forKey: Key.scale).flatMap(IslandScale.init(rawValue:)) ?? .compact
         hapticsEnabled = defaults.object(forKey: Key.hapticsEnabled) as? Bool ?? true

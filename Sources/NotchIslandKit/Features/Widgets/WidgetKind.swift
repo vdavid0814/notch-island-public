@@ -69,6 +69,9 @@ nonisolated enum IslandWidgetKind: String, Sendable, Codable, CaseIterable, Iden
     case fanControl
     /// A list: the apps that used the battery most on the day Daily Usage picked.
     case appUsage
+    /// A control: the Mac's camera on or off; on, its live picture in the widget's place, which the
+    /// green button grows to fill the island (`CameraCenter`).
+    case camera
 
     var id: String { rawValue }
 
@@ -91,6 +94,7 @@ nonisolated enum IslandWidgetKind: String, Sendable, Codable, CaseIterable, Iden
         switch self {
         case .assistant: .assistant
         case .screenRecording: .screenRecording
+        case .camera: .camera
         default: systemControl.map { .system($0) }
         }
     }

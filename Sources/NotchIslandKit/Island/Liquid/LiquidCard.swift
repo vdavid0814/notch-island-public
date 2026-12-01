@@ -37,9 +37,9 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
 /// there if that is elsewhere.
 @MainActor final class LiquidCard {
     /// How long after a change the card is looked for (it comes up within ~0.45 s, measured), and
-    /// how often while it is up: the cover leaves the moment macOS's card is gone (its window goes
-    /// ~1.7 s after the last change, having shrunk to 90 % in its last half second, measured), so
-    /// it neither leaves the card bare nor stays after it.
+    /// how often while it is up: the cover leaves as macOS's card goes (its window goes ~1.56 s
+    /// after the last change, having shrunk to 90 % in its last half second, measured), so it
+    /// neither leaves the card bare nor stays after it.
     static let searchTime: TimeInterval = 1.0
     /// Quick while the card is due to come up (and may have to be followed elsewhere), slower
     /// after: the way out is timed from the last change, not from seeing the card go. The window
@@ -69,14 +69,18 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
     private var watch: Task<Void, Never>?
     private var hideAfter = Date.distantPast
     private var cardSeen = false
+    /// Where macOS's card was last seen (`watchCard`).
+    private var lastCard: CGRect?
+    /// macOS's card counts as gone once missing from the window list this long (`watchCard`).
+    static let goneAfter: TimeInterval = 0.15
+    /// Which of macOS's cards the latest `watchCard` is for (`LiquidCardKind.lifetimeKey`).
+    private var watchingKey: String?
     /// The last change macOS's card is up for: it goes a set time after it (`lifetimes`).
     private var lastChange = Date.distantPast
-    /// How long macOS's card stays after the last change, by kind: measured each time (it went
-    /// 1.70–1.74 s after a volume key, its last half second shrinking), so the cover can leave with
-    /// it rather than after it.
-    /// By `LiquidCardKind.lifetimeKey`: the noise-control card stays longer than the connection
-    /// card in the same window (4.5 s against 3, seen).
-    private var lifetimes: [String: TimeInterval] = ["volume": 1.72, "airPods": 3.0, "airPodsMode": 4.5]
+    /// How long macOS's card stays after the last change, by kind (`LiquidCardKind.lifetimeKey`):
+    /// learnt from every card and kept across launches (`SystemCardLifetimes`), so the cover can
+    /// leave with it rather than before or after it.
+    private var lifetimes = SystemCardLifetimes.load()
     /// The cover's own way out starts this long before macOS's card goes, so both end together
     /// (the card has shrunk to 90 % under it by then).
     static let exitLead: TimeInterval = 0.32
@@ -88,10 +92,11 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
     /// The lead by card and place, tuned by eye with the user: the volume card under the notch
     /// (an AirPods stem swipe over a full-screen app), in split view and on the desktop, the
     /// noise-control card under the notch and elsewhere; the connection card keeps `exitLead`.
+    /// Dec 1: the volume card under the notch and in split view 0.07 s later (0.37 → 0.30, 0.33 → 0.26).
     static func exitLead(for lifetimeKey: String, at placement: Placement) -> TimeInterval {
         switch (lifetimeKey, placement) {
-        case ("volume", .notch): 0.37
-        case ("volume", .splitView): 0.33
+        case ("volume", .notch): 0.30
+        case ("volume", .splitView): 0.26
         case ("volume", .desktop): 0.35
         case ("airPodsMode", .notch): 0.27
         case ("airPodsMode", _): 0.20
@@ -122,6 +127,16 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         }
         guard source == .external else { return false }
         return begin(.volume(name: Self.outputName()), duration: duration, islandBanner: .levelCovering(.volume), flows: flows)
+    }
+
+    /// The volume was touched elsewhere without moving (a stem swipe at the top or bottom of the
+    /// range): macOS keeps its volume card up for it (2.7–2.9 s seen, where 1.56 s was expected and
+    /// the cover left it bare), so the cover's time starts again too.
+    func volumeTouched() {
+        guard watchingKey == "volume", cardSeen else { return }
+        lastChange = Date()
+        Log.levels.notice("volume touched without moving: the cover stays with macOS's card")
+        if state.isLeaving { _ = comeBack(duration: Self.volumeLinger) }
     }
 
     /// Headphones connected, the island's card meant to cover macOS's. True when this card shows them.
@@ -196,6 +211,11 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
     /// where it is to the card, and the cleanup of the way back is called off.
     private func comeBack(duration: TimeInterval) -> Bool {
         guard case .back(_, let from) = state.motion else { return false }
+        // Handed over to the island (macOS's card came up under the notch): the island covers it
+        // there; running out again flowed to the old place and back at each change (seen, Nov 24).
+        if cardSeen, let lastCard, let notch = model.metrics?.notchRect, SystemVolumeCard.isUnderNotch(lastCard, notch: notch) {
+            return false
+        }
         landing?.cancel()
         hideAfter = Date().addingTimeInterval(duration)
         setLiquid(shown: true, duration: 0)
@@ -292,35 +312,58 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         let started = Date()
         let cardKind = kind.card
         let lifetimeKey = kind.lifetimeKey
+        watchingKey = lifetimeKey
         var target = flowing ? state.target : nil
         var left = false
         /// The card came up under the notch while the liquid ran elsewhere: the island covers it now.
         var handedOver = false
         var learnt = false
+        /// When the card was last seen missing: macOS swaps its window for a new one when what it
+        /// shows changes (gone for 30–50 ms, window list, Nov 24 2026), and taken for gone, the
+        /// cover left the noise-control card seconds early. Gone only once missing this long.
+        var missingSince: Date?
+        var loggedHold = false
         /// Sent out from here: shown from now on, even before its frames are worked out and it
         /// starts to move (it was sent out again on every look meanwhile, 25 times, seen).
         var sentOut = flowing
-        /// The AirPods cards leave with macOS's, whatever the banner's time (5.5 s against a card
-        /// of 4.5, seen); the volume card keeps its tuned timing.
-        let followsCardOnly = cardKind == .airPods
+        // Every cover leaves with macOS's card, whatever the banner's time: its lifetime is measured
+        // and a touch that moves nothing keeps it (held to the banner's own time, the volume cover
+        // stayed ~0.2 s past macOS's card, Nov 24); where macOS's never came, the banner's time holds.
         watch = Task { [weak self] in
             while !Task.isCancelled {
                 let quick = Date().timeIntervalSince(started) < Self.quickPollTime
                 try? await Task.sleep(for: quick ? Self.quickPoll : Self.slowPoll, tolerance: .milliseconds(5))
-                let card = await SystemVolumeCard.findOffMain()
+                var card = await SystemVolumeCard.findOffMain()
                 guard !Task.isCancelled, let self, let metrics = self.model.metrics else { return }
                 let now = Date()
-                let cardGoes = self.lastChange.addingTimeInterval(self.lifetimes[lifetimeKey] ?? 1.72)
+                if card != nil {
+                    missingSince = nil
+                } else if self.cardSeen {
+                    let since = missingSince ?? now
+                    missingSince = since
+                    if now.timeIntervalSince(since) < Self.goneAfter {
+                        // Not gone yet: carry on as if it were there, where it last was.
+                        card = self.lastCard
+                    }
+                }
+                if let card { self.lastCard = card }
+                let cardGoes = self.lastChange.addingTimeInterval(self.lifetimes.lifetime(lifetimeKey))
                 let exitAt = cardGoes.addingTimeInterval(-Self.exitLead(for: lifetimeKey, at: situation >= 2 ? .splitView : .desktop))
                 let notchExitAt = cardGoes.addingTimeInterval(-Self.exitLead(for: lifetimeKey, at: .notch))
-                let isKept = self.state.isHeld || self.model.banners.isHeld || self.model.island.isInteracting
+                // Held by the pointer only while it really is on the card: a hover flag left set (no
+                // hover end comes once the window stops taking the mouse) kept the cover up 15–20 s
+                // after macOS's card had gone (screen video, Nov 24).
+                let pointerOnCard = self.state.target.map { $0.rect.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) } ?? false
+                let isKept = (self.state.isHeld && pointerOnCard) || self.model.banners.isHeld || self.model.island.isInteracting
+                if isKept, !loggedHold {
+                    loggedHold = true
+                    Log.levels.notice("cover held: pointer \(self.state.isHeld && pointerOnCard, privacy: .public), banner \(self.model.banners.isHeld, privacy: .public), interacting \(self.model.island.isInteracting, privacy: .public)")
+                }
                 if card == nil, self.cardSeen, !learnt {
                     // Gone: learn how long it stayed after the last change (once).
                     learnt = true
-                    let stayed = now.timeIntervalSince(self.lastChange)
-                    if (0.8...6).contains(stayed) {
-                        self.lifetimes[lifetimeKey] = ((self.lifetimes[lifetimeKey] ?? stayed) + stayed) / 2
-                    }
+                    let stayed = (missingSince ?? now).timeIntervalSince(self.lastChange)
+                    if self.lifetimes.learn(lifetimeKey, stayed: stayed) { self.lifetimes.save() }
                     Log.levels.notice("macOS's card went \(stayed, format: .fixed(precision: 2), privacy: .public) s after the last change")
                 }
                 if left {
@@ -351,11 +394,14 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
                             self.move(to: card)
                         }
                         target = cover
-                        if now >= exitAt, followsCardOnly || now >= self.hideAfter, !isKept {
+                        if now >= exitAt, !isKept {
                             self.hide()
                             left = true
                         }
-                    } else if flows, !SystemVolumeCard.isUnderNotch(card, notch: metrics.notchRect) {
+                    } else if flows, !handedOver, !SystemVolumeCard.isUnderNotch(card, notch: metrics.notchRect) {
+                        // (Once the island covers it under the notch, it stays the island's: while a
+                        // full-screen Space comes in, macOS shows a card in both places, and the
+                        // liquid was sent out and called back at every look, 40 times in 2 s.)
                         // Expected under the notch, came up beside it: the island's cover goes, the
                         // liquid runs there.
                         self.model.banners.dismiss(islandBanner)
@@ -378,7 +424,8 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
                 // No card now.
                 if self.cardSeen {
                     if (self.isShown || sentOut), !handedOver {
-                        if (followsCardOnly || now >= self.hideAfter), !isKept { self.hide() } else { continue }
+                        // macOS's card is gone: the cover goes too, whatever its own time.
+                        if !isKept { self.hide() } else { continue }
                     } else if let current = self.model.banners.current, Self.isCover(current, like: islandBanner), !isKept {
                         self.model.banners.dismiss(current)
                     }
@@ -402,7 +449,8 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         let expected = model.metrics.map {
             memory.expected(fullscreenApps: situation, notch: $0.notchRect, screen: $0.screenFrame).logDescription
         } ?? "no screen"
-        let lifetimes = lifetimes.map { "\($0.key) \(String(format: "%.2f", $0.value)) s" }.sorted().joined(separator: ", ")
+        let lifetimes = SystemCardLifetimes.defaults.keys.sorted()
+            .map { "\($0) \(String(format: "%.2f", self.lifetimes.lifetime($0))) s" }.joined(separator: ", ")
         return "\(isShown ? "showing \(state.kind)" : "idle"); card expected at \(expected) (situation \(situation)); "
             + "card lasts \(lifetimes); \(framesCache.count) moves worked out"
     }
@@ -710,7 +758,8 @@ struct LiquidSurfaceLayer: View {
         ZStack(alignment: .topLeading) {
             if let target = state.target {
                 let rect = state.windowRect(target)
-                LiquidCardSurface(radius: target.radius, style: model.effectiveGlassStyle, isShown: state.surfaceShown)
+                // Volume and AirPods cards: Fade's look on Clear (`IslandGlassStyle.onLevelCards`).
+                LiquidCardSurface(radius: target.radius, style: model.effectiveGlassStyle.onLevelCards, isShown: state.surfaceShown)
                     .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.minX, y: rect.minY)
                     .opacity(state.surfaceShown ? 1 : 0)

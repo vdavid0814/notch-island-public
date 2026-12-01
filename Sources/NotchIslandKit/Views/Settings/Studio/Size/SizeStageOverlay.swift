@@ -33,6 +33,11 @@ struct SizeStageOverlay: View {
     var body: some View {
         let frame = CGRect(x: (room.width - island.width) / 2, y: 0, width: island.width, height: island.height)
         ZStack(alignment: .topLeading) {
+            // The tour's sizing steps: the island a row taller or wider, where a handle goes.
+            if let goal = tourGoal {
+                TourIslandOutline(size: goal.size, covered: island, label: goal.label)
+                    .offset(x: (room.width - goal.size.width) / 2, y: 0)
+            }
             if let drag {
                 let live = CGRect(x: (room.width - drag.live.width) / 2, y: 0, width: drag.live.width, height: drag.live.height)
                 UnevenRoundedRectangle(bottomLeadingRadius: 24, bottomTrailingRadius: 24, style: .continuous)
@@ -50,6 +55,20 @@ struct SizeStageOverlay: View {
         }
         .frame(width: room.width, height: room.height, alignment: .topLeading)
         .finishingCancelledDrag(isDragging, finish: finish)
+    }
+
+    /// The island as `TourFocus.resizeIsland` wants it — the page's panel as the step began, a row
+    /// more — or `resizeWider`, a column more at each side; nil once it is so (or outside them).
+    private var tourGoal: (size: CGSize, label: String)? {
+        guard let focus = model.tour.focus, focus.resizes, !model.tour.hasChosen, let before = model.tour.panelBefore else { return nil }
+        var target = before
+        if focus == .resizeIsland {
+            target.rows = min(before.rows + 1, PanelSettings.rowRange.upperBound)
+        } else {
+            target.columns = min(before.columns + 2, PanelSettings.columnRange.upperBound)
+        }
+        guard target.rows > before.rows || target.columns > before.columns else { return nil }
+        return (base.replacing(panel: target.layout).size(for: .expanded(.home)), "\(target.columns) × \(target.rows)")
     }
 
     private func gesture(_ handle: ResizeHandle) -> some Gesture {

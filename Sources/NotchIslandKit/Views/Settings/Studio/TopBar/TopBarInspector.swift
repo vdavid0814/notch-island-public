@@ -75,6 +75,8 @@ struct TopBarInspector: View {
                     barCard(side, header: header, fit: HeaderEar.fit(model: model, side: side, room: split.earWidth, size: size))
                 }
             }
+            // The tour's colour steps leave the bars clear, to see the colours they take.
+            .tourAnchor(spot: .bars)
             ZStack(alignment: .bottom) {
                 VStack(spacing: Self.spacing) {
                     listCard(header, split: split, size: size)
@@ -194,6 +196,8 @@ struct TopBarInspector: View {
                             if item == .pages {
                                 // The pages, each in sight, in a bar of their own.
                                 PagesGroup(moved: { dragChanged(.pages, to: $0) }, ended: { dragEnded() })
+                                    // The tour moves Shelf to their end here.
+                                    .tourAnchor(.shelfLast)
                             } else {
                                 BarChip(item: item, isLifted: model.studio.headerPicks.contains(.item(item)),
                                         tint: header.itemTints[item]?.color,
@@ -203,6 +207,11 @@ struct TopBarInspector: View {
                                             let adds = NSEvent.modifierFlags.contains(.command)
                                             withAnimation(Self.settle) { model.studio.pick(.item(item), adding: adds) }
                                         }, moved: { dragChanged(item, to: $0) }, ended: { dragEnded() })
+                                // The tour takes Siri out from here, and colours one button alone.
+                                .background {
+                                    if item == .siri { Color.clear.tourAnchor(.removeSiri) }
+                                    if item == TourFocus.colourOneItem { Color.clear.tourAnchor(.colourOne) }
+                                }
                             }
                         }
                         // In hand: unseen here (it floats under the pointer), its place kept open.
@@ -462,6 +471,15 @@ struct TopBarInspector: View {
     /// The mixer's box: from the button's capsule up over the list and down over Reset.
     private func mixerBox(_ header: HeaderLayout) -> some View {
         GeometryReader { proxy in
+            // Where it is, for the tour's colour steps to leave clear: the button closed, the box open.
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Color.clear
+                    .frame(height: showsMixer ? proxy.size.height : buttonHeight)
+                    .tourAnchor(.colourAll)
+            }
+            .padding(.bottom, showsMixer ? 0 : buttonHeight + Self.spacing)
+            .allowsHitTesting(false)
             let radius = showsMixer ? WidgetVersionsMenu.radius : buttonHeight / 2
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
@@ -485,7 +503,7 @@ struct TopBarInspector: View {
                         .keyboardShortcut(.cancelAction)
                 }
                 .buttonBorderShape(.capsule)
-                // The mixer is taller than the room over the buttons: its recent colours scroll.
+                // Where the room over the buttons is less than the mixer (a short window), it scrolls.
                 ScrollView(.vertical) {
                     ColorMixer(rgb: Binding(get: {
                         let header = model.preferences.header
@@ -712,6 +730,8 @@ private struct PagesGroup: View {
             .shadow(color: .black.opacity(isHeld ? 0.5 : 0), radius: isHeld ? 6 : 0, y: isHeld ? 4 : 0)
             .offset(x: travel)
             .zIndex(isHeld ? 1 : 0)
+            // The tour shows Shelf going from here to the pages' end.
+            .background { if page == .shelf { Color.clear.tourAnchor(spot: .page(.shelf)) } }
             .contentShape(.circle)
             // Picked alone, or with ⌘ one more: Button Colour colours the picks.
             .onTapGesture {

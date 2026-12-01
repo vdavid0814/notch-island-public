@@ -259,6 +259,7 @@ struct CustomizeTopBar: View, Equatable {
                         .buttonBorderShape(.capsule)
                         .keyboardShortcut(.cancelAction)
                         .fixedSize()
+                        .tourAnchor(.closeNowPlaying)
                 }
                 .buttonBorderShape(.capsule)
                 .frame(width: Self.barWidth)

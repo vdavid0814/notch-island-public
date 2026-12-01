@@ -45,6 +45,9 @@ struct ExpandedView: View {
         VStack(spacing: 0) {
             ExpandedHeader(split: split, height: layout.notch.height)
                 .opacity(model.isPictureScene && !model.pictureShowsWidgets ? 0 : 1)
+                // The tour's step on the island: all but Usage by App a little blurred (`TourIslandPanel`).
+                .blur(radius: model.tour.focus == .usageEnergy ? TourIslandPanel.islandBlur : 0)
+                .opacity(model.tour.focus == .usageEnergy ? TourIslandPanel.islandFade : 1)
             ZStack(alignment: .top) {
                 ForEach(pages, id: \.self) { kept in
                     let isShown = kept == page
@@ -73,6 +76,8 @@ struct ExpandedView: View {
             .padding(.horizontal, split.contentInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        // The island, for the tour's step on it to blur the screen round it (`TourIslandPanel`).
+        .background { if model.tour.focus == .usageEnergy { Color.clear.tourAnchor(spot: .board) } }
         .controlSize(Metrics.controlSize(forScale: scale))
         .onChange(of: page, initial: true) { old, new in
             if old != new { leaving.insert(old) }

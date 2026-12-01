@@ -15,6 +15,8 @@ import Observation
     /// `.key` for intercepted key presses (even when the level is at a limit and did not move),
     /// `.island` for `set(_:to:)` / `toggleMute()`, `.external` for changes made elsewhere.
     @ObservationIgnored var onChange: ((LevelKind, LevelChangeSource) -> Void)?
+    /// The volume was touched elsewhere without moving (`LevelUpdateReason.touched`).
+    @ObservationIgnored var onVolumeTouched: (() -> Void)?
 
     @ObservationIgnored private let volumeService = VolumeService()
     @ObservationIgnored private let brightnessService = BrightnessService()
@@ -157,13 +159,13 @@ import Observation
     }
 
     /// Demo/screenshot hook: shows `value` as if a media key had set it. Touches no system state.
-    func injectDemo(_ kind: LevelKind, value: Double) {
+    func injectDemo(_ kind: LevelKind, value: Double, source: LevelChangeSource = .key) {
         let reading = LevelReading(value: LevelStepper.clamped(value), isMuted: false, isAvailable: true, kind: kind)
         switch kind {
         case .volume: volume = reading
         case .brightness: brightness = reading
         }
-        onChange?(kind, .key)
+        onChange?(kind, source)
     }
 
     // MARK: - Interception
@@ -204,6 +206,10 @@ import Observation
     private func volumeServiceUpdated(_ snapshot: VolumeSnapshot, reason: LevelUpdateReason, generation: Int) {
         guard generation == self.generation else { return }
         let busy = isWriting(.volume)
+        if reason == .touched {
+            if !busy { onVolumeTouched?() }
+            return
+        }
         let audible = snapshot.differsAudibly(from: volumeState)
         let isChange = volumeGate.admit()
         adoptVolume(snapshot, keepValue: busy)

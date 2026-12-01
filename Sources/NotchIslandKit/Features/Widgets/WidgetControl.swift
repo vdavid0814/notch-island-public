@@ -8,12 +8,15 @@ nonisolated enum WidgetControl: Hashable, Sendable {
     case assistant
     /// Starts and stops recording the screen (`ScreenRecorder`): on while it records.
     case screenRecording
+    /// Turns the Mac's camera on and off (`CameraCenter`): on while it runs.
+    case camera
 
     var title: String {
         switch self {
         case .system(let control): control.title
         case .assistant: "Siri"
         case .screenRecording: String(localized: "Screen Recording")
+        case .camera: String(localized: "Camera")
         }
     }
 
@@ -26,6 +29,7 @@ nonisolated enum WidgetControl: Hashable, Sendable {
         case .system(let control): control.symbol(on: on)
         case .assistant: "siri"
         case .screenRecording: on ? "record.circle.fill" : "record.circle"
+        case .camera: on ? "video.fill" : "video"
         }
     }
 
@@ -35,6 +39,7 @@ nonisolated enum WidgetControl: Hashable, Sendable {
         case .system(let control): control.status(on: on)
         case .assistant: String(localized: "Open")
         case .screenRecording: on ? String(localized: "Recording") : String(localized: "Record")
+        case .camera: on ? String(localized: "On") : String(localized: "Off")
         }
     }
 
@@ -49,7 +54,7 @@ nonisolated enum WidgetControl: Hashable, Sendable {
         switch self {
         case .system(let control): control.isAction
         case .assistant: true
-        case .screenRecording: false
+        case .screenRecording, .camera: false
         }
     }
 

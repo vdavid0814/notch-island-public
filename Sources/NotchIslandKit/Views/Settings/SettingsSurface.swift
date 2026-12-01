@@ -127,6 +127,8 @@ final class SettingsSurfaceView: NSView {
     /// Storage's measuring round the notch (`StorageLoadingBand`): over the band and the gap under
     /// it, taking no clicks.
     private let loadingBand: PassThroughHostingView
+    /// The tour's part of a page brought forward, the rest blurred (`SettingsFocusView`).
+    private let focusView: SettingsFocusView
 
     /// `showsPage` false: built ahead, the surface starts with its sidebar alone and its pages
     /// follow one a step (`SettingsWindow.prepare`).
@@ -137,6 +139,7 @@ final class SettingsSurfaceView: NSView {
         sidebarHost = DeferringHostingView(rootView: AnyView(EmptyView()))
         closeBand = NSHostingView(rootView: AnyView(SettingsCloseBand().environment(model).environment(\.colorScheme, .dark)))
         loadingBand = PassThroughHostingView(rootView: AnyView(StorageLoadingBand().environment(model)))
+        focusView = SettingsFocusView(model: model)
         super.init(frame: .zero)
         wantsLayer = true
         sidebarHost.sizingOptions = []
@@ -156,10 +159,14 @@ final class SettingsSurfaceView: NSView {
         loadingBand.sizingOptions = []
         loadingBand.safeAreaRegions = []
         addSubview(loadingBand)
+        focusView.pages = pagesHost
+        addSubview(focusView)
         if showsPage { deck.show(model.settingsPane) }
         followScroll()
         observePane()
         observeCustomizing()
+        // Named before Settings was built (a step of the tour opened by its link, just after a launch).
+        if let id = model.studio.customizing { openCustomize(id) }
     }
 
     /// Settings opens again with the kept pages: as a new surface would have started.
@@ -247,6 +254,7 @@ final class SettingsSurfaceView: NSView {
         edgeScroller.islandRadius = model.layout.bottomRadius(for: .settings)
         edgeScroller.refresh()
         customizeHost?.frame = sidebarHost.frame
+        focusView.frame = bounds
     }
 
     /// The scroller in the gap follows the page shown — now, and once more a moment later: a page
@@ -295,7 +303,8 @@ final class SettingsSurfaceView: NSView {
         host.sizingOptions = []
         host.safeAreaRegions = []
         host.frame = sidebarHost.frame
-        addSubview(host)
+        // Under the tour's layer: its steps go on in Customize too.
+        addSubview(host, positioned: .below, relativeTo: focusView)
         customizeHost = host
         customizePresentation = presentation
         NSAnimationContext.runAnimationGroup { context in

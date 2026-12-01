@@ -23,7 +23,16 @@ import SwiftUI
         case size
     }
 
-    var mode: Mode = .widgets
+    var mode: Mode = .widgets {
+        didSet { if mode != oldValue { onModeChange?(oldValue, mode) } }
+    }
+    /// Another mode (the one before, the new one): Top Bar mode picks the page it shows (`AppModel`).
+    @ObservationIgnored var onModeChange: ((Mode, Mode) -> Void)?
+    /// Top Bar mode on a blank page at the size every page has: none of the pages has that size and
+    /// there is no shelf (`AppModel.studioModeChanged`).
+    var showsBlankPage = false
+    /// The page shown before Top Bar mode: shown again as the mode goes.
+    @ObservationIgnored var pageBeforeTopBar: ExpandedPage?
     /// The widget open in Customize, over all of Settings (`WidgetCustomizeView`); nil: none.
     var customizing: WidgetID? {
         didSet { if customizing != oldValue { onCustomizingChange?(oldValue) } }

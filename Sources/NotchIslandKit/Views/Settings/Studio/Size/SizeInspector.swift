@@ -4,7 +4,7 @@ import SwiftUI
 /// `BoardSizing`) — this page's alone; Apply to All Pages makes it every page's.
 /// Its cells' size — the same room divided into more, smaller cells or fewer, larger ones — and the
 /// gap between them; how many columns and rows (as the handles on the stage set them, one at a
-/// time). Under them, Reset Size and the island's ready-made sizes, which open over all of it and
+/// time). Under them, Reset Size (the page back at every page's size) and the island's ready-made sizes, which open over all of it and
 /// make everything larger or smaller together. Nothing here changes a widget's shape: each keeps
 /// its cells.
 struct SizeInspector: View {
@@ -73,23 +73,23 @@ struct SizeInspector: View {
             // Under the cards: Reset Size as wide as the Cells card (red: it takes back), the ready-made
             // size and Apply to All Pages sharing the Panel card's width (blue: it changes every page).
             HStack(spacing: 12) {
-                // Back to exactly what Size mode found: the cells, the ready-made size, every
-                // widget where it was.
+                // This page back at the size every page has (not at what Size mode found: that
+                // was the size last used, often the one to be undone).
                 Button {
-                    guard let entry = studio.sizeEntry else { return }
                     cellRoom = nil
                     gapBase = nil
                     withAnimation(Self.settle) {
                         studio.draft = nil
-                        model.restoreSize(entry)
+                        model.resetPageSize()
                     }
                 } label: {
                     Label("Reset Size", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
-                .disabled(studio.sizeEntry.map { $0 == model.sizeSnapshot() && studio.draft == nil } ?? true)
-                .help("Everything back as it was when Size was opened")
+                .disabled(!model.pageHasOwnSize)
+                .help("This page back at the size every page has")
+                .tourAnchor(.resetSize)
                 .frame(maxWidth: .infinity)
                 HStack(spacing: 8) {
                     Button {
@@ -123,6 +123,7 @@ struct SizeInspector: View {
                     .tint(.blue)
                     .disabled(!model.pagesDifferInSize)
                     .help("Every page of the panel at this page's size: its cells, the gap and its ready-made size")
+                    .tourAnchor(.applyAllPages)
                 }
                 .frame(maxWidth: .infinity)
             }

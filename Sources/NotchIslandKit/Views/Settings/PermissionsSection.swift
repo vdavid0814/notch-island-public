@@ -167,10 +167,10 @@ struct PermissionsSection: View {
 
             HStack(spacing: 8) {
                 if !row.status.isAllowed {
-                    Button(row.status == .notAsked ? "Allow…" : "Open System Settings…") { allow(row.kind) }
+                    Button(row.status == .notAsked ? "Allow…" : "Open System Settings") { allow(row.kind) }
                         .buttonStyle(.borderedProminent)
                 } else {
-                    Button("Open System Settings…") { row.kind.openSettings() }
+                    Button("Open System Settings") { row.kind.openSettings() }
                 }
                 Spacer()
                 if row.kind.canReset, row.status != .notAsked {
@@ -407,7 +407,7 @@ struct PermissionsSection: View {
                        features: [Feature(name: String(localized: "Storage sees every place"),
                                           note: allowed ? nil : String(localized: "Without it, those places show Size unknown."),
                                           state: allowed ? .working : .off)],
-                       steps: [String(localized: "Click Open System Settings…"),
+                       steps: [String(localized: "Click Open System Settings"),
                                String(localized: "Click \u{201C}+\u{201D} under the list and choose NotchIsland."), toggle,
                                String(localized: "Still Size unknown? Quit NotchIsland and open it again.")])
         }

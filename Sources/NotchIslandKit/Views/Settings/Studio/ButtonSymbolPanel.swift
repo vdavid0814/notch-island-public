@@ -230,6 +230,7 @@ struct ButtonSymbolPanel: View {
                     .foregroundStyle(SettingsPalette.secondary)
                     .monospacedDigit()
             }
+            .tourAnchor(spot: .row(id, .symbolSize))
             Text("Edges").font(.callout)
             Picker("Edges", selection: Binding(get: { look.iconEdges }, set: { edges in
                 withAnimation(.spring(duration: 0.35, bounce: 0.12)) { updateLook(id) { $0.iconEdges = edges } }

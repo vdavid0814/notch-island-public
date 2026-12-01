@@ -223,7 +223,7 @@ nonisolated enum SoundOutput {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        let settings = NSMenuItem(title: String(localized: "Sound Settings…"), action: #selector(MenuTarget.openSettings), keyEquivalent: "")
+        let settings = NSMenuItem(title: String(localized: "Sound Settings"), action: #selector(MenuTarget.openSettings), keyEquivalent: "")
         settings.target = target
         menu.addItem(settings)
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)

@@ -17,6 +17,8 @@ nonisolated struct WidgetConfig: Codable, Hashable, Sendable {
     /// Usage by App shows the energy each app used, on battery or not (Energy by App); nil: the
     /// battery's percents.
     var energy: Bool?
+    /// The camera turns on by itself as the island opens (Camera's); nil: it waits for On.
+    var autoStart: Bool?
 
     static let countRange = 1...8
     /// A graph's reach: ten seconds to ten minutes (the history kept, `ThermalMonitor.window`).
@@ -25,7 +27,7 @@ nonisolated struct WidgetConfig: Codable, Hashable, Sendable {
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case timeZone, label, count, symbolRows, seconds, energy }
+    private enum CodingKeys: String, CodingKey { case timeZone, label, count, symbolRows, seconds, energy, autoStart }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -35,6 +37,7 @@ nonisolated struct WidgetConfig: Codable, Hashable, Sendable {
         symbolRows = (try? c.decodeIfPresent([Int].self, forKey: .symbolRows)).flatMap { $0 }
         seconds = (try? c.decodeIfPresent(Int.self, forKey: .seconds)).flatMap { $0 }
         energy = (try? c.decodeIfPresent(Bool.self, forKey: .energy)).flatMap { $0 }
+        autoStart = (try? c.decodeIfPresent(Bool.self, forKey: .autoStart)).flatMap { $0 }
     }
 
     /// An unknown time zone, an empty caption and an out-of-range count are left out.
@@ -62,4 +65,6 @@ nonisolated enum WidgetSetting: Sendable, Hashable {
     case files
     /// How far back a graph reaches (`seconds`): Fan Control's, set on its ruler too.
     case history
+    /// Whether the camera turns on as the island opens (`autoStart`): Camera's.
+    case autoStart
 }

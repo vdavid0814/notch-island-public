@@ -19,6 +19,7 @@ struct WidgetSettingsSection: View {
             if settings.contains(.count) { count }
             if settings.contains(.files) { files }
             if settings.contains(.history) { history }
+            if settings.contains(.autoStart) { autoStart }
             // How many rows have a symbol, while Symbols is on (off: none).
             if settings.contains(.symbols), widget.shows(.clipSymbols) { symbols }
         }
@@ -130,6 +131,17 @@ struct WidgetSettingsSection: View {
             }
         }
         .help("How many files the row shows at once; they are sized to fill it")
+    }
+
+    /// The camera turns on by itself as the island opens, its picture in the widget's place.
+    private var autoStart: some View {
+        Toggle(isOn: Binding(get: { CameraWidget.autoStarts(widget) }, set: { on in update { $0.autoStart = on ? true : nil } })) {
+            Text("Turn on when the notch opens")
+        }
+        .toggleStyle(.switch)
+        .tint(Color.islandControlAccent)
+        .controlSize(.small)
+        .help("Opening the island turns the camera on and shows its picture in the widget's place")
     }
 
     /// How far back the graph reaches (also set on its own ruler: a click on its time).

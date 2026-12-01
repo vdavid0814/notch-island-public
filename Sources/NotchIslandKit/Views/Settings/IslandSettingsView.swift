@@ -419,6 +419,8 @@ struct SettingsPages: View {
             // (`SettingsPageDeckView`, laid over this room by `SettingsSurfaceView`).
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The tour's headlines are centred in it.
+                .tourAnchor(spot: .pages)
         }
     }
 }
@@ -501,6 +503,7 @@ private struct SettingsSidebar: View {
                                         .fill(Color.islandAccent.opacity(Self.plateOpacity))
                                 }
                             }
+                            .tourAnchor(pane: pane)
                             .contentShape(.rect)
                             .onTapGesture { selection = pane }
                             .accessibilityAddTraits(pane == selection ? [.isButton, .isSelected] : .isButton)

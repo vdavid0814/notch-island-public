@@ -38,6 +38,9 @@ import SwiftUI
         case .volume(let value):
             injectedLevels = true
             model.levels.injectDemo(.volume, value: value)
+        case .volumeCard(let value):
+            injectedLevels = true
+            model.levels.injectDemo(.volume, value: value, source: .external)
         case .brightness(let value):
             injectedLevels = true
             model.levels.injectDemo(.brightness, value: value)
@@ -163,6 +166,23 @@ import SwiftUI
             model.anchor.demoTarget(on)
         case .recording(let on):
             model.recorder.demo(on)
+        case .camera(let step, let on):
+            switch step {
+            case "on": model.camera.turnOn()
+            case "off": model.camera.turnOff()
+            case "large": model.showCamera(.camera)
+            case "full": model.showCamera(.cameraFull)
+            case "back": model.showCamera(model.camera.returnPage)
+            case "close": model.closeCamera()
+            case "autostart":
+                for page in model.preferences.header.orderedPages where page.isBoard {
+                    let store = model.boards.store(for: page)
+                    for widget in store.board.widgets where widget.kind == .camera {
+                        store.update(widget.id) { $0.config.autoStart = on ? true : nil }
+                    }
+                }
+            default: Log.app.info("demo/camera: unknown step \(step, privacy: .public)")
+            }
         case .update(let on):
             model.updater.injectDemo(on)
         case .crash:

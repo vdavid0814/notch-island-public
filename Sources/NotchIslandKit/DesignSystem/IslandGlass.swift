@@ -67,46 +67,137 @@ nonisolated enum IslandGlassStyle: String, Sendable, CaseIterable, Identifiable,
     /// white (asked to be perfectly clear); the island takes it back out over its clear glass.
     static let glassVeil = 0.187
 
-    /// Liquid Glass's glass where the system's slider stands (chosen October 13 from the pictured
-    /// variants, "C4", then made the system's own at the clear end), drawn for the Mac's appearance
-    /// (`appearsLight`). Over most of the slider the system's clear glass, frosting evenly as the
-    /// slider moves (asked for: it was fully frosted before the slider's middle): in Light Mode its
-    /// white goes from `clearFrost` to `lightFrostedWhite`; in Dark Mode its black from `darkClear`
-    /// to `darkTint`. From `frostedFrom` on, the system's frosted glass at
-    /// those same ends. `under`: the colour between the glass and the content.
+    /// Liquid Glass's glass where the system's slider stands, the same in Light and Dark Mode, as
+    /// Control Center is (asked for, Dec 1; until then Light Mode had white frosted glass with black
+    /// content, October 13). Over most of the slider the island itself only what is behind it
+    /// blurred (`bodyBlur(amount:)`) and a little darker, no glass; its widgets on Control Center's
+    /// own glass (`WidgetSurface`, `widgetsOnCenterGlass`); darker along the slider. From
+    /// `frostedFrom` on, the system's frosted glass. `under`: the colour between the glass and the
+    /// content. (`isDark` no longer changes it.)
     static func plainGlass(isDark: Bool, tint: Double) -> (material: Glass, unveiled: Bool, under: Color) {
         if tint < frostedFrom {
             let ramp = tint / frostedFrom
-            if !isDark {
-                return (.clear.tint(.white.opacity(clearFrost + (lightFrostedWhite - clearFrost) * ramp)), false, .clear)
-            }
-            return (.clear.tint(.black.opacity(darkClear + (darkTint - darkClear) * ramp)), false, .clear)
+            return (.identity, false, .black.opacity(bodyDim + (darkTint - bodyDim) * ramp))
         }
-        // Light Mode: white glass, never grey (asked for, October 13).
-        if !isDark { return (.regular.tint(.white.opacity(lightFrostedWhite)), false, .clear) }
         return (.regular.tint(.black.opacity(darkTint)), false, .clear)
     }
-
-    /// The white in the frosted glass in Light Mode, where the clear glass's frost ends up.
-    static let lightFrostedWhite = 0.55
-
-    /// The white frost in the system's clear glass at the slider's clear end (asked for: 30 %, then 35 %, then 40 %).
-    static let clearFrost = 0.4
 
     /// Where on the slider the clear glass gives way to the system's frosted glass: only at its very
     /// end, so the frost grows evenly along all of it (0.85 left a jump the user saw, October 13).
     static let frostedFrom = 1.0
-    /// The black in Dark Mode's glass at the slider's clear end (asked for: 20 %, then 30 %, then 35 %) and its tinted end.
-    static let darkClear = 0.35
+    /// The black in Dark Mode's glass at the slider's tinted end.
     static let darkTint = 0.4
+
+    /// Dark Mode's glass, asked for Dec 1 ("like Control Center"): Control Center's own, SwiftUI's
+    /// glass in its `controlCenter` role, which the public API does not name (it has `regular`,
+    /// `clear` and `identity`; the roles read from `SwiftUI._Glass.Variant.Role` on macOS 27).
+    /// Compared over lettered backgrounds beside Control Center itself, it is the one that matches:
+    /// what is behind shows through softly, in its own colours, lensed at the edge; the regular glass
+    /// blurred letters into bands of colour, the clear glass left them sharp. Set
+    /// on a copy of the regular glass and checked by its description: if a later macOS lays the value
+    /// out differently, the regular glass instead.
+    static let controlCenterGlass: Glass = {
+        var glass = Glass.regular
+        // The role's index (9) in the value's first byte, above three bits of its own.
+        withUnsafeMutableBytes(of: &glass) { $0[0] = 9 << 3 }
+        return String(describing: glass).contains("controlCenter") ? glass : .regular
+    }()
+
+    /// The black over the blurred island: Control Center's panel is what is behind it blurred and
+    /// a little darker (over a 249 page 230, the user's picture, Dec 1).
+    static let bodyDim = 0.08
+
+    /// The black on each widget's glass tile: without it the tiles came out lighter than Control
+    /// Center's (over a white page 207 against about 190, Dec 1); 7 % left them darker over a page
+    /// of text (186 against 196).
+    static let tileDim = 0.05
+
+    /// A plate widget's tile at its strength (Settings' background slider, asked for Dec 1: the plate,
+    /// its colour and strength set without losing the glass): the glass's own tint, so its blur, lens
+    /// and edge stay. At the plate's default strength (0.4) the glass as tuned (`tileDim`); down to
+    /// `plateSmoke` black at 0, up to `plateFrost` white at 1. `dim`: the black on the tile.
+    static func plateGlass(strength: Double) -> (glass: Glass, dim: Double) {
+        let standard = WidgetBackground.plate.defaultOpacity
+        let strength = min(max(strength, 0), 1)
+        if strength <= standard {
+            let toward = standard > 0 ? (standard - strength) / standard : 0
+            return (controlCenterGlass, tileDim + (plateSmoke - tileDim) * toward)
+        }
+        let toward = (strength - standard) / (1 - standard)
+        return (controlCenterGlass.tint(.white.opacity(plateFrost * toward)), tileDim * (1 - toward))
+    }
+
+    /// The plate's glass at no strength: smoked, a quarter black.
+    static let plateSmoke = 0.25
+    /// The plate's glass at full strength: frosted, the white in the glass.
+    static let plateFrost = 0.35
+
+    /// A tinted widget's tile: its colour in the glass, as strong as its strength asks (`tintReach` at
+    /// full), the glass's blur, lens and edge kept.
+    static func tintedGlass(_ color: Color, strength: Double) -> Glass {
+        controlCenterGlass.tint(color.opacity(tintReach * min(max(strength, 0), 1)))
+    }
+
+    /// How much colour the glass takes at a tinted widget's full strength.
+    static let tintReach = 0.9
+
+    /// A Colour background's automatic colour and strength on Control Center's glass (asked for,
+    /// Dec 1): black at 20 %, not the theme's or the artwork's colour at 50 %. A colour the user set
+    /// stays theirs; a strength too, until Clear is picked again (`AppModel.pickClear`).
+    static let centerAutomaticColour = Color.black
+    static let centerAutomaticOpacity = 0.2
+
+    /// A tinted widget's strength on Control Center's glass: its own, or `centerAutomaticOpacity`.
+    static func centerTintedStrength(_ widget: IslandWidget) -> Double {
+        widget.backgroundOpacity ?? centerAutomaticOpacity
+    }
+
+    /// The island's body in Dark Mode: what is behind it blurred, as Control Center's panel blurs it
+    /// behind its tiles (asked for, Dec 1: "the notch itself the blur, the widgets on it Liquid
+    /// Glass"). Points of Gaussian radius for Settings' Background blur (`Preferences.islandBlur`,
+    /// 0…1): squared, so the weak end, where the look was tuned, is the finer one; its default 0.25
+    /// is the 3.75 pt tuned beside Control Center, 1 is so blurred it is almost a solid colour.
+    static func bodyBlur(amount: Double) -> CGFloat {
+        let amount = min(max(amount, 0), 1)
+        return bodyBlurReach * CGFloat(amount * amount)
+    }
+
+    /// The blur at the slider's strong end.
+    static let bodyBlurReach: CGFloat = 60
+
+    /// The blur under the island for the Mac's appearance, the system's slider and Settings' amount;
+    /// none at the system slider's frosted end, which is glass again.
+    static func backdropBlur(isDark: Bool, tint: Double, amount: Double) -> CGFloat {
+        tint < frostedFrom ? bodyBlur(amount: amount) : 0
+    }
+
+    /// Whether the island's widgets lie on Control Center's glass (`controlCenterGlass`) rather
+    /// than their plates: Liquid Glass, in Light and Dark Mode, short of the slider's frosted end.
+    func widgetsOnCenterGlass(isDark: Bool, tint: Double) -> Bool {
+        self == .liquidGlass && tint < Self.frostedFrom
+    }
+
+    /// The style the volume, brightness and AirPods cards are drawn in: Clear's are Fade's (asked for,
+    /// Dec 1), black at the notch fading into glass; the other styles their own.
+    var onLevelCards: IslandGlassStyle { self == .liquidGlass ? .fade : self }
+
+    /// Whether `presentation` is one of those cards: a volume or brightness banner (either style, or
+    /// over macOS's own card) or headphones that connected.
+    static func isLevelCard(_ presentation: IslandPresentation) -> Bool {
+        switch presentation {
+        case .banner(.level), .banner(.levelPill), .banner(.levelCovering), .banner(.airPods): true
+        default: false
+        }
+    }
 
     /// Whether a pill at the notch's height is solid black, its glass off: Fade (its shade is black
     /// there) and Liquid Glass, in Dark and Light Mode (asked for, October 13).
     func blacksNotchPill(isDark: Bool) -> Bool { self == .fade || self == .liquidGlass }
 
-    /// Whether the island's glass and content are drawn in the light appearance: Liquid Glass in
-    /// Light Mode, as the system's own glass is (its content black). Black and Fade stay dark.
-    func appearsLight(isDark: Bool) -> Bool { self == .liquidGlass && !isDark }
+    /// Whether the island's glass and content are drawn in the light appearance: never since Dec 1,
+    /// Liquid Glass is Control Center's look in Light Mode too, its content white. (Until then
+    /// Liquid Glass in Light Mode was, with black content, a thin black edge and edged grey bars.)
+    func appearsLight(isDark: Bool) -> Bool { false }
 
     /// Whether the island's outline gets its thin black edge (`edgeOpacity`), so the white island
     /// is seen against a light desktop: Liquid Glass in Light Mode, clear or frosted (asked for,
@@ -155,6 +246,11 @@ nonisolated enum IslandGlassStyle: String, Sendable, CaseIterable, Identifiable,
 extension EnvironmentValues {
     /// Set once at the island's root from `Preferences.glassStyle`.
     @Entry var islandGlassStyle: IslandGlassStyle = .liquidGlass
+    /// The island's widgets on Control Center's glass (`IslandGlassStyle.widgetsOnCenterGlass`).
+    /// Set by the island alone: pictures and Settings keep the plates.
+    @Entry var widgetsOnCenterGlass = false
+    /// Settings' Background blur (`Preferences.islandBlur`), set at the island's root.
+    @Entry var islandBlurAmount: Double = Preferences.defaultIslandBlur
 }
 
 extension View {
@@ -173,6 +269,7 @@ private struct IslandGlassModifier<S: Shape>: ViewModifier {
     var isEnabled = true
 
     @Environment(\.islandGlassStyle) private var style
+    @Environment(\.islandBlurAmount) private var blurAmount
 
     func body(content: Content) -> some View {
         // One structure for every style: switching the style must never change the content's
@@ -180,9 +277,9 @@ private struct IslandGlassModifier<S: Shape>: ViewModifier {
         // key-view loop over the rebuilt form never terminated and the app hung at 100% CPU.
         // Solid black draws no glass (`.identity`, nothing sampled) and a black fill instead.
         let isSolid = !style.hasGlassSurface
-        let veil = IslandGlassStyle.glassVeil
         let isDark = SystemAppearance.shared.glassIsDark
         let tint = SystemAppearance.shared.glassTint
+        let veil = IslandGlassStyle.glassVeil
         let plain = IslandGlassStyle.plainGlass(isDark: isDark, tint: tint)
         let unveils = style.isPlainGlass && plain.unveiled
         content
@@ -205,6 +302,105 @@ private struct IslandGlassModifier<S: Shape>: ViewModifier {
                 .opacity(isEnabled && unveils ? 1 : 0)
             }
             .glassEffect(isEnabled && !isSolid ? style.material(isDark: isDark, tint: tint) : .identity, in: shape)
+            // Under the glass: what is behind blurred (`IslandGlassStyle.bodyBlur(amount:)`). Kept in
+            // place for every style, blurring nothing where it is off.
+            .background {
+                // Cut to the glass's own outline frame by frame (`BackdropBlur.shape`): clipped by
+                // SwiftUI instead, a blurred rectangle stayed under the notch while the island closed.
+                BackdropBlur(radius: isEnabled && style.isPlainGlass ? IslandGlassStyle.backdropBlur(isDark: isDark, tint: tint, amount: blurAmount) : 0,
+                             shape: AnyShape(shape))
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+/// What is behind the window, blurred: a backdrop layer with a Gaussian blur and no tint (the layer
+/// `NSVisualEffectView` blurs with, which also tints). AppKit/QuartzCore SPI: if the classes are
+/// not there, nothing is drawn and the glass is as it was without it.
+private struct BackdropBlur: NSViewRepresentable {
+    var radius: CGFloat
+    /// The outline it is cut to, the glass's own, given again at every frame the outline moves.
+    var shape: AnyShape
+
+    func makeNSView(context: Context) -> BlurHost { BlurHost() }
+
+    func updateNSView(_ view: BlurHost, context: Context) {
+        view.radius = radius
+        view.shape = shape
+    }
+
+    final class BlurHost: NSView {
+        private let backdrop: CALayer? = (NSClassFromString("CABackdropLayer") as? CALayer.Type)?.init()
+        private let mask = CAShapeLayer()
+
+        var shape: AnyShape? {
+            didSet { if radius > 0 { applyMask() } }
+        }
+
+        // SwiftUI's coordinates: the outline's path goes on the layer as it is.
+        override var isFlipped: Bool { true }
+
+        var radius: CGFloat = 0 {
+            didSet { if radius != oldValue { applyRadius() } }
+        }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            if let backdrop {
+                backdrop.setValue(true, forKey: "windowServerAware")
+                backdrop.isHidden = true
+                backdrop.mask = mask
+                layer?.addSublayer(backdrop)
+            }
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            backdrop?.frame = bounds
+            mask.frame = bounds
+            CATransaction.commit()
+            if radius > 0 { applyMask() }
+        }
+
+        private func applyMask() {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            mask.path = shape?.path(in: bounds).cgPath
+            CATransaction.commit()
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        private func applyRadius() {
+            guard let backdrop else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            // None at all where it is off: a hidden backdrop layer with no filter costs the window
+            // server nothing.
+            if radius > 0, let filter = Self.blur(radius: radius) {
+                backdrop.setValue([filter], forKey: "filters")
+                backdrop.isHidden = false
+                mask.path = shape?.path(in: bounds).cgPath
+            } else {
+                backdrop.setValue(nil, forKey: "filters")
+                backdrop.isHidden = true
+            }
+            CATransaction.commit()
+        }
+
+        private static func blur(radius: CGFloat) -> NSObject? {
+            guard let filterClass = NSClassFromString("CAFilter") as? NSObject.Type,
+                  let made = filterClass.perform(NSSelectorFromString("filterWithType:"), with: "gaussianBlur")?
+                      .takeUnretainedValue() as? NSObject else { return nil }
+            made.setValue(radius, forKey: "inputRadius")
+            made.setValue(true, forKey: "inputNormalizeEdges")
+            return made
+        }
     }
 }
 

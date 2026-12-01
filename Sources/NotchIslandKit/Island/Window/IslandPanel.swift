@@ -10,9 +10,11 @@ import AppKit
 final class IslandPanel: NSPanel {
     /// Above the menu bar, below open menus and Control Center.
     static let restingLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-    /// While the AirPods card is up in "cover" mode: above macOS's own AirPods card (a
-    /// `popUpMenu`-level window, 101), which it hides.
-    static let coveringLevel = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
+    /// While the island lies on macOS's own volume or AirPods card: above it, which it hides. The
+    /// card's window was at level 101 (`popUpMenu`); since Nov 2026 it is at 2005 (window list,
+    /// macOS 27), and the island at 102 lay under it. Above both.
+    static let systemCardLevel = 2005
+    static let coveringLevel = NSWindow.Level(rawValue: max(NSWindow.Level.popUpMenu.rawValue, systemCardLevel) + 1)
 
     private var stagedFrame: NSRect?
 

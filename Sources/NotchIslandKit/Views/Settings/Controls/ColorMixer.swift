@@ -34,9 +34,9 @@ extension IslandTheme.RGB {
     }
 }
 
-/// The colour mixer: the basic colours and the ones mixed lately as circles, and any colour from
-/// the spectrum (hue across, saturation down), its brightness beside it, the result with its hex
-/// code and RGB values.
+/// The colour mixer: the basic colours as circles, and any colour from the spectrum (hue across,
+/// saturation down), its brightness beside it, the result with its hex code and RGB values, and
+/// under them the colours mixed lately, in one row (in a narrow panel, under the basic ones).
 struct ColorMixer: View {
     @Binding var rgb: IslandTheme.RGB
     /// Where the owner names a basic colour (the theme's preset): a pick sets only it, and it is
@@ -102,20 +102,13 @@ struct ColorMixer: View {
                         .animation(.spring(response: 0.4, dampingFraction: 0.7).delay(0.025 * Double(index)), value: appeared)
                     }
                 }
-                if !recents.isEmpty {
+                if compact, !recents.isEmpty {
                     Text("Recent")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(SettingsPalette.secondary)
                         .padding(.top, 4)
                     SwatchGrid(count: columns, width: 26, spacing: 10, rowSpacing: 10) {
-                        ForEach(recents, id: \.hex) { recent in
-                            Button { pickRecent(recent) } label: {
-                                ColorCircle(color: recent.color, isSelected: preset == nil && recent == rgb)
-                            }
-                            .buttonStyle(.plain)
-                            .help(recent.hex)
-                            .accessibilityLabel("Recent colour \(recent.hex)")
-                        }
+                        ForEach(recents, id: \.hex) { recent in recentCircle(recent) }
                     }
                 }
             }
@@ -147,6 +140,16 @@ struct ColorMixer: View {
                         .font(.system(size: 11))
                     }
                 }
+                // The colours mixed lately, one row (no taller than the basic colours beside it
+                // leave the mixer: nothing to scroll).
+                if !compact, !recents.isEmpty {
+                    HStack(spacing: 10) {
+                        Text("Recent")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(SettingsPalette.secondary)
+                        ForEach(recents, id: \.hex) { recent in recentCircle(recent) }
+                    }
+                }
             }
         }
         .onAppear {
@@ -155,6 +158,15 @@ struct ColorMixer: View {
         }
         // What was mixed here is offered again next time.
         .onDisappear { if preset.map({ $0.wrappedValue == .custom }) ?? true { RecentColors.add(rgb) } }
+    }
+
+    private func recentCircle(_ recent: IslandTheme.RGB) -> some View {
+        Button { pickRecent(recent) } label: {
+            ColorCircle(color: recent.color, isSelected: preset == nil && recent == rgb)
+        }
+        .buttonStyle(.plain)
+        .help(recent.hex)
+        .accessibilityLabel("Recent colour \(recent.hex)")
     }
 
     /// A colour mixed before, as it was.

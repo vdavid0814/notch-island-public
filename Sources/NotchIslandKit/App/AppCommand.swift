@@ -9,6 +9,9 @@ nonisolated enum PictureActivity: String, Sendable, CaseIterable {
 
 nonisolated enum DemoCommand: Sendable, Equatable {
     case media, charging, unplug, low, volume(Double), brightness(Double), timerDone, drop, shelf, reset
+    /// A volume change from outside the keys (an AirPods stem swipe): the island lies on macOS's card
+    /// or runs out to it, without macOS's card or the real volume.
+    case volumeCard(Double)
     /// Pointer over / away from the island, without moving the real pointer.
     case hover(Bool)
     /// The power source the island follows (`demo/power?source=battery|charger|real`), for
@@ -77,6 +80,9 @@ nonisolated enum DemoCommand: Sendable, Equatable {
     case anchorTarget(Bool)
     /// The island as while the screen is recorded, without recording (`demo/recording[?on=0]`).
     case recording(Bool)
+    /// The Camera widget: `on`, `off`, `large`, `full`, `back` (yellow), `close` (red), or
+    /// `autostart` (every Camera widget's "Turn on when the notch opens", `on=0` to clear it).
+    case camera(String, Bool)
     /// The newest recording's thumbnail in the screen's corner (`demo/recordingthumbnail`).
     case recordingThumbnail
     /// Crashes the app on purpose (`demo/crash`), to check that a crash reaches Sentry
@@ -128,6 +134,8 @@ nonisolated enum AppCommand: Sendable, Equatable {
     case customizeWidget(WidgetTarget)
     /// The widget editor (Customize Island).
     case customize
+    /// The tour bringing a part of Settings forward (`tour/appearance`), or ending (`tour/end`).
+    case tour(TourFocus?)
     /// ⌘Space (Siri or Spotlight), from the notch.
     case assistant
     /// A diagnostics report now (`diagnostics/send`); only while the user has diagnostics on.
@@ -209,6 +217,11 @@ nonisolated enum AppCommand: Sendable, Equatable {
         case let route where route.hasPrefix("settings/"):
             return IslandSettingsPane.named(String(route.dropFirst("settings/".count))).map { .showSettingsPane($0) }
         case "customize": return .customize
+        case "tour/end": return .tour(nil)
+        case let route where route.hasPrefix("tour/"):
+            // The route comes lowercased: `nowplayingseek` is `nowPlayingSeek`.
+            let name = String(route.dropFirst("tour/".count))
+            return TourFocus.allCases.first { $0.rawValue.lowercased() == name }.map { .tour($0) }
         case "assistant", "siri": return .assistant
         case "diagnostics/send": return .sendDiagnostics
         case "diagnostics/periodic": return .sendPeriodicDiagnostics
@@ -217,6 +230,7 @@ nonisolated enum AppCommand: Sendable, Equatable {
         case "anchor/release": return .releaseAnchoredWindow
         case "demo/anchortarget": return .demo(.anchorTarget(query["on"] != "0"))
         case "demo/recording": return .demo(.recording(query["on"] != "0"))
+        case "demo/camera": return .demo(.camera(query["do"] ?? "on", query["on"] != "0"))
         case "demo/recordingthumbnail": return .demo(.recordingThumbnail)
         case "demo/crash": return .demo(.crash)
         case "demo/update": return .demo(.update(query["on"] != "0"))
@@ -248,7 +262,7 @@ nonisolated enum AppCommand: Sendable, Equatable {
         case "demo/shelf": return .demo(.shelf)
         case "demo/reset": return .demo(.reset)
         case "demo/volume":
-            return level(query["level"], default: defaultDemoVolume).map { .demo(.volume($0)) }
+            return level(query["level"], default: defaultDemoVolume).map { .demo(query["external"] == "1" ? .volumeCard($0) : .volume($0)) }
         case "demo/brightness":
             return level(query["level"], default: defaultDemoBrightness).map { .demo(.brightness($0)) }
         case "demo/hover":

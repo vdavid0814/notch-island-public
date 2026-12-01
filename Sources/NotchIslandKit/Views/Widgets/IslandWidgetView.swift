@@ -36,11 +36,11 @@ struct IslandWidgetView: View {
             }
             .contextMenu {
                 if !isPreview, renderMode == .live {
-                    Button("Edit \(widget.kind.title)…", systemImage: "slider.horizontal.3") { model.editWidget(widget.id) }
+                    Button("Edit \(widget.kind.title)", systemImage: "slider.horizontal.3") { model.editWidget(widget.id) }
                     Button("Duplicate", systemImage: "plus.square.on.square") {
                         if (model.boards.store(containing: widget.id) ?? model.widgets).duplicate(widget.id) == nil { NSSound.beep() }
                     }
-                    Button("Edit Widgets…", systemImage: "square.grid.3x2") { model.showCustomize() }
+                    Button("Edit Widgets", systemImage: "square.grid.3x2") { model.showCustomize() }
                 }
             }
     }
@@ -205,6 +205,9 @@ struct IslandWidgetView: View {
         case .chipTemperature: ChipTemperatureWidget(widget: Self.resolved(widget, size: size), size: inner)
         case .fanControl: FanControlWidget(widget: Self.resolved(widget, size: size), size: inner)
         case .appUsage: AppUsageWidget(widget: Self.resolved(widget, size: size), size: inner)
+        case .camera:
+            CameraWidget(widget: Self.resolved(widget, size: size), size: inner, outer: size,
+                         corners: Self.outerCorners(widget, size: size, board: board))
         default:
             if let control = widget.kind.control {
                 ControlWidget(control: control, widget: Self.resolved(widget, size: size), size: inner)

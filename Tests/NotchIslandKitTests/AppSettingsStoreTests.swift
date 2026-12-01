@@ -10,7 +10,8 @@ import Testing
             #expect(AppSettingsStore.isSetting(key), "\(key)")
         }
         for key in ["recentColors", "ni2.notchStyles", "ni2.widgetVersions", "ni2.appSettings", "ni2.appSettings.pending", "ni2.shelf",
-                    "ni2.battery", "ni2.diagnostics.install", "ni2.telemetry.crashTimes", "ni2.widgetBoard.v2backup", "ni2.settings.pane"] {
+                    "ni2.battery", "ni2.diagnostics.install", "ni2.telemetry.crashTimes", "ni2.widgetBoard.v2backup", "ni2.settings.pane",
+                    SettingsTour.versionKey, SettingsTour.restoreKey] {
             #expect(!AppSettingsStore.isSetting(key), "\(key)")
         }
     }
@@ -42,6 +43,72 @@ import Testing
         defaults.set("black", forKey: "ni2.glassStyle")
         AppSettingsStore.applyPending(defaults: defaults)
         #expect(defaults.string(forKey: "ni2.glassStyle") == "black")
+    }
+
+    /// The settings from before the tour, put back after it, leave the tour marked as had: put back
+    /// without it, it would start again at every launch.
+    @Test func puttingBackKeepsTheTourHad() throws {
+        let defaults = defaults()
+        defaults.set("fade", forKey: "ni2.glassStyle")
+        let store = AppSettingsStore(defaults: defaults)
+        let before = try #require(store.save(name: "Before the Tour"))
+        defaults.set(SettingsTour.version, forKey: SettingsTour.versionKey)
+        defaults.set(before.id.uuidString, forKey: SettingsTour.restoreKey)
+        defaults.set("black", forKey: "ni2.glassStyle")
+        store.openAtNextLaunch(before)
+        AppSettingsStore.applyPending(defaults: defaults)
+        #expect(defaults.string(forKey: "ni2.glassStyle") == "fade")
+        #expect(defaults.integer(forKey: SettingsTour.versionKey) == SettingsTour.version)
+    }
+
+    /// The app quit in the tour (its end never put the settings back): the next launch does, once.
+    @Test func aTourNeverEndedPutsItsSettingsBackAtTheNextLaunch() throws {
+        let defaults = defaults()
+        defaults.set("fade", forKey: "ni2.glassStyle")
+        let store = AppSettingsStore(defaults: defaults)
+        let before = try #require(store.save(name: "Before the Tour"))
+        defaults.set(SettingsTour.version, forKey: SettingsTour.versionKey)
+        defaults.set(before.id.uuidString, forKey: SettingsTour.restoreKey)
+        // What the tour did before the app quit.
+        defaults.set("black", forKey: "ni2.glassStyle")
+        defaults.set(Data([1]), forKey: "ni2.widgetBoard")
+        AppSettingsStore.applyPending(defaults: defaults)
+        #expect(defaults.string(forKey: "ni2.glassStyle") == "fade")
+        #expect(defaults.object(forKey: "ni2.widgetBoard") == nil)
+        #expect(defaults.string(forKey: SettingsTour.restoreKey) == nil)
+        #expect(defaults.integer(forKey: SettingsTour.versionKey) == SettingsTour.version)
+        // Once: what is set after it stays.
+        defaults.set("black", forKey: "ni2.glassStyle")
+        AppSettingsStore.applyPending(defaults: defaults)
+        #expect(defaults.string(forKey: "ni2.glassStyle") == "black")
+    }
+
+    /// Other settings asked for since go before an unfinished tour's, which no longer wait.
+    @Test func settingsAskedForGoBeforeAnUnfinishedTours() throws {
+        let defaults = defaults()
+        defaults.set("fade", forKey: "ni2.glassStyle")
+        let store = AppSettingsStore(defaults: defaults)
+        let before = try #require(store.save(name: "Before the Tour"))
+        defaults.set(before.id.uuidString, forKey: SettingsTour.restoreKey)
+        defaults.set("liquidGlass", forKey: "ni2.glassStyle")
+        let other = try #require(store.save())
+        defaults.set("black", forKey: "ni2.glassStyle")
+        store.openAtNextLaunch(other)
+        AppSettingsStore.applyPending(defaults: defaults)
+        #expect(defaults.string(forKey: "ni2.glassStyle") == "liquidGlass")
+        #expect(defaults.string(forKey: SettingsTour.restoreKey) == nil)
+        AppSettingsStore.applyPending(defaults: defaults)
+        #expect(defaults.string(forKey: "ni2.glassStyle") == "liquidGlass")
+    }
+
+    /// A tour's settings that are gone (deleted among the saved ones) change nothing.
+    @Test func anUnfinishedTourWithoutItsSettingsChangesNothing() {
+        let defaults = defaults()
+        defaults.set("black", forKey: "ni2.glassStyle")
+        defaults.set(UUID().uuidString, forKey: SettingsTour.restoreKey)
+        AppSettingsStore.applyPending(defaults: defaults)
+        #expect(defaults.string(forKey: "ni2.glassStyle") == "black")
+        #expect(defaults.string(forKey: SettingsTour.restoreKey) == nil)
     }
 
     /// What was set before is kept, in the place of the last one kept so.

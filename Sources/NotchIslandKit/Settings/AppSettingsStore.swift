@@ -37,7 +37,9 @@ nonisolated struct SavedAppSettings: Sendable, Codable, Equatable, Identifiable 
     nonisolated private static let notSettings: Set<String> = [
         key, pendingKey, NotchStyleStore.key, "ni2.widgetVersions", "ni2.battery", "ni2.battery.maximumCapacity", "ni2.shelf",
         "ni2.airpods.last", "ni2.anchor.memory", "ni2.lastAppearanceDark", "ni2.settings.pane", "ni2.settings.section",
-        "ni2.siriAppsElsewhere", "ni2.levels.volumeCard", "ni2.studio.topBarHintHidden",
+        "ni2.siriAppsElsewhere", "ni2.levels.volumeCard", SystemCardLifetimes.key, "ni2.studio.topBarHintHidden",
+        // The tour had, and the settings to put back after it: put back, they would start it again.
+        SettingsTour.versionKey, SettingsTour.restoreKey,
     ]
 
     nonisolated static func isSetting(_ key: String) -> Bool {
@@ -113,8 +115,13 @@ nonisolated struct SavedAppSettings: Sendable, Codable, Equatable, Identifiable 
 
     /// At launch, before anything has read a setting: the settings asked for are put in place, those
     /// they don't have taken away (back to their defaults).
+    /// A tour that never ended (the app quit in it, or crashed) left the settings from before it
+    /// waiting (`SettingsTour.restoreKey`): they are put back the same way, as its end would have —
+    /// unless others were asked for since.
     nonisolated static func applyPending(defaults: UserDefaults = .standard) {
-        guard let pending = defaults.string(forKey: pendingKey) else { return }
+        let unfinishedTour = defaults.string(forKey: SettingsTour.restoreKey)
+        defaults.removeObject(forKey: SettingsTour.restoreKey)
+        guard let pending = defaults.string(forKey: pendingKey) ?? unfinishedTour else { return }
         defaults.removeObject(forKey: pendingKey)
         guard let data = defaults.data(forKey: key),
               let list = try? JSONDecoder().decode([SavedAppSettings].self, from: data),

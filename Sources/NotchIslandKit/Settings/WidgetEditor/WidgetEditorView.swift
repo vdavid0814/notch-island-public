@@ -78,6 +78,14 @@ struct BoardEditor: View {
                     Ghost(frame: geometry.frame(for: dropCandidate.rect), rect: dropCandidate.rect, isValid: true)
                         .zIndex(3)
                 }
+                // The tour's stage step: where its widget should go, or how large (the page it built).
+                if store == nil, model.tour.page == model.studio.page, !model.tour.hasChosen,
+                   let goal = TourBlueprint.goal(model.tour.focus) {
+                    // A move's outline glides from the widget to its place.
+                    let from = model.tour.focus == .moveBattery ? board.first(of: .battery).map { geometry.frame(for: $0.frame) } : nil
+                    TourGoalOutline(frame: geometry.frame(for: goal), rect: goal, from: from)
+                        .zIndex(0.5)
+                }
             }
             .coordinateSpace(.named(BoardSpace.name))
             .onDrop(of: [.plainText], delegate: GalleryDrop(model: model, geometry: geometry, candidate: $dropCandidate) { id in
@@ -143,6 +151,16 @@ struct BoardEditor: View {
                 .frame(width: contentFrame.width, height: contentFrame.height)
                 .offset(x: contentFrame.minX, y: contentFrame.minY)
                 .animation(isResizing ? .spring(duration: 0.2, bounce: 0.08) : nil, value: contentFrame)
+
+            // Battery once its parts are switched, for the tour to show what it shows now (the widget
+            // is a picture: no view inside to find).
+            if widget.kind == .battery, model.tour.focus == .timeShown {
+                Color.clear
+                    .frame(width: contentFrame.width, height: contentFrame.height)
+                    .tourAnchor(.timeShown)
+                    .offset(x: contentFrame.minX, y: contentFrame.minY)
+                    .allowsHitTesting(false)
+            }
 
             if let active, isResizing {
                 ResizeOutline(frame: pointerFrame, cornerRadius: min(WidgetMetrics.cornerRadius, pointerFrame.height / 2),

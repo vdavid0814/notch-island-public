@@ -43,6 +43,23 @@ struct WidgetsSettingsPage: View {
                         // For Top Bar's page alone (`TopBarSlot`): kept as the page's own state, every
                         // change of it had the whole page worked out again, a turn after each switch.
                         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { model.studio.stageMeasuredHeight = $0 }
+                        .tourAnchor(.pickAll)
+                        // The tour's ⌘-click step counts the picks.
+                        .onChange(of: group, initial: true) { _, picks in
+                            if model.tour.pickCount != picks.count { model.tour.pickCount = picks.count }
+                        }
+                        // The tour's Add steps bring a card of the gallery forward: a widget's
+                        // settings left open (the step before switched an element) give the gallery back.
+                        // ⌘-click's step begins with nothing picked, the plate's with its widgets picked.
+                        .onChange(of: model.tour.focus, initial: true) { _, focus in
+                            if focus?.widgetKind != nil || focus == .pickAll, selection != nil || !group.isEmpty {
+                                selection = nil
+                                group = []
+                            }
+                            // Customize's steps open one widget's settings: none picked together.
+                            if focus?.opensCustomize == true, !group.isEmpty { group = [] }
+                            pickForTour()
+                        }
                         .id(StudioAnchor.stage)
                     // Every mode's content is built once and kept (`ModeDeck`): another mode, a widget
                     // picked or let go, is one of them shown instead of another — nothing is built
@@ -157,6 +174,7 @@ struct WidgetsSettingsPage: View {
         .onChange(of: model.studio.page) {
             selection = nil
             group = []
+            pickForTour()
         }
         .onChange(of: model.studio.mode) { _, mode in
             // Each mode's own picks and drafts end with it.
@@ -212,6 +230,14 @@ struct WidgetsSettingsPage: View {
 
     /// After the page has gone (Settings' close takes ~0.4 s).
     private static let pickResetDelay: TimeInterval = 1
+
+    /// The plate's step with fewer than two widgets picked (come to by its link, or its page shown
+    /// just now): every widget on the board picked, as ⌘-click's step leaves them.
+    private func pickForTour() {
+        guard model.tour.focus == .plate, group.count < 2 else { return }
+        selection = nil
+        group = Set(model.editedWidgets.board.widgets.map(\.id))
+    }
 
     private func forgetPicks() {
         var quiet = Transaction()
@@ -710,6 +736,14 @@ private struct StudioStage: View {
                     .labelsHidden()
                     .fixedSize()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlHeight = $0 }
+                    // The tour's Top Bar and Size: the bar's segments are as wide as each other.
+                    .background {
+                        HStack(spacing: 0) {
+                            Color.clear
+                            Color.clear.tourAnchor(.openTopBar)
+                            Color.clear.tourAnchor(.openSize)
+                        }
+                    }
                 }
                 .padding(Self.controlInset)
                 .environment(\.colorScheme, .dark)
@@ -913,6 +947,13 @@ private struct ReadyMadeOverlay: View {
     }
 
     /// In (the shelf's page shown) or out, from where it is drawn now.
+    /// In or out at once (a page shown with no switch of its own: Top Bar mode's).
+    static func set(isShown: Bool) {
+        guard let view else { return }
+        view.layer?.removeAnimation(forKey: key)
+        view.alphaValue = isShown ? 1 : 0
+    }
+
     static func fade(out: Bool, duration: TimeInterval) {
         guard let view, let layer = view.layer else { return }
         let from = layer.presentation()?.opacity ?? layer.opacity
@@ -1210,10 +1251,14 @@ private struct StageIsland: View {
                     // The page's board — and, as another page's comes, the one going, faded into
                     // each other (`WidgetStudio.switchPage`): the going one kept as it was built.
                     let current = model.studio.page
-                    ForEach(StageBoards.pages(current: current, outgoing: model.studio.outgoingPage), id: \.self) { shown in
+                    // Top Bar mode's blank page: no board at all.
+                    let shownPages = model.studio.showsBlankPage ? [] : StageBoards.pages(current: current, outgoing: model.studio.outgoingPage)
+                    // The room a board would take, kept: the header stays at the island's top.
+                    if model.studio.showsBlankPage { Color.clear }
+                    ForEach(shownPages, id: \.self) { shown in
                         let isCurrent = shown == current
                         Group {
-                            if shown == .shelf, mode == .widgets {
+                            if shown == .shelf, mode != .size {
                                 // The shelf has no widgets: as it is while empty.
                                 IslandEmptyState(title: "Drop Files Here", systemImage: "tray.and.arrow.down",
                                                  message: "Files you drop on the notch wait here until you drag them out.")
@@ -1334,6 +1379,7 @@ private struct GroupInspector: View {
                         .transition(.opacity)
                 }
             }
+            .tourAnchor(.plate)
             .animation(.spring(duration: 0.35, bounce: 0.12), value: backgrounds)
             .animation(.spring(duration: 0.35, bounce: 0.12), value: isMixing)
         }
@@ -1454,6 +1500,8 @@ private struct WidgetInspector: View {
                         ElementTile(element: element, isOn: hasRoom && widget.shows(element.id), hasRoom: hasRoom) { on in
                             withAnimation(Motion.content) { model.editedWidgets.setOption(element.id, on, for: id) }
                         }
+                        // The tour's elements steps ring it here.
+                        .tourAnchor(element: element.id, of: widget.kind)
                     }
                     // A shorter last row keeps the tiles' width.
                     ForEach(0..<(columns - rows[row].count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
@@ -1493,9 +1541,10 @@ private struct WidgetInspector: View {
                 }
                 Spacer(minLength: 0)
                 Button { model.studio.customizing = id } label: {
-                    Label("Customize…", systemImage: "paintbrush").frame(maxWidth: .infinity)
+                    Label("Customize", systemImage: "paintbrush").frame(maxWidth: .infinity)
                 }
                 .help("The widget large, with everything it can be set to beside it")
+                .tourAnchor(.customizeNowPlaying)
             }
             .fixedSize(horizontal: true, vertical: false)
             .frame(height: Self.headerHeight)
@@ -1515,12 +1564,23 @@ struct BackgroundSettings: View {
 
     @Environment(AppModel.self) private var model
 
+    /// The island's widgets are on Control Center's glass (Clear), where the automatic colour is black.
+    private var onCenterGlass: Bool {
+        model.preferences.glassStyle.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
+                                                          tint: SystemAppearance.shared.glassTint)
+    }
+
     var body: some View {
         let colours = widget.background == .tinted
+        // Clear in Dark Mode: the island under the widgets is what is behind it blurred; how much is
+        // set here beside the plate and its colour (asked for, Dec 1). One setting for the whole island.
+        let blurs = model.preferences.glassStyle.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
+                                                                      tint: SystemAppearance.shared.glassTint)
         VStack(alignment: .leading, spacing: 12) {
             if stacked {
                 if colours { colour }
                 opacity
+                if blurs { blur }
             } else {
                 HStack(spacing: 24) {
                     if colours {
@@ -1528,6 +1588,7 @@ struct BackgroundSettings: View {
                     }
                     opacity.frame(maxWidth: .infinity)
                 }
+                if blurs { blur }
             }
             if colours, isMixing {
                 ColorMixer(rgb: Binding(get: { widget.backgroundColor ?? model.preferences.theme.rgb },
@@ -1546,12 +1607,12 @@ struct BackgroundSettings: View {
     private var colour: some View {
         HStack(spacing: 10) {
             Circle()
-                .fill(widget.backgroundColor?.color ?? .islandAccent)
+                .fill(widget.backgroundColor?.color ?? (onCenterGlass ? IslandGlassStyle.centerAutomaticColour : .islandAccent))
                 .overlay { Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1) }
                 .frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Colour").font(.callout)
-                Text(widget.backgroundColor?.hex ?? (widget.kind == .nowPlaying ? "Automatic — the artwork's" : "Automatic — the theme's"))
+                Text(widget.backgroundColor?.hex ?? (onCenterGlass ? "Automatic — black" : widget.kind == .nowPlaying ? "Automatic — the artwork's" : "Automatic — the theme's"))
                     .font(.caption)
                     .foregroundStyle(SettingsPalette.secondary)
                     .lineLimit(1)
@@ -1575,7 +1636,9 @@ struct BackgroundSettings: View {
     /// The strength, 0–100 %, snapped to whole percents so a slow drag does not rewrite the board for
     /// every pixel.
     private var opacity: some View {
-        let value = widget.effectiveBackgroundOpacity
+        // On Control Center's glass an automatic Colour background is 15 % (`centerTintedStrength`).
+        let value = onCenterGlass && widget.background == .tinted ? IslandGlassStyle.centerTintedStrength(widget)
+            : widget.effectiveBackgroundOpacity
         return HStack(spacing: 10) {
             Text("Opacity").font(.callout)
             Slider(value: Binding(get: { value }, set: { new in
@@ -1594,11 +1657,35 @@ struct BackgroundSettings: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Background opacity")
     }
+
+    /// How blurred what is behind the island shows under its widgets (`Preferences.islandBlur`, the
+    /// whole island's), 0–100 %, snapped to whole percents.
+    private var blur: some View {
+        let value = model.preferences.islandBlur
+        return HStack(spacing: 10) {
+            Text("Background blur").font(.callout)
+                .help("How blurred what is behind the island shows under its widgets, on Clear in Dark Mode: from not at all to so blurred it is almost a solid colour. For the whole island.")
+            Slider(value: Binding(get: { value }, set: { new in
+                let snapped = (new * 100).rounded() / 100
+                if snapped != value { model.preferences.islandBlur = snapped }
+            }), in: Preferences.islandBlurRange) {
+                Text("Background blur")
+            }
+            .labelsHidden()
+            .tint(Color.islandAccent)
+            ReservedWidthText(value.formatted(.percent.precision(.fractionLength(0))),
+                              fitting: [Double(1).formatted(.percent.precision(.fractionLength(0)))])
+                .foregroundStyle(SettingsPalette.secondary)
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Background blur")
+    }
 }
 
 /// One element of a widget as a tile: its symbol over its name, lit in the theme's colour while the
 /// element shows. A click switches it.
-private struct ElementTile: View {
+struct ElementTile: View {
     let element: ElementSpec
     let isOn: Bool
     /// False: the widget is too small to draw it (it comes back where there is room).
@@ -1878,7 +1965,7 @@ private struct GalleryCards: View {
 
 /// A widget in the gallery, on one even card (no bands or seams): its live preview in a dark
 /// rounded well, then its icon, name and the quiet Add / Edit, and two lines on what it shows.
-private struct GalleryCard: View, Equatable {
+struct GalleryCard: View, Equatable {
     let kind: IslandWidgetKind
     let grid: BoardGrid
     let isAdded: Bool
@@ -1957,6 +2044,7 @@ private struct GalleryCard: View, Equatable {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .animation(.spring(duration: 0.3), value: isAdded)
+        .tourAnchor(widget: kind)
         .task {
             guard !showsPreview else { return }
             await GalleryPreviewQueue.turn()

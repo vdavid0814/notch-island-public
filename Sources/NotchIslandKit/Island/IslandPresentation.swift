@@ -108,6 +108,15 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
     /// Settings' size, under its top bar. Never in the picker, never stored.
     static let appInfo = ExpandedPage(own: "appInfo")
 
+    /// The Camera widget's picture grown to fill the island, larger than the panel
+    /// (`CameraStageView`). Never in the picker, never stored.
+    static let camera = ExpandedPage(own: "camera")
+    /// The camera almost over the whole screen, grown out of the notch as the island is.
+    static let cameraFull = ExpandedPage(own: "cameraFull")
+
+    /// One of the camera's stages in the island.
+    var isCamera: Bool { self == .camera || self == .cameraFull }
+
     /// The cards the pointer opens over an ongoing notice instead of the panel.
     var isNoticeCard: Bool { self == .recording || self == .update }
 
@@ -127,7 +136,7 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
 
     /// Drawn as a board of widgets the user arranges: home, the timer's and the battery's, and the
     /// user's own (the shelf is its own).
-    var isBoard: Bool { self != .shelf && self != .whatsNew && self != .appInfo && !isNoticeCard }
+    var isBoard: Bool { self != .shelf && self != .whatsNew && self != .appInfo && !isNoticeCard && !isCamera }
 
     var id: String { rawValue }
 
@@ -154,6 +163,7 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
         case .update: "Update"
         case .whatsNew: "What's New"
         case .appInfo: "About NotchIsland"
+        case .camera, .cameraFull: "Camera"
         default: CustomPage.catalog.withLock { $0[self]?.title } ?? "Page"
         }
     }
@@ -168,6 +178,7 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
         case .update: "arrow.down.circle"
         case .whatsNew: "sparkles"
         case .appInfo: "info.circle"
+        case .camera, .cameraFull: "video"
         default: CustomPage.catalog.withLock { $0[self]?.symbol } ?? CustomPage.defaultSymbol
         }
     }
@@ -187,7 +198,7 @@ nonisolated struct CustomPage: Sendable, Hashable, Codable, Identifiable {
     static let limit = 3
     /// Symbols offered for one.
     static let symbols = ["square.grid.2x2", "star", "heart", "bolt", "house", "briefcase", "book", "gamecontroller",
-                          "music.note", "film", "camera", "paintpalette", "leaf", "flame", "cloud.sun", "moon",
+                          "music.note", "film", "camera", "paintpalette", "leaf", "battery.100percent", "cloud.sun", "moon",
                           "globe", "cart", "chart.bar", "cpu", "keyboard", "headphones", "airplane", "sparkles"]
 
     /// Every page's name and symbol, for `ExpandedPage.title` wherever it is read: kept by

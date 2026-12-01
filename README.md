@@ -9,7 +9,7 @@ events, volume/brightness and dropped files live there the rest of the time.
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.1 (.dmg)</a>
+  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.2 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Latest version · macOS 27 · MacBook with a notch (Apple silicon) · <a href="#download">How to install</a></sub>
@@ -23,6 +23,49 @@ How much energy each animation and the idle state take, measured before and afte
 Swift 6, SwiftUI, macOS 27.
 
 ---
+
+## What's new in v0.9.2
+
+Clear now looks like Control Center, with widgets on glass, a Camera widget, and content that grows out of the notch.
+
+### The biggest changes
+
+- **Like Control Center.** On Clear the island itself is what's behind it, blurred, and each widget sits on its own tile of Control Center's glass. It looks the same in Light and Dark Mode.
+- **Background blur.** A slider from no blur at all to almost solid, under General ▸ Appearance when Clear is picked, and beside a widget's background settings.
+- **Glass in any color.** A widget's color and opacity now go into its glass, which keeps its blur and shine. Picking Clear sets Color backgrounds to black at 20 % and the blur to 20 %.
+- **Camera widget.** Turn the camera on to see yourself in a widget; the green button fills the island with the picture.
+- **Out of the notch.** Opening, the island's content grows out of the notch, and draws back into it as the island closes.
+
+### Features
+
+- **Fade for volume.** On Clear, the volume, brightness and AirPods cards keep the Fade look.
+- **New volume card.** The island covers macOS's new volume card and leaves with it, over full-screen apps too.
+- **Icons follow macOS.** App icons in Spotlight and Usage by App change at once when you change the icon style in System Settings.
+- **Tour, in beta.** A step-by-step tour of Settings, in About ▸ Take the Tour. It never starts by itself.
+- **Recent colors.** The color mixer keeps your recent colors in one row under the hex code.
+
+### Performance
+
+- **macOS draws the opening.** The content growing in and out is drawn by macOS, so no frame is lost.
+- **Camera only when shown.** The camera runs only while its picture is on screen, and stops right after.
+- **Blur only when open.** The background blur works only while the island is open; closed, it costs nothing.
+- **Icons drawn once.** App icons are drawn again only when you change the icon style.
+
+### Fixes
+
+- **Category bar.** All Widgets' categories could open shifted, with All cut off, until clicked.
+- **Fewer dots.** Buttons that just open something lost their "…"; it stays where more is asked.
+- **AirPods volume card.** In full screen and Split View it now closes a little later, together with macOS's.
+- **No bare macOS card.** macOS's volume card no longer shows around or after the island's own, and the noise-control cover no longer leaves early.
+- **Reset Size and Top Bar.** Reset Size puts a page back at the size every page shares, and Top Bar's cards no longer slide below the window.
+- **No tour pop-up.** The tour no longer starts by itself after an update.
+
+### Good to know
+
+- **Blur costs a little.** With Clear open, macOS works about 15 % more to blur behind the island (measured on the window server).
+- **Light Mode is new.** Clear's white, frosted Light Mode look is gone; it's the same as in Dark Mode.
+- **Tour is a beta.** It may still have rough edges. Your settings come back when it ends.
+- **Thinner glass edges.** Widgets keep their own corners, so their glass edge is thinner than Control Center's.
 
 ## What's new in v0.9.1
 
@@ -554,7 +597,7 @@ macOS 27 · MacBook with a notch (Apple silicon).
 
 - **What's New, in the notch.** After an update the notch opens on what the new version brought:
   one list to scroll through — What's New, Fixed, Known Issues — and a glass bar over it that shows
-  all of it or one part alone. Settings ▸ About ▸ **What's New…** shows it again.
+  all of it or one part alone. Settings ▸ About ▸ **What's New** shows it again.
 - **Fan Control in About ▸ Permissions.** A row of its own: whether the fan helper is switched on
   and answers, a button to Login Items, and **Reset** when it does not work.
 - **The fan's dial is made as the chip's.** The speed with "rpm" and the dial's name are the dial's
@@ -889,7 +932,7 @@ in the version that brings them back.
 ### The new Customize editor
 
 Pick a widget in Settings ▸ Widgets (or right-click it on the island ▸ **Edit…**) and choose
-**Customize…**. Customize grows out of the notch over the whole of Settings: the widget sits in the middle on graph paper, as large as the
+**Customize**. Customize grows out of the notch over the whole of Settings: the widget sits in the middle on graph paper, as large as the
 room allows, with panels around it.
 
 - **Pick any part** of the widget in the editor (a title, a time, a button, the progress line, a

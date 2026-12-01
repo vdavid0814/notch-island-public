@@ -26,6 +26,9 @@ nonisolated enum Motion {
         Spring(duration: duration * 0.38 / defaultDuration, bounce: 0.14)
     }
 
+    /// macOS's volume and AirPods cards' own pace (see `spring(from:to:)`).
+    static let systemCardSpring = Spring(duration: 0.35, bounce: 0)
+
     static let open: Animation = .lean(openSpring())
     static let close: Animation = .lean(closeSpring())
     static let morph: Animation = .lean(morphSpring())
@@ -77,7 +80,14 @@ nonisolated enum Motion {
                 return b > a ? openSpring(duration: duration * 0.7) : closeSpring(duration: duration * 0.7)
             }
             return nil
-        case (false, false): return morphSpring(duration: duration)
+        case (false, false):
+            // Onto macOS's own card and off it: its pace, without a bounce (it grows from ~93 % to
+            // its size in ~0.35 s and does not overshoot, measured from its frames, Nov 2026), so
+            // the island and the card under it move as one.
+            if IslandLayout.liesOnSystemCard(to) || IslandLayout.liesOnSystemCard(from) {
+                return systemCardSpring
+            }
+            return morphSpring(duration: duration)
         }
     }
 

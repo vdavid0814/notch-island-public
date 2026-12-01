@@ -93,6 +93,7 @@ struct WidgetCustomizeView: View {
                         .zIndex(1)
                         // Before and after: the widget as Customize found it, looked at, not edited.
                         editor(editing.showsOriginal ? (editing.original ?? widget) : widget)
+                            .tourAnchor(spot: .customizeEditor)
                             .allowsHitTesting(!editing.showsOriginal)
                             .overlay(alignment: .topLeading) {
                                 if editing.showsOriginal {
@@ -121,6 +122,7 @@ struct WidgetCustomizeView: View {
                         }
                             .frame(height: bottom)
                             .background(BlackBox(shape: box))
+                            .tourAnchor(spot: .customizeBand)
                             .offset(y: panelsIn ? 0 : 24)
                             .opacity(panelsIn ? 1 : 0)
                     }
@@ -392,6 +394,7 @@ private struct CustomizePanel: View, Equatable {
                             .help(hasRoom ? "" : "Make the widget larger to show it")
                         }
                     }
+                    .tourAnchor(.timerElements)
                 }
                 if !kind.spec.settings.isEmpty {
                     StudioDivider()

@@ -4,6 +4,26 @@ Reference numbers for how much CPU, GPU and battery NotchIsland takes, per anima
 Every copy carries this file (the repository, the `.dmg` and `NotchIsland.app/Contents/Resources/`), so any
 later version can be measured the same way and compared with it.
 
+## 2026-12-01: Clear in Dark Mode like Control Center (backdrop blur under the island)
+
+Clear in Dark Mode now draws the island's body as what is behind it blurred (a `CABackdropLayer` with a
+Gaussian blur, under the glass), the widgets on Control Center's own glass. Measured on an earlier
+step of the same change (the body still glass, a 4.5 pt blur under it): ten hover openings and closings
+(`ws/ws_bench.py … keep:<app> opens`, 66 s), the same release build with the blur on and off, A B A,
+stopped after three runs at the user's word.
+
+| Run | App | WindowServer |
+|---|---|---|
+| Blur on | 2.09 J | 164 mW (12.0 J) |
+| Blur off | 2.00 J | 139 mW (10.2 J) |
+| Blur on | 1.99 J | 157 mW (11.5 J) |
+
+- The app's own energy is unchanged; the window server works ~20–25 mW (13–18 %) more while the
+  island is open, blurring behind it every frame. At rest, closed, the blur layer is hidden with no
+  filter and costs nothing. Only Clear in Dark Mode has it; Fade, Black and Light Mode are as before.
+- Not measured again for the final look (body blur 3.8 pt, no body glass, glass on each widget): the
+  body lost its glass and the blur is smaller, the widgets gained theirs.
+
 ## 2026-11-01: Monitors and screens without a notch, Settings rearranged
 
 What this round added: the island's screen chosen (MacBook, a monitor, Automatic), the notice when a

@@ -11,6 +11,8 @@ import SwiftUI
 /// opens; its colour and the pictures' wallpaper last.
 struct GeneralSettingsPage: View {
     @Environment(AppModel.self) private var model
+    /// Background blur while its slider is dragged (written when let go).
+    @State private var blurDraft: Double?
     @AppStorage(DesktopBackdropStyle.key) private var previewWallpaper: DesktopBackdropStyle = DesktopBackdropStyle.defaultStyle
 
     var body: some View {
@@ -23,7 +25,7 @@ struct GeneralSettingsPage: View {
                 }
                 if launchAtLogin.requiresApproval {
                     LabeledContent {
-                        Button("Open Login Items…") { launchAtLogin.openLoginItemsSettings() }
+                        Button("Open Login Items") { launchAtLogin.openLoginItemsSettings() }
                     } label: {
                         Text("Waiting for approval")
                         Text("Allow NotchIsland in Login Items.")
@@ -54,7 +56,24 @@ struct GeneralSettingsPage: View {
             }
 
             Section {
-                SurfacePicker(selection: $preferences.glassStyle, scale: preferences.scale, desktop: previewWallpaper)
+                // Clear picked: its own defaults first (`AppModel.pickClear`).
+                SurfacePicker(selection: Binding(get: { preferences.glassStyle }, set: { style in
+                    if style == .liquidGlass, preferences.glassStyle != .liquidGlass { model.pickClear() }
+                    preferences.glassStyle = style
+                }), scale: preferences.scale, desktop: previewWallpaper)
+                    .tourAnchor(.appearance)
+                // With Clear picked: how blurred what is behind the island shows (asked for, Dec 1).
+                // The same setting as beside a widget's background (`BackgroundSettings`).
+                LabeledContent {
+                    ValueSlider(value: preferences.islandBlur, range: Preferences.islandBlurRange, step: 0.01,
+                                format: { $0.formatted(.percent.precision(.fractionLength(0))) }, draft: $blurDraft) {
+                        preferences.islandBlur = $0
+                    }
+                } label: {
+                    InfoLabel("Background blur", "How blurred what is behind the island shows through Clear: from not at all to so blurred it is almost a solid colour.")
+                }
+                .settingsFolded(!preferences.glassStyle.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
+                                                                             tint: SystemAppearance.shared.glassTint))
                 if model.activity.isLowPowerMode {
                     Label("Low Power Mode is on: the island is drawn plain black to save battery.",
                           systemImage: "leaf.fill")
@@ -66,19 +85,10 @@ struct GeneralSettingsPage: View {
             }
 
             Section {
-                // Each size photographed in the style in use; drawn where there are no photographs.
-                let style = preferences.glassStyle
-                let photographed = IslandPhoto.image(desktop: previewWallpaper, style: style, scale: preferences.scale) != nil
                 // Every page's, those sized by themselves too.
-                PictureChoice(options: IslandScale.allCases, selection: Binding(get: { preferences.scale }, set: { model.setScaleEverywhere($0) }),
-                              title: \.title,
-                              filling: photographed ? IslandPhoto.size : MiniMetrics.sizePicture) { scale in
-                    if let photo = IslandPhoto.image(desktop: previewWallpaper, style: style, scale: scale) {
-                        IslandPhoto(image: photo)
-                    } else {
-                        IslandSizePicture(scale: scale)
-                    }
-                }
+                SizePicker(selection: Binding(get: { preferences.scale }, set: { model.setScaleEverywhere($0) }),
+                           style: preferences.glassStyle, desktop: previewWallpaper)
+                    .tourAnchor(.size)
             } header: {
                 InfoLabel("Size when open", "How large the island opens: the panel, its widgets and its controls. The pill beside the notch always matches the notch.")
             }
@@ -89,6 +99,7 @@ struct GeneralSettingsPage: View {
                     InfoLabel("Open on hover", "The island opens when the pointer rests on the notch. Off: it opens with a click.")
                 }
                 SettingPictureRow { GrowthPicture(duration: preferences.animationDuration) }
+                    .tourAnchor(.animation)
                 LabeledContent {
                     DurationSlider(value: preferences.hoverDelay, range: Preferences.hoverDelayRange) {
                         preferences.hoverDelay = $0
@@ -115,6 +126,7 @@ struct GeneralSettingsPage: View {
 
             Section {
                 ThemePicker(theme: $preferences.theme)
+                    .tourAnchor(.theme)
                     .settingsCornerElement(radius: ThemePicker.swatch / 2)
             } header: {
                 InfoLabel("Theme", "The island's colour, where the system's blue was: sliders, selections, active controls and the widgets' glow. A colour of its own, or Mix: two colours of your choice blended.")
@@ -177,7 +189,27 @@ private struct ThemePicker: View {
     }
 }
 
-private struct SurfacePicker: View {
+/// The sizes as picture cards: each the island photographed at it in the style in use; drawn where
+/// there are no photographs.
+struct SizePicker: View {
+    @Binding var selection: IslandScale
+    let style: IslandGlassStyle
+    let desktop: DesktopBackdropStyle
+
+    var body: some View {
+        let photographed = IslandPhoto.image(desktop: desktop, style: style, scale: selection) != nil
+        PictureChoice(options: IslandScale.allCases, selection: $selection, title: \.title,
+                      filling: photographed ? IslandPhoto.size : MiniMetrics.sizePicture) { scale in
+            if let photo = IslandPhoto.image(desktop: desktop, style: style, scale: scale) {
+                IslandPhoto(image: photo)
+            } else {
+                IslandSizePicture(scale: scale)
+            }
+        }
+    }
+}
+
+struct SurfacePicker: View {
     @Binding var selection: IslandGlassStyle
     /// The island's size in use: each style is shown at it.
     let scale: IslandScale
@@ -558,7 +590,7 @@ struct ActivitiesSettingsPage: View {
                     .settingsFolded(!preferences.showLevelHUD)
                 if preferences.showLevelHUD, !model.permissions.accessibilityTrusted {
                     LabeledContent {
-                        Button("Open System Settings…") { model.permissions.promptOrOpenAccessibilitySettings() }
+                        Button("Open System Settings") { model.permissions.promptOrOpenAccessibilitySettings() }
                     } label: {
                         StatusLabel(title: "Accessibility access needed", tone: .attention)
                     }
@@ -605,14 +637,14 @@ struct ActivitiesSettingsPage: View {
                 .opacity(preferences.anchorEnabled ? 1 : 0.5)
             if preferences.anchorEnabled, !model.permissions.accessibilityTrusted {
                 LabeledContent {
-                    Button("Open System Settings…") { model.permissions.promptOrOpenAccessibilitySettings() }
+                    Button("Open System Settings") { model.permissions.promptOrOpenAccessibilitySettings() }
                 } label: {
                     StatusLabel(title: "Accessibility access needed", tone: .attention)
                 }
             }
             if preferences.anchorEnabled, preferences.anchorMirror, !model.anchorMirror.isAllowed {
                 LabeledContent {
-                    Button("Open System Settings…") { AnchorMirror.openSettings() }
+                    Button("Open System Settings") { AnchorMirror.openSettings() }
                 } label: {
                     StatusLabel(title: "Screen Recording access needed", tone: .attention)
                 }
@@ -875,7 +907,16 @@ private struct UpdateSection: View {
             }
             if ReleaseNotes.current.version == updater.current {
                 LabeledContent("What this version brought") {
-                    Button("What's New…") { model.openWhatsNewFromSettings() }
+                    Button("What's New") { model.openWhatsNewFromSettings() }
+                }
+            }
+            LabeledContent {
+                Button("Take the Tour") { model.startTour() }
+            } label: {
+                // A beta (Dec 1): it never comes by itself, only from here.
+                HStack(spacing: 6) {
+                    Text("A tour of the settings, step by step")
+                    BetaBadge()
                 }
             }
             switch updater.state {
@@ -1039,5 +1080,18 @@ struct StatusLabel: View {
             case .neutral: Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// A small "Beta" mark beside a setting that is still being finished.
+struct BetaBadge: View {
+    var body: some View {
+        Text("Beta")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1.5)
+            .background(.quaternary, in: .capsule)
+            .accessibilityLabel("Beta")
     }
 }

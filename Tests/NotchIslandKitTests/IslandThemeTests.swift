@@ -38,19 +38,26 @@ import Testing
 }
 
 @Suite struct PlainGlassTests {
-    /// Liquid Glass frosts evenly along the system's slider (October 13): the clear glass with its
-    /// frost at the clear end, more of it (Light) or black under it (Dark) along the way, the system's
-    /// frosted glass at the tinted end.
+    /// Liquid Glass follows the system's slider (October 13), the same in Light and Dark Mode (Dec 1):
+    /// no glass but what is behind blurred and a little darker, the widgets on Control Center's glass,
+    /// black coming in along the slider; the system's frosted glass at the tinted end.
     @Test(arguments: [true, false]) func followsTheSlider(isDark: Bool) {
         let clear = IslandGlassStyle.plainGlass(isDark: isDark, tint: 0)
-        #expect(clear.material == .clear.tint(isDark ? .black.opacity(IslandGlassStyle.darkClear)
-                                                     : .white.opacity(IslandGlassStyle.clearFrost)) && !clear.unveiled)
-        let middle = IslandGlassStyle.plainGlass(isDark: isDark, tint: IslandGlassStyle.frostedFrom / 2)
-        let halfway = isDark ? Color.black.opacity(IslandGlassStyle.darkClear + (IslandGlassStyle.darkTint - IslandGlassStyle.darkClear) / 2)
-            : .white.opacity(IslandGlassStyle.clearFrost + (IslandGlassStyle.lightFrostedWhite - IslandGlassStyle.clearFrost) / 2)
-        #expect(middle.material == .clear.tint(halfway) && middle.under == .clear)
+        #expect(clear.material == .identity && !clear.unveiled && clear.under == .black.opacity(IslandGlassStyle.bodyDim))
+        #expect(IslandGlassStyle.backdropBlur(isDark: isDark, tint: 0, amount: Preferences.defaultIslandBlur)
+                == IslandGlassStyle.bodyBlur(amount: Preferences.defaultIslandBlur))
+        #expect(IslandGlassStyle.bodyBlur(amount: 0) == 0 && IslandGlassStyle.bodyBlur(amount: 1) == IslandGlassStyle.bodyBlurReach)
+        #expect(IslandGlassStyle.liquidGlass.widgetsOnCenterGlass(isDark: isDark, tint: 0))
+        #expect(!IslandGlassStyle.fade.widgetsOnCenterGlass(isDark: isDark, tint: 0))
+        #expect(!IslandGlassStyle.liquidGlass.appearsLight(isDark: isDark))
         let tinted = IslandGlassStyle.plainGlass(isDark: isDark, tint: 1)
-        #expect(tinted.material == .regular.tint(isDark ? .black.opacity(IslandGlassStyle.darkTint)
-                                                        : .white.opacity(IslandGlassStyle.lightFrostedWhite)))
+        #expect(tinted.material == .regular.tint(.black.opacity(IslandGlassStyle.darkTint)))
+        #expect(IslandGlassStyle.backdropBlur(isDark: isDark, tint: 1, amount: 1) == 0)
+    }
+
+    /// Control Center's glass is the one asked for: its role set, or the regular glass if not.
+    @Test func controlCenterGlassIsControlCenters() {
+        let description = String(describing: IslandGlassStyle.controlCenterGlass)
+        #expect(description.contains("controlCenter") || IslandGlassStyle.controlCenterGlass == .regular)
     }
 }

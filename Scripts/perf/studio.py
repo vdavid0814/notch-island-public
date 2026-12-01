@@ -8,7 +8,7 @@
 The points are for a 1280 × 832 pt screen with the default panel; each can be set in the
 environment as "x,y": TIMER, SYSTEM (two widgets on the stage), EMPTY (the stage's desktop),
 TOPBAR, SIZE, WIDGETS (the mode bar), WIDGETS_IN_SIZE (the same button while Size is shown: the
-stage is taller), CUSTOMIZE (the picked widget's Customize…), DONE (Customize's Done).
+stage is taller), CUSTOMIZE (the picked widget's Customize), DONE (Customize's Done).
 """
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

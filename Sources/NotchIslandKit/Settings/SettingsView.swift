@@ -93,7 +93,7 @@ private struct GeneralSettings: View {
         Form {
             Section("Island") {
                 LabeledContent {
-                    Button("Customize Island…") { model.showCustomize() }
+                    Button("Customize Island") { model.showCustomize() }
                 } label: {
                     Text("Widgets")
                     Text("Choose what the open island shows, and arrange and size each widget.")
@@ -162,7 +162,7 @@ private struct GeneralSettings: View {
                 Toggle("Open at login", isOn: $launchAtLogin.isEnabled)
                 if launchAtLogin.requiresApproval {
                     LabeledContent {
-                        Button("Open Login Items…") {
+                        Button("Open Login Items") {
                             launchAtLogin.openLoginItemsSettings()
                         }
                     } label: {
@@ -240,7 +240,7 @@ private struct ActivitiesSettings: View {
                 }
                 if preferences.showLevelHUD, !model.permissions.accessibilityTrusted {
                     LabeledContent {
-                        Button("Open System Settings…") {
+                        Button("Open System Settings") {
                             model.permissions.promptOrOpenAccessibilitySettings()
                         }
                     } label: {
@@ -294,7 +294,7 @@ private struct PermissionsSettings: View {
                     HStack {
                         StatusLabel(title: trusted ? "Allowed" : "Not allowed", tone: trusted ? .ok : .attention)
                         if !trusted {
-                            Button("Open System Settings…") {
+                            Button("Open System Settings") {
                                 model.permissions.promptOrOpenAccessibilitySettings()
                             }
                         }
@@ -314,7 +314,7 @@ private struct PermissionsSettings: View {
                 }
                 if case .on(_, .some) = model.media.status, model.preferences.showNowPlaying {
                     LabeledContent {
-                        Link("Open Automation Settings…", destination: Self.automationSettingsURL)
+                        Link("Open Automation Settings", destination: Self.automationSettingsURL)
                     } label: {
                         Text("Music and Spotify")
                         Text("If access was denied, allow NotchIsland under Automation.")

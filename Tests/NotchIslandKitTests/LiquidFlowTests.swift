@@ -8,7 +8,7 @@ import Testing
     // A 1280 × 832 screen, its notch, and macOS's card where the desktop puts it (measured).
     private let screen = CGRect(x: 0, y: 0, width: 1280, height: 832)
     private let notch = CGRect(x: 562, y: 804, width: 156, height: 28)
-    private let window = CGRect(x: 848, y: 655, width: 352, height: 148)
+    private let window = CGRect(x: 808, y: 653, width: 368, height: 150)
 
     @Test func theDropLeavesFromInsideTheNotchAndLandsOverTheCard() {
         let cover = LiquidFlow.cover(overCardWindow: window)
@@ -48,9 +48,12 @@ import Testing
         #expect(!SystemVolumeCard.isUnderNotch(desktop, notch: notch))
         #expect(SystemVolumeCard.isUnderNotch(memory.expected(fullscreenApps: 1, notch: notch, screen: screen), notch: notch))
         // Split View put it elsewhere once: expected there from then on.
-        let seen = CGRect(x: 464, y: 655, width: 352, height: 148)
+        let seen = CGRect(x: 456, y: 653, width: 368, height: 150)
         memory.learn(seen, fullscreenApps: 2, screen: screen)
         #expect(memory.expected(fullscreenApps: 2, notch: notch, screen: screen) == seen)
+        // A place seen before macOS's card changed size is not trusted.
+        memory.learn(CGRect(x: 860, y: 655, width: 352, height: 148), fullscreenApps: 2, screen: screen)
+        #expect(memory.expected(fullscreenApps: 2, notch: notch, screen: screen) == window)
         #expect(memory.expected(fullscreenApps: 0, notch: notch, screen: screen) == window)
     }
 }
@@ -128,8 +131,8 @@ import Testing
 
 @Suite struct LiquidCardExitTests {
     @Test @MainActor func eachCardLeavesWithItsOwnLead() {
-        #expect(LiquidCard.exitLead(for: "volume", at: .notch) == 0.37)
-        #expect(LiquidCard.exitLead(for: "volume", at: .splitView) == 0.33)
+        #expect(LiquidCard.exitLead(for: "volume", at: .notch) == 0.30)
+        #expect(LiquidCard.exitLead(for: "volume", at: .splitView) == 0.26)
         #expect(LiquidCard.exitLead(for: "volume", at: .desktop) == 0.35)
         #expect(LiquidCard.exitLead(for: "airPodsMode", at: .notch) == 0.27)
         #expect(LiquidCard.exitLead(for: "airPodsMode", at: .splitView) == 0.20)

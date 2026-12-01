@@ -9,5 +9,8 @@
 	<!-- Apple Events to Music and Spotify (Now Playing without the adapter). -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- The Camera widget's live picture (needed once the hardened runtime is on). -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
 </dict>
 </plist>
