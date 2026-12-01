@@ -21,10 +21,11 @@ import Observation
         let opacity: Double
     }
 
-    /// Light Mode's: a light grey at 50 %. Dark Mode's: black at 40 %.
-    static let light = Look(color: IslandTheme.RGB(red: 0.7117466517857143, green: 0.7117466517857143, blue: 0.7117466517857143),
-                            opacity: 0.5)
-    static let dark = Look(color: IslandTheme.RGB(red: 0, green: 0, blue: 0), opacity: 0.4)
+    /// Both Modes' since Dec 1: black at 20 %, on Control Center's glass, the same in Light and Dark
+    /// Mode as Clear is (asked for; until then Light Mode's was a light grey at 50 %, Dark Mode's
+    /// black at 40 %).
+    static let dark = Look(color: IslandTheme.RGB(red: 0, green: 0, blue: 0), opacity: 0.2)
+    static let light = dark
 
     nonisolated static let key = "ni2.lightGlassBackdrop"
 

@@ -291,14 +291,10 @@ import Observation
     /// The board the Widgets stage shows and edits: the studio's page's.
     var editedWidgets: WidgetStore { boards.store(for: studio.page) }
 
-    /// Clear picked in Settings (asked for, Dec 1): it starts from its own defaults, the background
-    /// blur at 20 % and every Colour background at its automatic strength (20 % on Clear), whatever
-    /// they were set to before.
+    /// Clear picked in Settings (asked for, Dec 1): its background blur starts at 20 %. Its widgets'
+    /// background, black at 20 %, is set by `LightGlassBackdrop` as Clear begins.
     func pickClear() {
         preferences.islandBlur = Preferences.defaultIslandBlur
-        boards.updateEveryWidget { widget in
-            if widget.background == .tinted, widget.backgroundOpacity != nil { widget.backgroundOpacity = nil }
-        }
     }
 
     /// A new page of the user's, an empty board, at the picker's end; nil at the limit.

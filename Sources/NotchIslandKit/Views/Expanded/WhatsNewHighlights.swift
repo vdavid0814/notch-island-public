@@ -128,8 +128,7 @@ private struct HighlightTile: View {
                 .minimumScaleFactor(0.85)
         }
         .padding(16)
-        .background(.white.opacity(0.07), in: .rect(cornerRadius: 20, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.08)) }
+        .infoTileBackground(radius: 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(highlight.title))
     }

@@ -66,13 +66,6 @@ import Foundation
         for (page, store) in stores { store.follow(grid?(page) ?? home.board.grid, leadingColumns: leadingColumns) }
     }
 
-    /// `change` on every widget of every board made so far (placed and parked).
-    func updateEveryWidget(_ change: (inout IslandWidget) -> Void) {
-        for store in stores.values {
-            for id in store.board.widgets.map(\.id) + store.board.parked.map(\.id) { store.update(id, change) }
-        }
-    }
-
     /// Every board made so far, as it is now.
     func snapshot() -> [ExpandedPage: WidgetBoard] { stores.mapValues(\.board) }
 

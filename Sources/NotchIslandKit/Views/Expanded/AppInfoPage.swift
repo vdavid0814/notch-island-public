@@ -285,8 +285,33 @@ struct InfoWidget<Content: View>: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.white.opacity(0.07), in: .rect(cornerRadius: radius, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.white.opacity(0.08)) }
+        .infoTileBackground(radius: radius)
+    }
+}
+
+extension View {
+    /// An info or What's New card's background: on Clear, a tile of Control Center's glass exactly as
+    /// the widgets' (`WidgetSurface`, asked for Dec 1); elsewhere a faint plate with a faint edge.
+    func infoTileBackground(radius: CGFloat) -> some View {
+        modifier(InfoTileBackground(radius: radius))
+    }
+}
+
+private struct InfoTileBackground: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.widgetsOnCenterGlass) private var onCenterGlass
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                if onCenterGlass {
+                    shape.fill(.black.opacity(IslandGlassStyle.tileDim)).glassEffect(IslandGlassStyle.controlCenterGlass, in: shape)
+                } else {
+                    shape.fill(.white.opacity(0.07))
+                }
+            }
+            .overlay { shape.strokeBorder(.white.opacity(onCenterGlass ? 0 : 0.08)) }
     }
 }
 
