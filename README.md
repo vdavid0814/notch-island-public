@@ -30,7 +30,7 @@ Clear now looks like Control Center, with widgets on glass, a Camera widget, and
 
 ### The biggest changes
 
-- **Like Control Center.** On Clear the island itself is what's behind it, blurred, and each widget sits on its own tile of Control Center's glass. It looks the same in Light and Dark Mode.
+- **Like Control Center.** On Clear the island itself is what's behind it, blurred, and each widget sits on its own tile of Control Center's glass. The glass looks the same in Light and Dark Mode; in Light Mode its grey text turns black, and Spotlight's icons take their light look.
 - **Background blur.** A slider from no blur at all to almost solid, under General ▸ Appearance when Clear is picked, and beside a widget's background settings.
 - **Glass in any color.** A widget's color and opacity now go into its glass, which keeps its blur and shine. Picking Clear sets Color backgrounds to black at 20 % and the blur to 20 %.
 - **Camera widget.** Turn the camera on to see yourself in a widget; the green button fills the island with the picture.
