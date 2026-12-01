@@ -235,6 +235,9 @@ struct AssistantView: View {
                           text: $assistant.query)
                     .textFieldStyle(.plain)
                     .font(.title3)
+                    // The insertion point in the text's own colour, as the system's Spotlight has it
+                    // (not the accent's blue).
+                    .tint(.primary)
                     .focused($isFieldFocused)
                     .onSubmit { assistant.activateSelection() }
             }
@@ -253,15 +256,24 @@ struct AssistantView: View {
                         .help("Back to Applications, Files and Actions")
                 }
             }
-            Button {
-                AssistantActions.startDictation()
+            // The system's Spotlight's … : how the App Gallery shows the apps.
+            Menu {
+                Picker("View content as", selection: Binding(
+                    get: { assistant.galleryIsList ? SiriGalleryLayout.list : .grid },
+                    set: { layout in withAnimation(Motion.content) { assistant.showGallery(as: layout) } })) {
+                    ForEach(SiriGalleryLayout.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
             } label: {
-                Image(systemName: "mic.fill")
+                Image(systemName: "ellipsis")
                     .foregroundStyle(.secondary)
                     .contentShape(.rect)
             }
+            .menuStyle(.button)
             .buttonStyle(.plain)
-            .help("Dictation")
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("View Options")
         }
         .padding(.horizontal, Metrics.Spacing.large)
         .frame(height: IslandLayout.assistantFieldHeight)
@@ -611,6 +623,14 @@ private struct AppGallery: View {
     let width: CGFloat
 
     var body: some View {
+        if assistant.galleryIsList {
+            AppList(assistant: assistant, plateRadius: plateRadius, width: width)
+        } else {
+            grid
+        }
+    }
+
+    @ViewBuilder private var grid: some View {
         // The user's column count (Settings ▸ Siri ▸ App Gallery); the window widens with it.
         let columnCount = assistant.galleryColumns
         let iconSize = assistant.galleryIconSize
@@ -681,6 +701,115 @@ private struct AppGallery: View {
                 }
             }
         }
+    }
+}
+
+/// The App Gallery as a list, as the system's Apps shows it: the categories as chips, the last used
+/// in a row of large icons, then every app a row, icon and name (searching: the matches, a row each).
+private struct AppList: View {
+    let assistant: AssistantModel
+    let plateRadius: CGFloat
+    let width: CGFloat
+
+    var body: some View {
+        let rows = assistant.rows
+        let count = rows.count
+        let recent = assistant.gallerySections?.counts[0] ?? 0
+        let iconSize = assistant.galleryIconSize
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if assistant.query.trimmingCharacters(in: .whitespaces).isEmpty { chips }
+                    if recent > 0 {
+                        HStack(spacing: 0) {
+                            ForEach(0..<min(recent, count), id: \.self) { index in
+                                if case .hit(let hit) = rows[index] {
+                                    GalleryCell(hit: hit, isMarked: assistant.marksSelection && index == assistant.selection,
+                                                plateRadius: plateRadius, iconSize: iconSize)
+                                        .id(index)
+                                        .contentShape(.rect)
+                                        .onTapGesture { assistant.perform(rows[index]) }
+                                }
+                            }
+                        }
+                        Divider().overlay(Color.white.opacity(0.15))
+                    }
+                    LazyVStack(spacing: 2) {
+                        ForEach(recent..<max(recent, count), id: \.self) { index in
+                            if case .hit(let hit) = rows[index] {
+                                AppListRow(hit: hit, isMarked: assistant.marksSelection && index == assistant.selection,
+                                           plateRadius: plateRadius)
+                                    .id(index)
+                                    .contentShape(.rect)
+                                    .onTapGesture { assistant.perform(rows[index]) }
+                            }
+                        }
+                    }
+                }
+                .background { SelectionScroller(assistant: assistant, count: count) { proxy.scrollTo($0) } }
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    /// The categories the apps fall in, the fullest first: one picked shows only its apps; picked
+    /// again, all of them.
+    private var chips: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Metrics.Spacing.small) {
+                ForEach(assistant.galleryGroups, id: \.self) { group in
+                    let isOn = assistant.galleryGroup == group
+                    Text(group)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(Capsule().fill(.white.opacity(isOn ? 0.22 : 0.08)))
+                        .contentShape(Capsule())
+                        .onTapGesture {
+                            withAnimation(Motion.content) { assistant.galleryGroup = isOn ? nil : group }
+                        }
+                        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+/// An app in the list: its icon on the left, its name beside it.
+private struct AppListRow: View {
+    let hit: AssistantHit
+    var isMarked = false
+    var plateRadius: CGFloat = 10
+    @State private var icon: NSImage?
+
+    static let iconSide: CGFloat = 38
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.large) {
+            Group {
+                if let icon = icon ?? AssistantIcons.cachedThumbnail(for: hit, points: Self.iconSide) {
+                    Image(nsImage: icon).resizable()
+                } else {
+                    RoundedRectangle(cornerRadius: Self.iconSide * 0.23, style: .continuous)
+                        .fill(.white.opacity(0.08))
+                        .task(id: "\(hit.url.path) \(SystemAppearance.shared.iconLook)") {
+                            icon = await AssistantIcons.thumbnail(for: hit, points: Self.iconSide)
+                        }
+                }
+            }
+            .frame(width: Self.iconSide, height: Self.iconSide)
+            .onChange(of: SystemAppearance.shared.iconLook) { icon = nil }
+            Text(hit.name)
+                .font(.title3)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Metrics.Spacing.medium)
+        .frame(height: 50)
+        .background { SelectionPlate(isShown: isMarked, shape: .rect(cornerRadius: plateRadius, style: .continuous)) }
     }
 }
 

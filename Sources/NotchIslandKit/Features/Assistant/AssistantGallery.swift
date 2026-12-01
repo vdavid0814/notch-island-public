@@ -12,9 +12,16 @@ nonisolated struct AssistantGallery: Equatable, Sendable {
     var all: [AssistantHit] { recent + main + other }
     var counts: [Int] { [recent.count, main.count, other.count] }
 
-    init(apps: [AssistantHit], sort: SiriGallerySort, columns: Int, region: String? = Locale.current.region?.identifier) {
+    /// `group`: only the apps of that category (`Self.group(of:)`), by name, without the last used
+    /// (the list's category chips).
+    init(apps: [AssistantHit], sort: SiriGallerySort, columns: Int, group: String? = nil,
+         region: String? = Locale.current.region?.identifier) {
         let listed = apps.filter { Self.isListed($0.url.path, region: region) }
         let byName = listed.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if let group {
+            main = byName.filter { Self.group(of: $0.category) == group }
+            return
+        }
         if sort == .recent {
             let used = listed.filter { $0.lastUsed != nil }.sorted { $0.lastUsed ?? .distantPast > $1.lastUsed ?? .distantPast }
             recent = Array(used.prefix(columns))
@@ -66,6 +73,45 @@ nonisolated struct AssistantGallery: Equatable, Sendable {
         guard at + 1 < sections.count else { return index }
         let below = sections[at + 1]
         return min(below.lowerBound + column, below.upperBound - 1)
+    }
+
+    /// The list's category chips: the groups the listed apps fall in, the fullest first, as the
+    /// system's Apps shows them.
+    static func groups(of apps: [AssistantHit], region: String? = Locale.current.region?.identifier) -> [String] {
+        var counts: [String: Int] = [:]
+        for app in apps where isListed(app.url.path, region: region) {
+            if let group = group(of: app.category) { counts[group, default: 0] += 1 }
+        }
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+    }
+
+    /// An App Store category (`public.app-category.…`) in the system's Apps' groups.
+    static func group(of category: String?) -> String? {
+        guard let category else { return nil }
+        let name = category.replacingOccurrences(of: "public.app-category.", with: "")
+        if name.hasSuffix("-games") || name == "games" { return String(localized: "Games") }
+        switch name {
+        case "developer-tools": return String(localized: "Developer Tools")
+        case "utilities": return String(localized: "Utilities")
+        case "productivity", "business", "finance": return String(localized: "Productivity & Finance")
+        case "social-networking": return String(localized: "Social")
+        case "entertainment", "sports": return String(localized: "Entertainment")
+        case "graphics-design", "photography", "video", "music": return String(localized: "Creativity")
+        case "education", "reference", "news", "weather", "books": return String(localized: "Information & Reading")
+        case "lifestyle", "healthcare-fitness", "medical", "travel", "food-and-drink", "navigation": return String(localized: "Lifestyle")
+        default: return String(localized: "Other")
+        }
+    }
+
+    /// ↑/↓ in the list: from the row of last used into the list and back; a row at a time in it.
+    static func listIndex(from index: Int, rows delta: Int, counts: [Int]) -> Int {
+        let recent = counts[0], total = counts.reduce(0, +)
+        guard total > 0 else { return index }
+        if index < recent {
+            return delta > 0 && recent < total ? recent : index
+        }
+        if delta < 0 { return index == recent && recent > 0 ? 0 : max(recent, index - 1) }
+        return min(total - 1, index + 1)
     }
 
     private static let dataVolume = "/System/Volumes/Data"

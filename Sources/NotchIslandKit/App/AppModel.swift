@@ -423,6 +423,7 @@ import Observation
         assistant.settings = { [weak preferences] in preferences?.siri ?? SiriSettings() }
         assistant.enableCurrencies = { [weak preferences] in preferences?.siri.convertsCurrency = true }
         assistant.clipboard = { [weak self] in self?.clipboard.itemsForList() ?? [] }
+        assistant.setGalleryLayout = { [weak preferences] in preferences?.siri.galleryLayout = $0 }
         assistant.keepsLists = { [weak self] in self?.preferences.commandSpaceOpensSiri ?? true }
         assistant.system = .live(controls: controls, isPinned: { [weak self] in self?.island.isPinned ?? false })
         assistant.timerIsActive = { [weak self] in self?.timers.isCountdownActive ?? false }

@@ -12,6 +12,8 @@ nonisolated struct AssistantHit: Sendable, Hashable, Identifiable {
     /// The Uniform Type Identifier, for the file's icon.
     let contentType: String?
     let lastUsed: Date?
+    /// An app's App Store category (`LSApplicationCategoryType`), for the gallery's list.
+    var category: String? = nil
 
     var id: URL { url }
 
@@ -391,7 +393,8 @@ nonisolated enum AssistantSearch {
                 url: url,
                 name: name,
                 contentType: type,
-                lastUsed: MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date
+                lastUsed: MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date,
+                category: kind == .app ? MDItemCopyAttribute(item, "kMDItemAppStoreCategoryType" as CFString) as? String : nil
             ))
         }
         return hits

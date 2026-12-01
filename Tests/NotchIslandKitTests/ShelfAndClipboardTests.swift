@@ -198,3 +198,35 @@ import Testing
         #expect(((try? zip.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) > 0)
     }
 }
+
+@Suite struct GalleryListTests {
+    @Test func arrowsGoFromTheLastUsedIntoTheListAndBack() {
+        let counts = [5, 20, 3]
+        #expect(AssistantGallery.listIndex(from: 2, rows: 1, counts: counts) == 5)
+        #expect(AssistantGallery.listIndex(from: 2, rows: -1, counts: counts) == 2)
+        #expect(AssistantGallery.listIndex(from: 5, rows: -1, counts: counts) == 0)
+        #expect(AssistantGallery.listIndex(from: 6, rows: -1, counts: counts) == 5)
+        #expect(AssistantGallery.listIndex(from: 27, rows: 1, counts: counts) == 27)
+        #expect(AssistantGallery.listIndex(from: 0, rows: 1, counts: [0, 4, 0]) == 1)
+    }
+
+    @Test func categoriesFallInTheSystemsGroups() {
+        #expect(AssistantGallery.group(of: "public.app-category.developer-tools") == "Developer Tools")
+        #expect(AssistantGallery.group(of: "public.app-category.finance") == "Productivity & Finance")
+        #expect(AssistantGallery.group(of: "public.app-category.puzzle-games") == "Games")
+        #expect(AssistantGallery.group(of: nil) == nil)
+    }
+
+    @Test func aPickedCategoryListsOnlyItsAppsWithoutTheLastUsed() {
+        func app(_ name: String, _ category: String?) -> AssistantHit {
+            AssistantHit(kind: .app, url: URL(fileURLWithPath: "/Applications/\(name).app"), name: name,
+                         contentType: nil, lastUsed: .now, category: category)
+        }
+        let apps = [app("Xcode", "public.app-category.developer-tools"), app("Safari", "public.app-category.productivity"),
+                    app("Terminal Pro", "public.app-category.developer-tools")]
+        let gallery = AssistantGallery(apps: apps, sort: .recent, columns: 5, group: "Developer Tools", region: "US")
+        #expect(gallery.recent.isEmpty)
+        #expect(gallery.main.map(\.name) == ["Terminal Pro", "Xcode"])
+        #expect(AssistantGallery.groups(of: apps, region: "US") == ["Developer Tools", "Productivity & Finance"])
+    }
+}

@@ -38,6 +38,12 @@ struct SpotlightGallerySection: View {
             var shown = settings
             let _ = shown.galleryIcon = iconDraft ?? settings.galleryIcon
             SettingPictureRow { SpotlightPicture(settings: shown, room: .gallery) }
+            Picker(selection: $settings.galleryLayout) {
+                ForEach(SiriGalleryLayout.allCases) { Text($0.title).tag($0) }
+            } label: {
+                InfoLabel("View as", "A grid of icons, or a list: categories on top, the apps you used last in a row, then every app with its name. Also in Spotlight's … menu.")
+            }
+            .choiceBar()
             Picker(selection: $settings.gallerySort) {
                 ForEach(SiriGallerySort.allCases) { Text($0.title).tag($0) }
             } label: {

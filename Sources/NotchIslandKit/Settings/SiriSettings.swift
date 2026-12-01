@@ -53,6 +53,8 @@ nonisolated struct SiriSettings: Sendable, Equatable, Codable {
 
     var galleryColumns = 9
     var gallerySort: SiriGallerySort = .recent
+    /// Grid of icons, or a list of names under a row of the last used (the field's … menu).
+    var galleryLayout: SiriGalleryLayout = .grid
     /// How large the apps' icons are; the cells, the rows and the window grow with them.
     var galleryIcon: Double = Double(SiriGalleryIconSize.medium.points)
 
@@ -135,6 +137,7 @@ nonisolated struct SiriSettings: Sendable, Equatable, Codable {
         searchesFileContents = value(.searchesFileContents, d.searchesFileContents)
         galleryColumns = min(max(value(.galleryColumns, d.galleryColumns), Self.galleryColumnsRange.lowerBound), Self.galleryColumnsRange.upperBound)
         gallerySort = value(.gallerySort, d.gallerySort)
+        galleryLayout = value(.galleryLayout, d.galleryLayout)
         // A named size saved before the slider keeps its size on it.
         let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
         let namedIcon = (try? legacy?.decodeIfPresent(SiriGalleryIconSize.self, forKey: .galleryIconSize)).flatMap { $0 }
@@ -237,6 +240,14 @@ nonisolated enum SiriGallerySort: String, Sendable, Codable, CaseIterable, Ident
 
     var id: String { rawValue }
     var title: String { self == .recent ? "Recently Used" : "Name" }
+}
+
+/// How the App Gallery shows the apps, as the system's Apps offers it ("View content as").
+nonisolated enum SiriGalleryLayout: String, Sendable, Codable, CaseIterable, Identifiable {
+    case grid, list
+
+    var id: String { rawValue }
+    var title: String { self == .grid ? String(localized: "Grid") : String(localized: "List") }
 }
 
 /// The app gallery's named icon sizes, as saved before its slider. Medium is the size the gallery

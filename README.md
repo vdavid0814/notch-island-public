@@ -34,7 +34,7 @@ Clear now looks like Control Center, the shelf and Clipboard do much more, and t
 - **Background blur.** A slider from no blur at all to almost solid, under General ▸ Appearance when Clear is picked, and beside a widget's background settings.
 - **Glass in any color.** A widget's color and opacity now go into its glass, which keeps its blur and shine. Picking Clear sets Color backgrounds to black at 20 % and the blur to 20 %.
 - **Richer Clipboard.** Spotlight's Clipboard (⌘4) keeps pictures, files and formatted text too, shows which app each copy came from, and recognises links, mail addresses, phone numbers, places and colors. ⌘P pins a copy to the top, ⌥Return pastes plain text, ⌘O opens a link, ⌘S puts a copy on the shelf. In Settings ▸ Spotlight you can leave out pictures, forget old copies and ignore apps.
-- **Shelf takes more.** Drop links, pictures or text on the notch and the shelf makes a file of them. Click to pick files (⌘ and ⇧ for more) and drag them out together; right-click for Quick Look, Copy, AirDrop, Compress, Convert to PNG or JPEG, Make Half Size, Combine PDFs and Move To Folder. While files wait, a tray and their count sit beside the closed notch, and the shelf can empty itself after dragging out, an hour, a day or a week.
+- **Shelf takes more.** Drop links, pictures or text on the notch and the shelf makes a file of them. Click to pick files (⌘ and ⇧ for more) and drag them out together; right-click for Quick Look, Copy, AirDrop, Compress, Convert to PNG or JPEG, Make Half Size, Combine PDFs and Move To Folder. If you turn it on in General, a tray and the count of waiting files sit beside the closed notch. The shelf can empty itself after dragging out, an hour, a day or a week.
 - **Camera widget.** Turn the camera on to see yourself in a widget; the green button fills the island with the picture.
 - **Out of the notch.** Opening, the island's content grows out of the notch, and draws back into it as the island closes.
 
@@ -44,6 +44,8 @@ Clear now looks like Control Center, the shelf and Clipboard do much more, and t
 - **New volume card.** The island covers macOS's new volume card and leaves with it, over full-screen apps too.
 - **Icons follow macOS.** App icons in Spotlight and Usage by App change at once when you change the icon style in System Settings.
 - **Tour, in beta.** A step-by-step tour of Settings, in About ▸ Take the Tour. It never starts by itself.
+- **Apps as a list.** The … in Spotlight's field (where the microphone was) shows the App Gallery as a grid or as a list, as the system's Spotlight does: categories on top, the apps you used last in a row, then every app with its name. Also in Settings ▸ Spotlight ▸ App Gallery.
+- **Spotlight's cursor.** The insertion point in the field is white like the system's, not blue.
 - **Recent colors.** The color mixer keeps your recent colors in one row under the hex code.
 
 ### Performance

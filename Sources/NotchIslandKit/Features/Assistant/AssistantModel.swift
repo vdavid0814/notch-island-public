@@ -462,6 +462,36 @@ nonisolated struct FileScope: Sendable, Equatable {
     static let rootActionLimit = 2
     /// Columns of the Applications gallery (↑/↓ move by a row of them).
     var galleryColumns: Int { settings().galleryColumns }
+    /// The gallery as a list (the field's … menu): the last used in a row on top, then a row a name.
+    var galleryIsList: Bool { settings().galleryLayout == .list }
+    /// The last used shown over the list: a row of five, as the system's.
+    static let listRecentCount = 5
+    /// The category chip picked over the list (nil: all apps).
+    var galleryGroup: String? { didSet { if galleryGroup != oldValue { selection = 0; marksSelection = false } } }
+    /// The list's category chips, the fullest first (worked out once per app list).
+    var galleryGroups: [String] {
+        if let cached = groupsCache, cached.version == listsVersion { return cached.groups }
+        let groups = AssistantGallery.groups(of: allApps)
+        groupsCache = (listsVersion, groups)
+        return groups
+    }
+    @ObservationIgnored private var groupsCache: (version: Int, groups: [String])?
+    /// Saves the gallery's layout (Settings ▸ Spotlight; the app sets it).
+    @ObservationIgnored var setGalleryLayout: (SiriGalleryLayout) -> Void = { _ in }
+
+    /// The field's … menu: the gallery as a grid or a list, the chip let go.
+    func showGallery(as layout: SiriGalleryLayout) {
+        galleryGroup = nil
+        setGalleryLayout(layout)
+    }
+
+    /// The gallery's sections now: a list's own row of last used and its chip.
+    private func gallery(_ settings: SiriSettings) -> AssistantGallery {
+        let isList = settings.galleryLayout == .list
+        return AssistantGallery(apps: allApps, sort: settings.gallerySort,
+                                columns: isList ? Self.listRecentCount : settings.galleryColumns,
+                                group: isList ? galleryGroup : nil)
+    }
     /// The gallery's icon side (Settings ▸ Spotlight ▸ App Gallery).
     var galleryIconSize: CGFloat { CGFloat(settings().galleryIcon) }
 
@@ -485,7 +515,7 @@ nonisolated struct FileScope: Sendable, Equatable {
         if answer != nil { return .answer(Int(answerHeight)) }
         if category == .applications {
             // A search in the gallery: as many rows as its apps fill, up to the gallery's own.
-            guard !trimmedQuery.isEmpty else { return .gallery }
+            guard !trimmedQuery.isEmpty, !galleryIsList else { return .gallery }
             let columns = max(1, settings().galleryColumns)
             let needed = max(1, (rows.count + columns - 1) / columns)
             return needed < settings().galleryRows ? .galleryRows(needed) : .gallery
@@ -540,6 +570,7 @@ nonisolated struct FileScope: Sendable, Equatable {
         var timerIsActive: Bool
         var widgetKinds: [IslandWidgetKind]
         var clips: [ClipboardItem]
+        var galleryGroup: String?
         /// The calendar as People & Calendar (and a root query) lists it.
         var calendar: AccessState
         var events: [CalendarEvent]
@@ -554,7 +585,7 @@ nonisolated struct FileScope: Sendable, Equatable {
         let listsEvents = category == .people || (category == nil && text.count >= 3 && settings().showsPeople)
         let key = RowsKey(query: text, category: category, lists: listsVersion, settings: settings(),
                           media: mediaState(), timerIsActive: timerIsActive(), widgetKinds: widgetKinds(),
-                          clips: category == .clipboard ? clipboard() : [],
+                          clips: category == .clipboard ? clipboard() : [], galleryGroup: galleryGroup,
                           calendar: listsEvents ? calendarAccess() : .denied, events: listsEvents ? calendarEvents(text) : [],
                           anchor: anchorIsHolding())
         if let composed, composed.key == key { return composed.rows }
@@ -567,7 +598,7 @@ nonisolated struct FileScope: Sendable, Equatable {
                          events: [CalendarEvent]) -> [AssistantRow] {
         switch category {
         case .applications:
-            let gallery = AssistantGallery(apps: allApps, sort: settings.gallerySort, columns: settings.galleryColumns)
+            let gallery = gallery(settings)
             guard !text.isEmpty else { return gallery.all.map(AssistantRow.hit) }
             return AssistantSearch.rank((gallery.main + gallery.other).filter { AssistantMatch.matches($0.name, text, settings.matching) }, for: text)
                 .map(AssistantRow.hit)
@@ -1054,14 +1085,18 @@ nonisolated struct FileScope: Sendable, Equatable {
     /// The gallery's sections as cells in `rows` (`AssistantGallery`); nil while searching in it.
     var gallerySections: AssistantGallery? {
         guard category == .applications, trimmedQuery.isEmpty else { return nil }
-        return AssistantGallery(apps: allApps, sort: settings().gallerySort, columns: galleryColumns)
+        return gallery(settings())
     }
 
     /// ↑/↓ in the gallery: a row, the sections' short rows taken into account.
     func moveGalleryRow(by delta: Int) {
         guard rowsAreShowing, let sections = gallerySections else { return moveSelection(by: delta * galleryColumns) }
         revealsSuggestions = true
-        mark(AssistantGallery.index(from: selection, rows: delta, counts: sections.counts, columns: galleryColumns))
+        if galleryIsList {
+            mark(AssistantGallery.listIndex(from: selection, rows: delta, counts: sections.counts))
+        } else {
+            mark(AssistantGallery.index(from: selection, rows: delta, counts: sections.counts, columns: galleryColumns))
+        }
     }
 
     func moveSelection(by delta: Int) {
@@ -2316,11 +2351,6 @@ nonisolated enum AssistantURL {
         } catch {
             Log.app.error("assistant: shortcut failed: \(error.localizedDescription, privacy: .public)")
         }
-    }
-
-    /// The system's dictation into the focused field (the mic in the field).
-    static func startDictation() {
-        NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
     }
 }
 

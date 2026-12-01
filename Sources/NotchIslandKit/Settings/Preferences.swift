@@ -288,7 +288,7 @@ import Foundation
         replaceSystemHUD = true
         shelfEnabled = defaults.object(forKey: Key.shelfEnabled) as? Bool ?? true
         shelfClearing = defaults.string(forKey: Key.shelfClearing).flatMap(ShelfClearing.init(rawValue:)) ?? .never
-        shelfShowsCount = defaults.object(forKey: Key.shelfShowsCount) as? Bool ?? true
+        shelfShowsCount = defaults.object(forKey: Key.shelfShowsCount) as? Bool ?? false
         timerSound = defaults.object(forKey: Key.timerSound) as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
         glassStyle = IslandGlassStyle(storedValue: defaults.string(forKey: Key.glassStyle))
