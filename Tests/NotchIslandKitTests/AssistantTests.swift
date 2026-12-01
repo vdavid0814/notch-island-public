@@ -673,7 +673,7 @@ import Testing
                      ClipboardItem(text: "fitness,apple,watch\nrun", copied: .now)]
         model.clipboard = { items }
         var pasted: ClipboardItem?
-        model.onPaste = { pasted = $0 }
+        model.onPaste = { item, _ in pasted = item }
         #expect(model.rows.contains(.category(.clipboard)))
         model.open(.clipboard)
         #expect(model.rows == items.map(AssistantRow.clip))
@@ -951,7 +951,7 @@ import Testing
         #expect(characters.isSuperset(of: ["😂", "❤️", "🇭🇺", "❤️‍🔥"]))
         let model = model(stubSources(emoji: table))
         var pasted: ClipboardItem?
-        model.onPaste = { pasted = $0 }
+        model.onPaste = { item, _ in pasted = item }
         model.open(.emoji)
         await model.settle()
         func first(_ query: String) -> String? {

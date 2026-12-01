@@ -27,7 +27,7 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
     var onScroll: ((NSEvent) -> Bool)?
     var onDragEntered: (() -> Void)?
     var onDragExited: (() -> Void)?
-    var onDrop: (([URL]) -> Bool)?
+    var onDrop: ((ShelfDrop) -> Bool)?
     /// Asked when a file drag arrives (shelf disabled, or a drag of our own tile → refuse).
     var acceptsDrop: (() -> Bool)?
 
@@ -61,7 +61,7 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
         sizingOptions = []
         // The panel overlaps the notch on purpose; a safe-area inset would push the island down.
         safeAreaRegions = []
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL, .URL, .png, .tiff, .string])
     }
 
     @available(*, unavailable)
@@ -208,14 +208,13 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
     }
 
     override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        isDragInside && !fileURLs(in: sender).isEmpty
+        isDragInside && ShelfDrop.read(sender.draggingPasteboard, peek: true) != nil
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let urls = fileURLs(in: sender)
         isDragInside = false
-        guard !urls.isEmpty else { return false }
-        return onDrop?(urls) ?? false
+        guard let drop = ShelfDrop.read(sender.draggingPasteboard, peek: false) else { return false }
+        return onDrop?(drop) ?? false
     }
 
     override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
@@ -224,7 +223,7 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
 
     private func updateDrag(_ sender: any NSDraggingInfo) -> NSDragOperation {
         let over = region.contains(convert(sender.draggingLocation, from: nil))
-        guard over, acceptsDrop?() ?? false, !fileURLs(in: sender).isEmpty else {
+        guard over, acceptsDrop?() ?? false, ShelfDrop.read(sender.draggingPasteboard, peek: true) != nil else {
             endDragInside()
             return []
         }
@@ -241,8 +240,41 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
         onDragExited?()
     }
 
-    private func fileURLs(in sender: any NSDraggingInfo) -> [URL] {
+}
+
+/// What a drag onto the notch carries for the shelf: files, or a link, a picture or text it makes a
+/// file of (`ShelfContent`).
+nonisolated enum ShelfDrop: Equatable {
+    case files([URL])
+    case content(ShelfContent)
+
+    /// `peek`: only whether there is something (types only, nothing read but file URLs).
+    static func read(_ pasteboard: NSPasteboard, peek: Bool) -> ShelfDrop? {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        return sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
+            return .files(urls)
+        }
+        let types = Set(pasteboard.types ?? [])
+        // A picture dragged out of a page brings its link too: the picture is what was meant.
+        if types.contains(.png) || types.contains(.tiff) {
+            if peek { return .content(.image(Data())) }
+            if let png = pasteboard.data(forType: .png) { return .content(.image(png)) }
+            if let tiff = pasteboard.data(forType: .tiff),
+               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                return .content(.image(png))
+            }
+        }
+        if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL])?.first,
+           let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            return .content(.link(url))
+        }
+        if types.contains(.string) {
+            if peek { return .content(.text("")) }
+            if let text = pasteboard.string(forType: .string),
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .content(.text(text))
+            }
+        }
+        return nil
     }
 }

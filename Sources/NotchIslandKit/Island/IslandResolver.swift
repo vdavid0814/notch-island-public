@@ -34,6 +34,8 @@ nonisolated struct IslandInputs: Sendable, Equatable {
     var wantsPanelWhileRecording: Bool = false
     /// A new version is offered in the notch (`AppUpdater.notice`).
     var updateNoticeActive: Bool = false
+    /// Files wait on the shelf and its count is to show in the closed notch.
+    var shelfCountActive: Bool = false
 }
 
 nonisolated enum IslandResolver {
@@ -65,6 +67,7 @@ nonisolated enum IslandResolver {
         if i.countdownActive { return .compact(.timer) }
         if i.stopwatchActive { return .compact(.stopwatch) }
         if i.nowPlayingActive { return .compact(.nowPlaying) }
+        if i.shelfCountActive { return .compact(.shelf) }
         return .idle
     }
 }

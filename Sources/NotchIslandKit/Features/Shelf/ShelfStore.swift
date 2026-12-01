@@ -54,21 +54,87 @@ import Observation
         return added.count
     }
 
-    /// Forgets the entry. The file itself is never touched.
+    /// Forgets the entry. The file itself is never touched (only one the shelf made itself from a
+    /// dropped text, link or picture goes with it).
     func remove(_ id: ShelfItem.ID) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        items.remove(at: index)
+        let item = items.remove(at: index)
         bookmarks[id] = nil
+        ShelfFiles.deleteIfMade(item.url)
         persist()
     }
 
-    /// Forgets every entry. Files are never touched.
+    func remove(_ ids: Set<ShelfItem.ID>) {
+        for id in ids { remove(id) }
+    }
+
+    /// Forgets every entry. Files are never touched (but those the shelf made).
     func clear() {
         guard !items.isEmpty else { return }
+        items.forEach { ShelfFiles.deleteIfMade($0.url) }
         items.removeAll()
         bookmarks.removeAll()
         persist()
     }
+
+    /// Entries older than `lifetime` go (Settings ▸ General ▸ Shelf ▸ Clear).
+    func removeExpired(lifetime: TimeInterval?, now: Date = .now) {
+        guard let lifetime else { return }
+        let old = items.filter { now.timeIntervalSince($0.addedAt) > lifetime }.map(\.id)
+        guard !old.isEmpty else { return }
+        remove(Set(old))
+    }
+
+    /// Dropped text, a link or a picture: made into a file of its own (a .txt, a .webloc, a .png)
+    /// in the shelf's folder, and that file put on the shelf.
+    @discardableResult func add(_ content: ShelfContent) -> Int {
+        guard let url = ShelfFiles.make(content) else { return 0 }
+        return add([url])
+    }
+
+    /// The items' files where they are now (missing ones dropped from the shelf).
+    func urls(of ids: [ShelfItem.ID]) -> [URL] {
+        ids.compactMap { locate($0) }
+    }
+
+    /// The files on the pasteboard, as Finder's Copy puts them (Clipboard lists them too).
+    func copy(_ ids: [ShelfItem.ID]) {
+        let urls = urls(of: ids)
+        guard !urls.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
+    }
+
+    /// Quick Look on the item's file, the system's own panel over the island.
+    func quickLook(_ item: ShelfItem) {
+        guard let url = locate(item.id) else { return }
+        QuickLookPreview.shared.show(url) {}
+    }
+
+    /// Runs a quick action on the items' files (`ShelfTool`) away from the main thread, then puts what it
+    /// made on the shelf (a moved file stays as itself, followed by its bookmark).
+    func run(_ tool: ShelfTool, on ids: [ShelfItem.ID], destination: URL? = nil) {
+        let urls = urls(of: ids)
+        guard !urls.isEmpty else { return }
+        isWorking = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let made = ShelfTools.run(tool, on: urls, destination: destination)
+            await MainActor.run {
+                guard let self else { return }
+                self.isWorking = false
+                if case .move = tool {
+                    self.pruneMissing()
+                    self.add(made)
+                } else {
+                    self.add(made)
+                }
+                if made.isEmpty { NSSound.beep() }
+            }
+        }
+    }
+
+    /// A quick action is running (the actions show a spinner).
+    private(set) var isWorking = false
 
     func open(_ item: ShelfItem) {
         guard let url = locate(item.id) else { return }

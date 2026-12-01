@@ -10,6 +10,11 @@ struct FileTile: View {
     let scale: CGFloat
     /// Small shelf widgets show the thumbnail alone.
     var showsName = true
+    /// Picked on the shelf page: a plate behind it.
+    var isSelected = false
+    /// The shelf page drags its tiles itself (several at once, `dragContainer`); a widget's tile drags
+    /// its own file, and has the Finder verbs in its menu.
+    var dragsItself = true
 
     @Environment(AppModel.self) private var model
     @Environment(\.displayScale) private var displayScale
@@ -32,26 +37,15 @@ struct FileTile: View {
             }
         }
         .frame(width: showsName ? width : side, alignment: .top)
+        // Room for the selection plate on the shelf page (a widget's tile keeps its size).
+        .padding(dragsItself ? 0 : Metrics.Spacing.xSmall)
+        .background {
+            RoundedRectangle(cornerRadius: Metrics.Expanded.thumbnailRadius + Metrics.Spacing.xSmall, style: .continuous)
+                .fill(Color.islandAccent.opacity(isSelected ? 0.28 : 0))
+                .animation(.easeOut(duration: 0.12), value: isSelected)
+        }
         .contentShape(.rect)
-        .onDrag {
-            // Flag the drag as ours so the drag monitor does not answer it with a drop banner.
-            model.shelf.isDraggingOut = true
-            return NSItemProvider(contentsOf: item.url) ?? NSItemProvider()
-        }
-        .onDragSessionUpdated { session in
-            switch session.phase {
-            case .ended, .dataTransferCompleted: model.shelf.isDraggingOut = false
-            default: break
-            }
-        }
-        .contextMenu {
-            Button("Open", systemImage: "arrow.up.forward.app") { model.shelf.open(item) }
-            Button("Show in Finder", systemImage: "folder") { model.shelf.reveal(item) }
-            Divider()
-            Button("Remove from Shelf", systemImage: "minus.circle", role: .destructive) {
-                model.shelf.remove(item.id)
-            }
-        }
+        .modifier(OwnDrag(item: item, isOn: dragsItself))
         .help(item.displayName)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.displayName)
@@ -76,6 +70,47 @@ struct FileTile: View {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path(percentEncoded: false)))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
+        }
+    }
+}
+
+/// A widget's tile: its own file dragged out, the Finder verbs in its menu.
+private struct OwnDrag: ViewModifier {
+    let item: ShelfItem
+    let isOn: Bool
+
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content
+                .onDrag {
+                    // Flag the drag as ours so the drag monitor does not answer it with a drop banner.
+                    model.shelf.isDraggingOut = true
+                    return NSItemProvider(contentsOf: item.url) ?? NSItemProvider()
+                }
+                .onDragSessionUpdated { session in
+                    switch session.phase {
+                    case .ended(let operation):
+                        model.shelf.isDraggingOut = false
+                        if operation != .cancel, operation != .forbidden, model.preferences.shelfClearing == .afterDrag {
+                            model.shelf.remove(item.id)
+                        }
+                    case .dataTransferCompleted: model.shelf.isDraggingOut = false
+                    default: break
+                    }
+                }
+                .contextMenu {
+                    Button("Open", systemImage: "arrow.up.forward.app") { model.shelf.open(item) }
+                    Button("Quick Look", systemImage: "eye") { model.shelf.quickLook(item) }
+                    Button("Show in Finder", systemImage: "folder") { model.shelf.reveal(item) }
+                    Divider()
+                    Button("Remove from Shelf", systemImage: "minus.circle", role: .destructive) {
+                        model.shelf.remove(item.id)
+                    }
+                }
+        } else {
+            content
         }
     }
 }

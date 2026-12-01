@@ -23,3 +23,36 @@ extension ShelfItem {
         return path
     }
 }
+
+/// When files leave the shelf without being removed by hand (Settings ▸ General ▸ Shelf).
+nonisolated enum ShelfClearing: String, Sendable, CaseIterable, Identifiable {
+    /// Only by hand.
+    case never
+    /// Once dragged out and dropped somewhere.
+    case afterDrag
+    case afterHour
+    case afterDay
+    case afterWeek
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .never: String(localized: "Never")
+        case .afterDrag: String(localized: "After Dragging Out")
+        case .afterHour: String(localized: "After an Hour")
+        case .afterDay: String(localized: "After a Day")
+        case .afterWeek: String(localized: "After a Week")
+        }
+    }
+
+    /// How long a file stays, for the timed choices.
+    var lifetime: TimeInterval? {
+        switch self {
+        case .afterHour: 3_600
+        case .afterDay: 86_400
+        case .afterWeek: 7 * 86_400
+        case .never, .afterDrag: nil
+        }
+    }
+}

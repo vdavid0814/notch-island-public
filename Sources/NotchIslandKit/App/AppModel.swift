@@ -459,10 +459,11 @@ import Observation
                 self?.anchor.anchorFront()
             }
         }
-        assistant.onPaste = { [weak self] item in
+        assistant.onClip = { [weak self] item, action in self?.clipAction(item, action) }
+        assistant.onPaste = { [weak self] item, plain in
             guard let self else { return }
             // Siri gives the keyboard back to the app the user was typing in, then ⌘V lands there.
-            self.clipboard.place(item)
+            self.clipboard.place(item, plain: plain)
             self.controller.closeAssistant()
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(180))
@@ -522,6 +523,7 @@ import Observation
         displays.onConnected = { [weak self] _ in self?.displayConnected() }
         displays.start()
         shelf.pruneMissingInBackground()
+        startShelfClearing()
         lightBackdrop = LightGlassBackdrop(model: self)
         lightBackdrop.start()
 
@@ -593,6 +595,59 @@ import Observation
     /// NotchIsland's Spotlight replaced macOS's at the last look (`observeFeatures`).
     @ObservationIgnored private var keptSiriLists = true
 
+    // MARK: Shelf and Clipboard
+
+    @ObservationIgnored private var shelfClearingTimer: Timer?
+
+    /// Files past Settings ▸ General ▸ Shelf ▸ Clear's time go: looked at every ten minutes (with
+    /// two minutes' leeway, riding along with other wake-ups) while that is set and files wait.
+    private func startShelfClearing() {
+        shelfClearingTimer?.invalidate()
+        let timer = Timer(timeInterval: 600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clearExpiredShelfFiles() }
+        }
+        timer.tolerance = 120
+        RunLoop.main.add(timer, forMode: .common)
+        shelfClearingTimer = timer
+        clearExpiredShelfFiles()
+    }
+
+    func clearExpiredShelfFiles() {
+        guard !shelf.items.isEmpty else { return }
+        shelf.removeExpired(lifetime: preferences.shelfClearing.lifetime)
+    }
+
+    /// What a Clipboard row's keys and menu do besides pasting it (`ClipAction`).
+    func clipAction(_ item: ClipboardItem, _ action: ClipAction) {
+        switch action {
+        case .togglePin:
+            clipboard.togglePin(item)
+        case .copy:
+            clipboard.place(item)
+        case .delete:
+            clipboard.remove(item)
+        case .open:
+            if let url = item.smart?.openURL {
+                controller.closeAssistant()
+                NSWorkspace.shared.open(url)
+            } else if let url = item.previewURL {
+                controller.closeAssistant()
+                NSWorkspace.shared.open(url)
+            }
+        case .addToShelf:
+            guard preferences.shelfEnabled else { return }
+            switch item.kind {
+            case .files: shelf.add(item.fileURLs)
+            case .image:
+                if let data = item.imageURL.flatMap({ try? Data(contentsOf: $0) }) { shelf.add(.image(data)) }
+            case .text:
+                if case .link(let url)? = item.smart, let url = ClipboardSmart.link(url).openURL { shelf.add(.link(url)) }
+                else { shelf.add(.text(item.text)) }
+            }
+            haptics.play(.drop)
+        }
+    }
+
     /// Stops every service and removes every observer. Idempotent.
     func stop() {
         guard isRunning else { return }
@@ -605,6 +660,8 @@ import Observation
         FeatureState.actions(from: appliedFeatures, to: .off).forEach(run)
         appliedFeatures = nil
         clipboard.setWatching(false)
+        shelfClearingTimer?.invalidate()
+        shelfClearingTimer = nil
         power.stop()
         displays.stop()
         battery.stop()
@@ -1569,6 +1626,10 @@ import Observation
             }
         }
         clipboard.setWatching(watchesClipboard)
+        let siri = preferences.siri
+        clipboard.keepsImages = siri.clipboardKeepsImages
+        clipboard.forgetAfterDays = siri.clipboardForgetDays
+        clipboard.ignoredApps = Set(siri.clipboardIgnoredApps)
         // Turned off with Siri closed: what it kept goes now (`AssistantModel.keepsLists`).
         if !preferences.commandSpaceOpensSiri, keptSiriLists, !island.presentation.isAssistant { assistant.releaseKept() }
         // Turned on: all of it read ahead and kept again.

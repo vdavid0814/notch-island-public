@@ -26,13 +26,15 @@ Swift 6, SwiftUI, macOS 27.
 
 ## What's new in v0.9.2
 
-Clear now looks like Control Center, with widgets on glass, a Camera widget, and content that grows out of the notch.
+Clear now looks like Control Center, the shelf and Clipboard do much more, and there's a Camera widget.
 
 ### The biggest changes
 
 - **Like Control Center.** On Clear the island itself is what's behind it, blurred, and each widget sits on its own tile of Control Center's glass. The glass looks the same in Light and Dark Mode; in Light Mode, Spotlight and the shelf read in black, and Spotlight's icons take their light look.
 - **Background blur.** A slider from no blur at all to almost solid, under General ▸ Appearance when Clear is picked, and beside a widget's background settings.
 - **Glass in any color.** A widget's color and opacity now go into its glass, which keeps its blur and shine. Picking Clear sets Color backgrounds to black at 20 % and the blur to 20 %.
+- **Richer Clipboard.** Spotlight's Clipboard (⌘4) keeps pictures, files and formatted text too, shows which app each copy came from, and recognises links, mail addresses, phone numbers, places and colors. ⌘P pins a copy to the top, ⌥Return pastes plain text, ⌘O opens a link, ⌘S puts a copy on the shelf. In Settings ▸ Spotlight you can leave out pictures, forget old copies and ignore apps.
+- **Shelf takes more.** Drop links, pictures or text on the notch and the shelf makes a file of them. Click to pick files (⌘ and ⇧ for more) and drag them out together; right-click for Quick Look, Copy, AirDrop, Compress, Convert to PNG or JPEG, Make Half Size, Combine PDFs and Move To Folder. While files wait, a tray and their count sit beside the closed notch, and the shelf can empty itself after dragging out, an hour, a day or a week.
 - **Camera widget.** Turn the camera on to see yourself in a widget; the green button fills the island with the picture.
 - **Out of the notch.** Opening, the island's content grows out of the notch, and draws back into it as the island closes.
 

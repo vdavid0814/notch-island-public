@@ -387,7 +387,10 @@ nonisolated struct FileScope: Sendable, Equatable {
     /// What the user copied, newest first (Clipboard, ⌘4).
     @ObservationIgnored var clipboard: () -> [ClipboardItem] = { [] }
     /// Pastes a copied item where the user was typing before Siri (the app closes Siri first).
-    @ObservationIgnored var onPaste: ((ClipboardItem) -> Void)?
+    /// `plain`: the text without its formatting (⌥Return).
+    @ObservationIgnored var onPaste: ((ClipboardItem, _ plain: Bool) -> Void)?
+    /// A Clipboard row's other keys and menu items (`ClipAction`).
+    @ObservationIgnored var onClip: ((ClipboardItem, ClipAction) -> Void)?
     /// Whether something is playing: the Now Playing actions are listed only with a track.
     @ObservationIgnored var mediaState: () -> MediaState = { .none }
     nonisolated enum MediaState: Sendable { case none, paused, playing }
@@ -771,12 +774,44 @@ nonisolated struct FileScope: Sendable, Equatable {
         return item
     }
 
+    /// The Clipboard row the keys moved to, or the one the list shows first (as Return pastes it).
+    private var clipForKeys: ClipboardItem? {
+        guard category == .clipboard, case .clip(let item) = selectedRow else { return nil }
+        return item
+    }
+
+    /// ⌥Return in Clipboard: the copy pasted as plain text. False elsewhere.
+    func pastePlainSelection() -> Bool {
+        guard let item = clipForKeys else { return false }
+        onPaste?(item, true)
+        return true
+    }
+
+    /// ⌘P (pin), ⌘O (open), ⌘⌫ (forget) and ⌘S (to the shelf) on a Clipboard row. False elsewhere.
+    func clipSelection(_ action: ClipAction) -> Bool {
+        guard let item = clipForKeys else { return false }
+        // ⌘⌫ in a typed query edits the query, unless the keys moved to a row.
+        if action == .delete, !query.isEmpty, !(selectionIsUsers || marksSelection) { return false }
+        if action == .open, item.smart?.openURL == nil, item.previewURL == nil { return false }
+        onClip?(item, action)
+        // Pinned, it moves to the top (unpinned, back among the others): the selection goes with it.
+        if action == .togglePin, let index = rows.firstIndex(where: { $0.id == AssistantRow.clip(item).id }) {
+            selection = index
+        }
+        return true
+    }
+
     /// ⌘C on a copy (Clipboard) or an emoji: it goes on the pasteboard, without a click on it.
     /// False when the selection is on neither (the key goes on to the field).
     func copySelection() -> Bool {
         let text: String
         switch selectedRow {
-        case .clip(let item) where category == .clipboard: text = item.text
+        case .clip(let item) where category == .clipboard:
+            guard item.kind == .text else {
+                onClip?(item, .copy)
+                return true
+            }
+            text = item.text
         case .emoji(let emoji): text = emoji.character
         case .contactAction(let action) where action.kind != .openCard: text = action.value
         case .contact(let contact) where contact.detail != nil: text = contact.detail ?? ""
@@ -1247,7 +1282,7 @@ nonisolated struct FileScope: Sendable, Equatable {
             onClose?()
             AssistantActions.runShortcut(named: name)
         case .clip(let item):
-            onPaste?(item)
+            onPaste?(item, false)
         case .command(let command):
             run(command, row: row, byKey: byKey)
         case .settingsPane(let pane):
@@ -1259,7 +1294,7 @@ nonisolated struct FileScope: Sendable, Equatable {
             system.switchTo(window)
             onClose?()
         case .emoji(let emoji):
-            onPaste?(ClipboardItem(text: emoji.character, copied: .now))
+            onPaste?(ClipboardItem(text: emoji.character, copied: .now), false)
         case .openURL(let url):
             onClose?()
             NSWorkspace.shared.open(url)
@@ -1526,6 +1561,7 @@ nonisolated struct FileScope: Sendable, Equatable {
 
     /// The file the selection is on (a hit that is not an app).
     private var selectedFile: URL? {
+        if case .clip(let item) = selectedRow { return item.previewURL }
         guard case .hit(let hit) = selectedRow, hit.kind != .app else { return nil }
         return hit.url
     }
@@ -2286,4 +2322,15 @@ nonisolated enum AssistantURL {
     static func startDictation() {
         NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
     }
+}
+
+/// What a Clipboard row can have done to it besides pasting.
+nonisolated enum ClipAction: Sendable, Equatable {
+    case togglePin
+    case delete
+    /// The link, mail, number or place it is, or the picture or file.
+    case open
+    case addToShelf
+    /// On the pasteboard as it was copied (a picture or files: ⌘C).
+    case copy
 }

@@ -41,6 +41,8 @@ import Foundation
         static let showLevelHUD = prefix + "showLevelHUD"
         static let replaceSystemHUD = prefix + "replaceSystemHUD"
         static let shelfEnabled = prefix + "shelfEnabled"
+        static let shelfClearing = prefix + "shelfClearing"
+        static let shelfShowsCount = prefix + "shelfShowsCount"
         static let timerSound = prefix + "timerSound"
         static let showMenuBarIcon = prefix + "showMenuBarIcon"
         static let glassStyle = prefix + "glassStyle"
@@ -122,6 +124,10 @@ import Foundation
     /// Take over the volume/brightness keys so the system HUD does not appear (needs Accessibility).
     var replaceSystemHUD: Bool { didSet { defaults.set(replaceSystemHUD, forKey: Key.replaceSystemHUD) } }
     var shelfEnabled: Bool { didSet { defaults.set(shelfEnabled, forKey: Key.shelfEnabled) } }
+    /// When files leave the shelf by themselves (`ShelfClearing`).
+    var shelfClearing: ShelfClearing { didSet { defaults.set(shelfClearing.rawValue, forKey: Key.shelfClearing) } }
+    /// While files wait on the shelf, the closed notch shows how many (`CompactActivity.shelf`).
+    var shelfShowsCount: Bool { didSet { defaults.set(shelfShowsCount, forKey: Key.shelfShowsCount) } }
     var timerSound: Bool { didSet { defaults.set(timerSound, forKey: Key.timerSound) } }
     var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
     /// The island's surface: Liquid Glass, black, or black fading into the glass.
@@ -281,6 +287,8 @@ import Foundation
         listenAgain = defaults.object(forKey: Key.listenAgain) as? Bool ?? true
         replaceSystemHUD = true
         shelfEnabled = defaults.object(forKey: Key.shelfEnabled) as? Bool ?? true
+        shelfClearing = defaults.string(forKey: Key.shelfClearing).flatMap(ShelfClearing.init(rawValue:)) ?? .never
+        shelfShowsCount = defaults.object(forKey: Key.shelfShowsCount) as? Bool ?? true
         timerSound = defaults.object(forKey: Key.timerSound) as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
         glassStyle = IslandGlassStyle(storedValue: defaults.string(forKey: Key.glassStyle))

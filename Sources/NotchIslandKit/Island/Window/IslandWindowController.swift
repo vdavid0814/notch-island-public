@@ -479,7 +479,7 @@ import SwiftUI
         hosting.onScroll = { [weak model] event in model?.controller.scrolled(event) ?? false }
         hosting.onDragEntered = { [weak model] in model?.controller.dragEntered() }
         hosting.onDragExited = { [weak model] in model?.controller.dragExited() }
-        hosting.onDrop = { [weak model] urls in model?.controller.dropped(urls) ?? false }
+        hosting.onDrop = { [weak model] drop in model?.controller.dropped(drop) ?? false }
         hosting.acceptsDrop = { [weak model] in
             guard let model else { return false }
             // A tile dragged out of our own shelf and back is not a new file.

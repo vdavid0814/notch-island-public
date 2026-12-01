@@ -1,3 +1,5 @@
+import AppKit
+import ImageIO
 import SwiftUI
 
 /// Siri in the notch, as spare as the system's Search window: the Siri orb in the header band and
@@ -119,6 +121,8 @@ struct AssistantView: View {
             return .handled
         }
         .onKeyPress(.return, phases: .down) { press in
+            // ⌥Return in Clipboard: pasted as plain text.
+            if press.modifiers == .option { return assistant.pastePlainSelection() ? .handled : .ignored }
             // Plain Return is left to the field (IME commit, then onSubmit).
             guard press.modifiers.contains(.command) else { return .ignored }
             // On a window the user picked, ⌘↩ anchors it under the notch.
@@ -158,8 +162,19 @@ struct AssistantView: View {
             guard press.modifiers == .command else { return .ignored }
             return assistant.quitSelectedApp() ? .handled : .ignored
         }
-        .onKeyPress(.delete) {
-            assistant.deleteBackwardInEmptyField() ? .handled : .ignored
+        .onKeyPress(.delete, phases: .down) { press in
+            if press.modifiers == .command { return assistant.clipSelection(.delete) ? .handled : .ignored }
+            return assistant.deleteBackwardInEmptyField() ? .handled : .ignored
+        }
+        // Clipboard: ⌘P pins or unpins, ⌘O opens the link (mail, number, place, picture), ⌘S puts it on the shelf.
+        .onKeyPress(keys: [KeyEquivalent("p"), KeyEquivalent("o"), KeyEquivalent("s")], phases: .down) { press in
+            guard press.modifiers == .command else { return .ignored }
+            let action: ClipAction = switch press.key {
+            case KeyEquivalent("p"): .togglePin
+            case KeyEquivalent("o"): .open
+            default: .addToShelf
+            }
+            return assistant.clipSelection(action) ? .handled : .ignored
         }
         .onExitCommand { assistant.escape() }
         // Focus is asked for once the panel is key (the field editor does not take first responder
@@ -562,6 +577,9 @@ private struct RowsList: View {
                             .id(row.id)
                             .contentShape(.rect)
                             .onTapGesture { assistant.perform(row) }
+                            .contextMenu {
+                                if case .clip(let item) = row { ClipMenu(item: item, assistant: assistant) }
+                            }
                     }
                 }
                 .padding(.horizontal, extraInset)
@@ -767,7 +785,13 @@ struct RowView: View {
             Text(title).lineLimit(1)
             Spacer(minLength: 0)
             if case .clip(let item) = row {
-                Text("Copied \(item.copied.formatted(date: Calendar.current.isDateInToday(item.copied) ? .omitted : .abbreviated, time: .shortened))")
+                if item.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(Text("Pinned"))
+                }
+                Text(Self.clipDetail(item))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -802,8 +826,8 @@ struct RowView: View {
             Image(nsImage: AssistantIcons.shortcuts(scale: displayScale))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-        case .clip:
-            Image(systemName: "doc.plaintext").foregroundStyle(.secondary).imageScale(.large)
+        case .clip(let item):
+            ClipIcon(item: item)
         case .command(.control(let control)):
             AssistantTile(symbol: control.symbol(on: state ?? true), color: state == false ? .gray : .blue)
         case .command(let command):
@@ -884,6 +908,14 @@ struct RowView: View {
 }
 
 extension RowView {
+    /// Trailing on a Clipboard row: what it turned out to be (a link's site, "Color"…), where it was
+    /// copied and when — "github.com · Safari · 14:30".
+    static func clipDetail(_ item: ClipboardItem) -> String {
+        let when = item.copied.formatted(date: Calendar.current.isDateInToday(item.copied) ? .omitted : .abbreviated,
+                                         time: .shortened)
+        return [item.smart?.label, item.sourceName, when].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// "Today 14:30", "Tomorrow", "Fri 9:00": when an event starts.
     static func when(_ event: CalendarEvent, now: Date = Date()) -> String {
         let calendar = Calendar.current
@@ -1010,5 +1042,107 @@ private struct AnswerPane: View {
             window.contentView = nil
             window.close()
         }
+    }
+}
+
+/// A Clipboard row's icon: the picture itself, the first file's icon, the colour, or what the text is
+/// (a link, a mail address, a number, a place; plain text otherwise).
+private struct ClipIcon: View {
+    let item: ClipboardItem
+
+    @State private var picture: NSImage?
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        switch item.kind {
+        case .image:
+            Group {
+                if let picture {
+                    Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "photo").foregroundStyle(.secondary).imageScale(.large)
+                }
+            }
+            .frame(width: 22, height: 22)
+            .clipShape(.rect(cornerRadius: 4, style: .continuous))
+            .task(id: item.image) {
+                guard let url = item.imageURL else { return }
+                picture = await ClipThumbnails.thumbnail(url, side: 22 * displayScale)
+            }
+        case .files:
+            Image(nsImage: NSWorkspace.shared.icon(forFile: item.files?.first ?? "/"))
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .overlay(alignment: .bottomTrailing) {
+                    if let count = item.files?.count, count > 1 {
+                        Text(count, format: .number)
+                            .font(.system(size: 8, weight: .bold))
+                            .padding(.horizontal, 3)
+                            .background(Capsule().fill(.gray))
+                            .foregroundStyle(.white)
+                    }
+                }
+        case .text:
+            switch item.smart {
+            case .color(let red, let green, let blue)?:
+                Circle()
+                    .fill(Color(red: red, green: green, blue: blue))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
+                    .padding(2)
+            case .link?: AssistantTile(symbol: "link", color: .blue)
+            case .email?: AssistantTile(symbol: "envelope.fill", color: .blue)
+            case .phone?: AssistantTile(symbol: "phone.fill", color: .green)
+            case .address?: AssistantTile(symbol: "map.fill", color: .green)
+            case nil:
+                Image(systemName: item.rtf == nil ? "doc.plaintext" : "doc.richtext")
+                    .foregroundStyle(.secondary).imageScale(.large)
+            }
+        }
+    }
+}
+
+/// Small pictures of copied pictures for Clipboard's rows: made once from the file (the full picture
+/// is never decoded for a row) and kept while Spotlight lives.
+@MainActor enum ClipThumbnails {
+    private static let cache = NSCache<NSString, NSImage>()
+
+    static func thumbnail(_ url: URL, side: CGFloat) async -> NSImage? {
+        let key = "\(url.lastPathComponent)@\(Int(side))" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let made = await Task.detached(priority: .utility) { () -> CGImage? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                            kCGImageSourceThumbnailMaxPixelSize: side * 2,
+                                            kCGImageSourceCreateThumbnailWithTransform: true]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }.value
+        guard let made else { return nil }
+        let image = NSImage(cgImage: made, size: .zero)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
+
+/// A Clipboard row's menu: paste (plain), pin, open, Quick Look, to the shelf, forget.
+private struct ClipMenu: View {
+    let item: ClipboardItem
+    let assistant: AssistantModel
+
+    var body: some View {
+        Button("Paste", systemImage: "doc.on.clipboard") { assistant.onPaste?(item, false) }
+        if item.kind == .text, item.rtf != nil {
+            Button("Paste as Plain Text", systemImage: "textformat") { assistant.onPaste?(item, true) }
+        }
+        Button("Copy", systemImage: "doc.on.doc") { assistant.onClip?(item, .copy) }
+        Divider()
+        Button(item.isPinned ? "Unpin" : "Pin", systemImage: item.isPinned ? "pin.slash" : "pin") {
+            assistant.onClip?(item, .togglePin)
+        }
+        if item.smart?.openURL != nil || item.previewURL != nil {
+            Button("Open", systemImage: "arrow.up.forward.app") { assistant.onClip?(item, .open) }
+        }
+        Button("Add to Shelf", systemImage: "tray.and.arrow.down") { assistant.onClip?(item, .addToShelf) }
+        Divider()
+        Button("Remove from Clipboard", systemImage: "trash", role: .destructive) { assistant.onClip?(item, .delete) }
     }
 }

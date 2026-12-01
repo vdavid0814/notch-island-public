@@ -28,6 +28,12 @@ nonisolated struct SiriSettings: Sendable, Equatable, Codable {
     var showsActions = true
     /// Clipboard (⌘4): the history of copied text. Off, nothing is watched or kept.
     var showsClipboard = true
+    /// Clipboard keeps copied pictures too (up to `ClipboardHistory.imageLimit`).
+    var clipboardKeepsImages = true
+    /// Unpinned copies are forgotten after this many days (0: kept until pushed out).
+    var clipboardForgetDays = 0
+    /// Apps whose copies Clipboard never keeps, by bundle identifier.
+    var clipboardIgnoredApps: [String] = []
     /// System (⌘5): the island's commands, Control Center's switches, the Mac's commands and
     /// System Settings' panes.
     var showsSystem = true
@@ -83,6 +89,8 @@ nonisolated struct SiriSettings: Sendable, Equatable, Codable {
     static let resultsRange: ClosedRange<Int> = 1...6
     static let galleryColumnsRange: ClosedRange<Int> = 6...12
     static let recentDayChoices = [7, 30, 90]
+    /// Clipboard's "Forget after": never, a day, a week, a month.
+    static let clipboardForgetChoices = [0, 1, 7, 30]
     static let listRowsRange: ClosedRange<Int> = 4...10
     static let galleryRowsRange: ClosedRange<Int> = 2...6
     /// A fifth past the named sizes they replaced, each way (0.85 and 1.2; 36 and 72 pt, whole points).
@@ -114,6 +122,9 @@ nonisolated struct SiriSettings: Sendable, Equatable, Codable {
         showsFiles = value(.showsFiles, d.showsFiles)
         showsActions = value(.showsActions, d.showsActions)
         showsClipboard = value(.showsClipboard, d.showsClipboard)
+        clipboardKeepsImages = value(.clipboardKeepsImages, d.clipboardKeepsImages)
+        clipboardForgetDays = max(0, value(.clipboardForgetDays, d.clipboardForgetDays))
+        clipboardIgnoredApps = value(.clipboardIgnoredApps, d.clipboardIgnoredApps)
         showsSystem = value(.showsSystem, d.showsSystem)
         showsWindows = value(.showsWindows, d.showsWindows)
         showsEmoji = value(.showsEmoji, d.showsEmoji)

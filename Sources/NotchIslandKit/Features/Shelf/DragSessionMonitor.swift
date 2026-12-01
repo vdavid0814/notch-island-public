@@ -76,8 +76,9 @@ import AppKit
                 carriesFileURLs: {
                     // Inspects the declared types only: nothing is copied and no privacy
                     // prompt can be triggered.
-                    pasteboard.canReadObject(forClasses: [NSURL.self],
-                                             options: [.urlReadingFileURLsOnly: true])
+                    // Files, links and pictures (plain text dragged inside an app is left alone: every
+                    // selection dragged would bring the drop banner).
+                    pasteboard.availableType(from: [.fileURL, .URL, .png, .tiff]) != nil
                 }
             )
             if began {

@@ -441,6 +441,11 @@ nonisolated extension BannerKind {
         pointerChanged()
     }
 
+    /// The page the pointer opens: the shelf from its count in the pill, else the last one.
+    private var pointerPage: ExpandedPage? {
+        model.island.presentation == .compact(.shelf) ? .shelf : nil
+    }
+
     func pointerExited() {
         trackingInside = false
         pointerChanged()
@@ -450,7 +455,7 @@ nonisolated extension BannerKind {
     /// the panel's controls; pin is explicit (`togglePinned`), never a click.
     func clicked() {
         guard canOpenFromPointer else { return }
-        expand(userInitiated: true)
+        expand(page: pointerPage, userInitiated: true)
     }
 
     // MARK: Swipe to Siri
@@ -543,13 +548,18 @@ nonisolated extension BannerKind {
         reconcile()
     }
 
-    func dropped(_ urls: [URL]) -> Bool {
+    func dropped(_ urls: [URL]) -> Bool { dropped(.files(urls)) }
+
+    func dropped(_ drop: ShelfDrop) -> Bool {
         if model.island.isDropTargeted { model.island.isDropTargeted = false }
-        guard !urls.isEmpty, model.preferences.shelfEnabled, !model.shelf.isDraggingOut else {
+        guard drop != .files([]), model.preferences.shelfEnabled, !model.shelf.isDraggingOut else {
             reconcile()
             return false
         }
-        model.shelf.add(urls)
+        switch drop {
+        case .files(let urls): model.shelf.add(urls)
+        case .content(let content): model.shelf.add(content)
+        }
         model.haptics.play(.drop)
         // The drag ended here; no need to wait for the monitor's end signal.
         dragEndTimer.cancel()
@@ -632,7 +642,9 @@ nonisolated extension BannerKind {
             nowPlayingActive: model.preferences.showNowPlaying && model.media.isActive && !model.demoQuietsMedia,
             recordingActive: model.recorder.isRecording,
             wantsPanelWhileRecording: wantsPanelWhileRecording,
-            updateNoticeActive: model.updater.notice != nil
+            updateNoticeActive: model.updater.notice != nil,
+            shelfCountActive: model.preferences.shelfEnabled && model.preferences.shelfShowsCount
+                && !model.shelf.items.isEmpty
         )
     }
 
@@ -890,7 +902,7 @@ nonisolated extension BannerKind {
     private func hoverDwellElapsed(wasOverIsland: Bool) {
         guard pointerInside, canOpenFromPointer, model.preferences.openOnHover, !suppressHoverOpenUntilExit else { return }
         if wasOverIsland, isPointerOverIsland {
-            expand(userInitiated: true)
+            expand(page: pointerPage, userInitiated: true)
         } else {
             scheduleHoverDwell()
         }

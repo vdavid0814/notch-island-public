@@ -73,6 +73,9 @@ nonisolated enum CompactActivity: Sendable, Equatable {
     /// A new version is out (`AppUpdater.notice`): the recording's pill in green, "update
     /// available" in one ear and a green dot in the other.
     case update
+    /// Files wait on the shelf (Settings ▸ General ▸ Shelf ▸ Show count): a tray in one ear, how
+    /// many in the other. Below every other activity.
+    case shelf
 }
 
 /// A page of the panel: one of the island's own (home, the shelf, the timer, the battery) or one

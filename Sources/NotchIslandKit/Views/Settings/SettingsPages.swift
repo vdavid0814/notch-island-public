@@ -620,8 +620,19 @@ struct ActivitiesSettingsPage: View {
 
         Section("Shelf and Timer") {
             Toggle(isOn: $preferences.shelfEnabled) {
-                InfoLabel("Shelf", "Drag files onto the notch to keep them at hand, then drag them out or AirDrop them.")
+                InfoLabel("Shelf", "Drag files, links, pictures or text onto the notch to keep them at hand, then drag them out or AirDrop them. Right-click a file for Quick Look, Copy and quick actions: compress, convert or shrink pictures, combine PDFs, move.")
             }
+            Toggle(isOn: $preferences.shelfShowsCount) {
+                InfoLabel("Show count in the closed notch", "While files wait on the shelf, a tray and how many sit beside the notch. Point at it to open the shelf.")
+            }
+            .settingsFolded(!preferences.shelfEnabled)
+            Picker(selection: $preferences.shelfClearing) {
+                ForEach(ShelfClearing.allCases) { Text($0.title).tag($0) }
+            } label: {
+                InfoLabel("Remove files", "When files leave the shelf by themselves. The files stay where they are; only those made from dropped text, links and pictures are deleted.")
+            }
+            .settingsFolded(!preferences.shelfEnabled)
+            .onChange(of: preferences.shelfClearing) { model.clearExpiredShelfFiles() }
             Toggle(isOn: $preferences.timerSound) {
                 InfoLabel("Play a sound when a timer ends", "The timer's alert sound plays with the notice in the island.")
             }
@@ -836,6 +847,8 @@ struct SiriSettingsPage: View {
             } header: {
                 Text("Search")
             }
+
+            ClipboardSettingsSection(settings: $preferences.siri)
 
             Section("Answers") {
                 LabeledContent {
@@ -1093,5 +1106,86 @@ struct BetaBadge: View {
             .padding(.vertical, 1.5)
             .background(.quaternary, in: .capsule)
             .accessibilityLabel("Beta")
+    }
+}
+
+/// Spotlight ▸ Clipboard: what it keeps, for how long, and the apps it leaves alone.
+private struct ClipboardSettingsSection: View {
+    @Binding var settings: SiriSettings
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $settings.showsClipboard) {
+                InfoLabel("Clipboard history", "What you copy, in Spotlight's Clipboard (⌘4): text with its formatting, pictures and files. Return pastes, ⌥Return pastes plain text, ⌘P pins, ⌘O opens a link, ⌘S puts it on the shelf, ⌘⌫ forgets it. Password managers' copies are never kept.")
+            }
+            Group {
+                Toggle(isOn: $settings.clipboardKeepsImages) {
+                    InfoLabel("Keep pictures", "Copied pictures and screenshots too, the last \(ClipboardHistory.imageLimit).")
+                }
+                Picker(selection: $settings.clipboardForgetDays) {
+                    ForEach(SiriSettings.clipboardForgetChoices, id: \.self) { days in
+                        Text(Self.forgetTitle(days)).tag(days)
+                    }
+                } label: {
+                    InfoLabel("Forget copies", "Older copies are removed. Pinned ones always stay.")
+                }
+                LabeledContent {
+                    Button("Add App") { addApp() }
+                } label: {
+                    InfoLabel("Ignored apps", "Nothing copied in these apps is kept.")
+                }
+                ForEach(settings.clipboardIgnoredApps, id: \.self) { id in
+                    LabeledContent {
+                        Button("Remove", systemImage: "minus.circle") {
+                            settings.clipboardIgnoredApps.removeAll { $0 == id }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                    } label: {
+                        IgnoredAppLabel(bundleID: id)
+                    }
+                }
+            }
+            .settingsFolded(!settings.showsClipboard)
+        } header: {
+            Text("Clipboard")
+        }
+    }
+
+    static func forgetTitle(_ days: Int) -> String {
+        switch days {
+        case 0: String(localized: "Never")
+        case 1: String(localized: "After a Day")
+        case 7: String(localized: "After a Week")
+        default: String(localized: "After \(days) Days")
+        }
+    }
+
+    private func addApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = URL(filePath: "/Applications")
+        panel.prompt = String(localized: "Ignore")
+        guard panel.runModal() == .OK else { return }
+        let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
+        for id in ids where !settings.clipboardIgnoredApps.contains(id) { settings.clipboardIgnoredApps.append(id) }
+    }
+}
+
+/// An ignored app: its icon and name (its bundle identifier when it is not installed).
+private struct IgnoredAppLabel: View {
+    let bundleID: String
+
+    var body: some View {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        HStack(spacing: Metrics.Spacing.small) {
+            if let url {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false)))
+                    .resizable()
+                    .frame(width: 18, height: 18)
+            }
+            Text(url.map { FileManager.default.displayName(atPath: $0.path(percentEncoded: false)) } ?? bundleID)
+        }
     }
 }
