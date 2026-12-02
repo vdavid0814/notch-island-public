@@ -107,6 +107,16 @@ nonisolated enum IslandGlassStyle: String, Sendable, CaseIterable, Identifiable,
     /// a little darker (over a 249 page 230, the user's picture, Dec 1).
     static let bodyDim = 0.08
 
+    /// A colour picked for the blurred island (Settings' Background blur, asked for Dec 2): over the
+    /// blur at this strength, in place of `bodyDim`'s black (a colour at 8 % hardly showed).
+    static let blurColorOpacity = 0.3
+
+    /// What lies over the blurred island: the tuned black, or the colour picked.
+    static func blurUnder(_ color: Color?, tint: Double) -> Color? {
+        guard let color, tint < frostedFrom else { return nil }
+        return color.opacity(blurColorOpacity)
+    }
+
     /// The black on each widget's glass tile: without it the tiles came out lighter than Control
     /// Center's (over a white page 207 against about 190, Dec 1); 7 % left them darker over a page
     /// of text (186 against 196).
@@ -247,10 +257,12 @@ extension EnvironmentValues {
     /// Set once at the island's root from `Preferences.glassStyle`.
     @Entry var islandGlassStyle: IslandGlassStyle = .liquidGlass
     /// The island's widgets on Control Center's glass (`IslandGlassStyle.widgetsOnCenterGlass`).
-    /// Set by the island alone: pictures and Settings keep the plates.
+    /// Set by the island and Settings ▸ Widgets' stage; pictures keep the plates.
     @Entry var widgetsOnCenterGlass = false
     /// Settings' Background blur (`Preferences.islandBlur`), set at the island's root.
     @Entry var islandBlurAmount: Double = Preferences.defaultIslandBlur
+    /// Settings' colour over the blur (`Preferences.islandBlurColor`); nil, the tuned black.
+    @Entry var islandBlurColor: Color? = nil
 }
 
 extension View {
@@ -270,6 +282,7 @@ private struct IslandGlassModifier<S: Shape>: ViewModifier {
 
     @Environment(\.islandGlassStyle) private var style
     @Environment(\.islandBlurAmount) private var blurAmount
+    @Environment(\.islandBlurColor) private var blurColor
 
     func body(content: Content) -> some View {
         // One structure for every style: switching the style must never change the content's
@@ -285,7 +298,8 @@ private struct IslandGlassModifier<S: Shape>: ViewModifier {
         content
             // Under the content, over the glass: black for the solid style, Liquid Glass's own
             // (`IslandGlassStyle.plainGlass`), nothing for Fade.
-            .background(isSolid ? Color.black : style.isPlainGlass ? plain.under : .clear, in: shape)
+            .background(isSolid ? Color.black : style.isPlainGlass ? IslandGlassStyle.blurUnder(blurColor, tint: tint) ?? plain.under : .clear,
+                        in: shape)
             // Liquid Glass's clear glass: its own white veil taken back out (`IslandGlassStyle.glassVeil`):
             // first the white it added is subtracted, then what is left is brought back to full
             // strength. Black and white come out as they went in (measured over the test pattern:

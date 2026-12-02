@@ -52,6 +52,7 @@ import Foundation
         static let commandSpaceOpensSiri = prefix + "commandSpaceOpensSiri"
         static let closeDelay = prefix + "closeDelay"
         static let islandBlur = prefix + "islandBlur"
+        static let islandBlurColor = prefix + "islandBlurColor"
         static let levelStyle = prefix + "levelStyle"
         static let showAirPods = prefix + "showAirPods"
         static let siri = prefix + "siri"
@@ -96,6 +97,15 @@ import Foundation
     var closeDelay: Double { didSet { defaults.set(closeDelay, forKey: Key.closeDelay) } }
     /// Settings ▸ Widgets, a widget's Background: Background blur (`islandBlurRange`).
     var islandBlur: Double { didSet { defaults.set(islandBlur, forKey: Key.islandBlur) } }
+    /// Beside Background blur: the colour laid over the blurred island (`IslandGlassStyle.blurColorOpacity`);
+    /// nil, the tuned black (`IslandGlassStyle.bodyDim`).
+    var islandBlurColor: IslandTheme.RGB? {
+        didSet {
+            guard islandBlurColor != oldValue else { return }
+            if let islandBlurColor { defaults.set(try? JSONEncoder().encode(islandBlurColor), forKey: Key.islandBlurColor) }
+            else { defaults.removeObject(forKey: Key.islandBlurColor) }
+        }
+    }
     /// How volume and brightness changes show: the banner under the notch, or the small pill.
     var levelStyle: LevelHUDStyle { didSet { defaults.set(levelStyle.rawValue, forKey: Key.levelStyle) } }
     /// Size of the expanded island (compact and banner always hug the notch).
@@ -257,6 +267,7 @@ import Foundation
         let blur = defaults.object(forKey: Key.islandBlur) as? Double ?? Self.defaultIslandBlur
         islandBlur = min(max(blur.isFinite ? blur : Self.defaultIslandBlur, Self.islandBlurRange.lowerBound),
                          Self.islandBlurRange.upperBound)
+        islandBlurColor = defaults.data(forKey: Key.islandBlurColor).flatMap { try? JSONDecoder().decode(IslandTheme.RGB.self, from: $0) }
         levelStyle = defaults.string(forKey: Key.levelStyle).flatMap(LevelHUDStyle.init(rawValue:)) ?? .pill
         scale = defaults.string(forKey: Key.scale).flatMap(IslandScale.init(rawValue:)) ?? .compact
         hapticsEnabled = defaults.object(forKey: Key.hapticsEnabled) as? Bool ?? true

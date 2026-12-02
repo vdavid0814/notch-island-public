@@ -112,23 +112,13 @@ private struct SpotlightPicture: View {
                 .fill(.black)
                 .frame(width: layout.notch.width * k, height: layout.notch.height * k)
         }
+        // The whole screen in both pictures, so the window's size reads against the desktop's (asked
+        // for, Dec 2; the Window picture showed only the screen's top until then).
         .frame(width: screen.width * k, height: screen.height * k)
-        // Window's picture: the screen's top, a little taller than the island at the most rows.
-        .frame(height: room.isGallery ? nil : tallestList(layout) * k + 14, alignment: .top)
         .clipShape(.rect(cornerRadius: 10, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12)) }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-private extension SpotlightPicture {
-    func tallestList(_ layout: IslandLayout) -> CGFloat {
-        var most = settings
-        most.listRows = SiriSettings.listRowsRange.upperBound
-        var layout = layout
-        layout.siri = most.layout
-        return layout.size(for: .assistant(room)).height
     }
 }
 

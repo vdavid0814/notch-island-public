@@ -589,8 +589,8 @@ private struct RowsList: View {
                             .id(row.id)
                             .contentShape(.rect)
                             .onTapGesture { assistant.perform(row) }
-                            .contextMenu {
-                                if case .clip(let item) = row { ClipMenu(item: item, assistant: assistant) }
+                            .islandMenu { [assistant] in
+                                if case .clip(let item) = row { ClipMenu.items(item: item, assistant: assistant) }
                             }
                     }
                 }
@@ -1253,25 +1253,22 @@ private struct ClipIcon: View {
 }
 
 /// A Clipboard row's menu: paste (plain), pin, open, Quick Look, to the shelf, forget.
-private struct ClipMenu: View {
-    let item: ClipboardItem
-    let assistant: AssistantModel
-
-    var body: some View {
-        Button("Paste", systemImage: "doc.on.clipboard") { assistant.onPaste?(item, false) }
+@MainActor private enum ClipMenu {
+    @IslandMenuBuilder static func items(item: ClipboardItem, assistant: AssistantModel) -> [IslandMenuItem] {
+        IslandMenuItem("Paste", systemImage: "doc.on.clipboard") { assistant.onPaste?(item, false) }
         if item.kind == .text, item.rtf != nil {
-            Button("Paste as Plain Text", systemImage: "textformat") { assistant.onPaste?(item, true) }
+            IslandMenuItem("Paste as Plain Text", systemImage: "textformat") { assistant.onPaste?(item, true) }
         }
-        Button("Copy", systemImage: "doc.on.doc") { assistant.onClip?(item, .copy) }
-        Divider()
-        Button(item.isPinned ? "Unpin" : "Pin", systemImage: item.isPinned ? "pin.slash" : "pin") {
+        IslandMenuItem("Copy", systemImage: "doc.on.doc") { assistant.onClip?(item, .copy) }
+        IslandMenuItem.divider
+        IslandMenuItem(item.isPinned ? "Unpin" : "Pin", systemImage: item.isPinned ? "pin.slash" : "pin") {
             assistant.onClip?(item, .togglePin)
         }
         if item.smart?.openURL != nil || item.previewURL != nil {
-            Button("Open", systemImage: "arrow.up.forward.app") { assistant.onClip?(item, .open) }
+            IslandMenuItem("Open", systemImage: "arrow.up.forward.app") { assistant.onClip?(item, .open) }
         }
-        Button("Add to Shelf", systemImage: "tray.and.arrow.down") { assistant.onClip?(item, .addToShelf) }
-        Divider()
-        Button("Remove from Clipboard", systemImage: "trash", role: .destructive) { assistant.onClip?(item, .delete) }
+        IslandMenuItem("Add to Shelf", systemImage: "tray.and.arrow.down") { assistant.onClip?(item, .addToShelf) }
+        IslandMenuItem.divider
+        IslandMenuItem("Remove from Clipboard", systemImage: "trash", role: .destructive) { assistant.onClip?(item, .delete) }
     }
 }

@@ -14,11 +14,15 @@ import Foundation
     private(set) var cpu: Double = 0
     /// 0…1 of the graphics processor's time (nil until read, or where the Mac does not say).
     private(set) var gpu: Double?
-    /// 0…1 of physical memory in use (app, wired and compressed pages, as Activity Monitor's
-    /// "Memory Used").
+    /// 0…1 of physical memory in use, as Activity Monitor's "Memory Used" (`memoryUsedBytes`).
     private(set) var memory: Double = 0
     /// The same in bytes (nil until read), for the Memory widget; changes of under 8 MB are left out.
     private(set) var memoryBytes: UInt64?
+    /// Memory moved out to disk (`vm.swapusage`, as Activity Monitor's "Swap Used"); nil until
+    /// read. Changes of under 8 MB are left out, but never the step to or from none.
+    private(set) var swapBytes: UInt64?
+    /// macOS's own memory pressure (`kern.memorystatus_vm_pressure_level`), read with memory.
+    private(set) var memoryPressure: MemoryPressure = .normal
     let physicalMemory = ProcessInfo.processInfo.physicalMemory
 
     /// Each load (0…1) over the last ten minutes, oldest first: what System's graph draws.
@@ -128,6 +132,23 @@ import Foundation
                 if history { SensorSample.append(SensorSample(date: now, value: used), to: &memoryHistory, window: Self.window) }
             }
         }
+        // Swap and pressure at every reading too: when memory runs out is when they matter.
+        if let swap = Self.swapUsedBytes(), swapBytes.map({ Self.swapChanged(from: $0, to: swap) }) ?? true { swapBytes = swap }
+        let pressure = MemoryPressure.current()
+        if pressure != memoryPressure { memoryPressure = pressure }
+    }
+
+    /// A swap reading worth showing: 8 MB or more from the last, or to or from none.
+    nonisolated static func swapChanged(from old: UInt64, to new: UInt64) -> Bool {
+        (old == 0) != (new == 0) || max(old, new) - min(old, new) >= memoryStep
+    }
+
+    /// Swap in use, in bytes (`sysctl vm.swapusage`).
+    nonisolated static func swapUsedBytes() -> UInt64? {
+        var usage = xsw_usage()
+        var size = MemoryLayout<xsw_usage>.size
+        guard sysctlbyname("vm.swapusage", &usage, &size, nil, 0) == 0 else { return nil }
+        return usage.xsu_used
     }
 
     /// Busy and total ticks over all cores (user + system + nice are busy; idle is not).
@@ -146,9 +167,15 @@ import Foundation
         return (busy, busy + idle)
     }
 
-    static let memoryStep: UInt64 = 8 << 20
+    nonisolated static let memoryStep: UInt64 = 8 << 20
 
-    /// Memory in use, as Activity Monitor's "Memory Used".
+    /// Memory in use, as Activity Monitor's "Memory Used": all of physical memory but the free
+    /// pages and the cached files (file-backed and purgeable pages). The kernel's free count takes
+    /// in the speculative pages, which the file-backed count holds already, so they are taken out
+    /// of it (as `vm_stat`'s "Pages free"). App + wired + compressed — what this read before
+    /// December 2 — leaves out the pages on no queue (the kernel's own, the compressor's overhead,
+    /// the memory tags'): 0.65–0.73 GB too little on a 16 GB M5 (10.21 against Activity Monitor's
+    /// 10.94 GB; 12.42 against 13.08 with 3 GB held). This reads 10.81 and 13.03 there.
     nonisolated static func memoryUsedBytes() -> UInt64? {
         var info = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
@@ -160,9 +187,32 @@ import Foundation
         guard result == KERN_SUCCESS else { return nil }
         var pageSize: vm_size_t = 0
         host_page_size(mach_host_self(), &pageSize)
-        // App memory (internal − purgeable) + wired + compressed.
-        let resident = UInt64(info.internal_page_count), purgeable = UInt64(info.purgeable_count)
-        let app = resident > purgeable ? resident - purgeable : 0
-        return (app + UInt64(info.wire_count) + UInt64(info.compressor_page_count)) * UInt64(pageSize)
+        let page = UInt64(pageSize)
+        return memoryUsed(physical: ProcessInfo.processInfo.physicalMemory, free: UInt64(info.free_count) * page,
+                          speculative: UInt64(info.speculative_count) * page,
+                          cached: (UInt64(info.external_page_count) + UInt64(info.purgeable_count)) * page)
+    }
+
+    /// Physical memory less the truly free pages (free less speculative) and the cached files.
+    nonisolated static func memoryUsed(physical: UInt64, free: UInt64, speculative: UInt64, cached: UInt64) -> UInt64 {
+        let unused = (free > speculative ? free - speculative : 0) + cached
+        return physical > unused ? physical - unused : 0
+    }
+}
+
+/// macOS's memory pressure, as Activity Monitor's Memory Pressure graph colours it: normal (green),
+/// warning (yellow: memory is being compressed and swapped), critical (red: it has run out).
+nonisolated enum MemoryPressure: Int, Sendable {
+    case normal = 1, warning = 2, critical = 4
+
+    static func current() -> MemoryPressure {
+        var level: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else { return .normal }
+        return MemoryPressure(level: level)
+    }
+
+    init(level: Int32) {
+        self = level >= 4 ? .critical : level >= 2 ? .warning : .normal
     }
 }

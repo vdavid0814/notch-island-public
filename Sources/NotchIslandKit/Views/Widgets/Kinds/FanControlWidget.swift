@@ -706,6 +706,9 @@ struct ReadingDial: View {
     let word: String?
     /// "Chip": in the arc's opening.
     let name: String
+    /// "2.41 GB swap": a small line under the value, in `detailColor` (nil: the word's dim ink).
+    var detail: String?
+    var detailColor: Color?
     /// How the arc is drawn and where its name and value are (`ProgressLook`, as a line's).
     var look: ProgressLook = .plain
     var nameStyle: TextStyle?
@@ -749,6 +752,17 @@ struct ReadingDial: View {
                          limit: RingText.valueLimit(diameter: diameter, line: line))
                     .offset(y: diameter * 0.02)
                     .transaction { $0.animation = nil }
+                if let detail {
+                    Text(detail)
+                        .font(wordFont(WidgetMetrics.points(diameter, ratio: 0.075, min: 7, max: 11)))
+                        .foregroundStyle(detailColor ?? FanDialGeometry.ink(scheme).opacity(0.5))
+                        .monospacedDigit()
+                        .frame(maxWidth: diameter * 0.62)
+                        .minimumScaleFactor(0.6)
+                        .offset(y: diameter * 0.2)
+                        .transaction { $0.animation = nil }
+                        .besideProgressParts()
+                }
                 RingText(text: Text(name), style: nameStyle, size: WidgetMetrics.points(diameter, ratio: 0.095, min: 7, max: 12),
                          weight: .semibold, part: .elapsed, look: look, reportsFrame: reportsFrame,
                          limit: RingText.nameLimit(diameter: diameter))

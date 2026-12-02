@@ -285,6 +285,23 @@ struct SystemStatsWidget: View {
     static func memoryWord(physical: UInt64) -> String {
         String(localized: "of \(Int((Double(physical) / 1_073_741_824).rounded())) GB")
     }
+
+    /// Under memory's value: the swap in use ("2.41 GB swap") whenever there is any, else — memory
+    /// short with nothing swapped yet — that it is under pressure; nil while neither.
+    static func memoryDetail(swap: UInt64?, pressure: MemoryPressure, locale: Locale = .current) -> String? {
+        if let swap, swap > 0 { return String(localized: "\(gigabytes(swap, locale: locale)) GB swap") }
+        return pressure == .normal ? nil : String(localized: "Memory pressure")
+    }
+
+    /// The swap line's colour: macOS's own for the pressure (Activity Monitor's graph) — yellow at
+    /// its warning, red when memory has run out; nil (the dial's dim ink) while it is normal.
+    static func memoryDetailColor(_ pressure: MemoryPressure) -> Color? {
+        switch pressure {
+        case .normal: nil
+        case .warning: FanTint.middle.color
+        case .critical: FanTint.high.color
+        }
+    }
 }
 
 /// One load as a dial, made as Fan Control's chip dial is (`ReadingDial`): the processor's and the
@@ -297,6 +314,9 @@ struct LoadDial: View {
     /// Memory's in bytes (nil: not read yet).
     var bytes: UInt64?
     var physical: UInt64 = ProcessInfo.processInfo.physicalMemory
+    /// Memory's only: swap in use and macOS's memory pressure, for the line under its value.
+    var swap: UInt64?
+    var pressure: MemoryPressure = .normal
     let diameter: CGFloat
     var look: ProgressLook = .plain
     var nameStyle: TextStyle?
@@ -311,10 +331,12 @@ struct LoadDial: View {
         let number = memory ? bytes.map { SystemStatsWidget.gigabytes($0, locale: locale) } : fraction.map(SystemStatsWidget.percentNumber)
         let unit = memory ? " GB" : "%"
         let name = SystemStatsWidget.title(load)
+        let detail = memory ? SystemStatsWidget.memoryDetail(swap: swap, pressure: pressure, locale: locale) : nil
         ReadingDial(fraction: fraction, diameter: diameter, number: number, unit: unit, unitScale: memory ? 0.45 : 0.5,
                     word: memory ? SystemStatsWidget.memoryWord(physical: physical) : fraction.map(SystemStatsWidget.word),
-                    name: name, look: look, nameStyle: nameStyle, valueStyle: valueStyle, reportsFrame: reportsFrame, isLive: isLive,
-                    accessibilityLabel: "\(name) \(number ?? "—")\(unit)")
+                    name: name, detail: detail, detailColor: memory ? SystemStatsWidget.memoryDetailColor(pressure) : nil,
+                    look: look, nameStyle: nameStyle, valueStyle: valueStyle, reportsFrame: reportsFrame, isLive: isLive,
+                    accessibilityLabel: "\(name) \(number ?? "—")\(unit)" + (detail.map { ", \($0)" } ?? ""))
     }
 }
 
@@ -337,7 +359,8 @@ private struct LoadDialPart: View {
         }
         let fraction = picture ? SystemStatsWidget.sample(load) : live
         let bytes = picture ? UInt64(Double(stats.physicalMemory) * SystemStatsWidget.sample(.memoryLoad)) : stats.memoryBytes
-        LoadDial(load: load, fraction: fraction, bytes: bytes, physical: stats.physicalMemory, diameter: diameter,
+        LoadDial(load: load, fraction: fraction, bytes: bytes, physical: stats.physicalMemory,
+                 swap: picture ? nil : stats.swapBytes, pressure: picture ? .normal : stats.memoryPressure, diameter: diameter,
                  look: widget.progressLook(of: load), nameStyle: widget.textStyles[SystemStatsWidget.titleID(load)],
                  valueStyle: widget.textStyles[SystemStatsWidget.valueID(load)], reportsFrame: reportsParts, isLive: !picture)
     }

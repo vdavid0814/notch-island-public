@@ -263,6 +263,30 @@ nonisolated let volumeID = WidgetID.legacy(.volume)
         #expect(ticks.total >= ticks.busy && ticks.total > 0)
         let memory = try #require(SystemStatsMonitor.memoryUsedBytes())
         #expect(memory > 0 && memory <= ProcessInfo.processInfo.physicalMemory)
+        #expect(SystemStatsMonitor.swapUsedBytes() != nil)
+    }
+
+    /// Activity Monitor's "Memory Used": physical less truly free (free less speculative) and cached.
+    @Test func memoryUsedIsPhysicalLessFreeAndCached() {
+        let gb: UInt64 = 1 << 30
+        #expect(SystemStatsMonitor.memoryUsed(physical: 16 * gb, free: 3 * gb, speculative: gb, cached: 4 * gb) == 10 * gb)
+        // Speculative over free (read between two counts) never makes free negative.
+        #expect(SystemStatsMonitor.memoryUsed(physical: 16 * gb, free: gb / 2, speculative: gb, cached: 4 * gb) == 12 * gb)
+        #expect(SystemStatsMonitor.memoryUsed(physical: gb, free: gb, speculative: 0, cached: gb) == 0)
+    }
+
+    /// Swap shows from its first bytes and goes the moment it is gone; small steps between are left out.
+    @Test func swapLineFollowsSwapAndPressure() {
+        #expect(SystemStatsMonitor.swapChanged(from: 0, to: 1))
+        #expect(SystemStatsMonitor.swapChanged(from: 1, to: 0))
+        #expect(!SystemStatsMonitor.swapChanged(from: 100 << 20, to: 101 << 20))
+        #expect(SystemStatsMonitor.swapChanged(from: 100 << 20, to: 109 << 20))
+        let locale = Locale(identifier: "hu_HU")
+        #expect(SystemStatsWidget.memoryDetail(swap: 2_587_752_448, pressure: .normal, locale: locale) == "2,41 GB swap")
+        #expect(SystemStatsWidget.memoryDetail(swap: 0, pressure: .normal) == nil)
+        #expect(SystemStatsWidget.memoryDetail(swap: nil, pressure: .warning) == "Memory pressure")
+        #expect(SystemStatsWidget.memoryDetailColor(.normal) == nil && SystemStatsWidget.memoryDetailColor(.critical) != nil)
+        #expect(MemoryPressure(level: 1) == .normal && MemoryPressure(level: 2) == .warning && MemoryPressure(level: 4) == .critical)
     }
 
     @Test func everyKindHasElementsAndFitsItsBounds() {

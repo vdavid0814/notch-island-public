@@ -9,7 +9,7 @@ events, volume/brightness and dropped files live there the rest of the time.
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.2 (.dmg)</a>
+  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.3 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Latest version · macOS 27 · MacBook with a notch (Apple silicon) · <a href="#download">How to install</a></sub>
@@ -23,6 +23,35 @@ How much energy each animation and the idle state take, measured before and afte
 Swift 6, SwiftUI, macOS 27.
 
 ---
+
+## What's new in v0.9.3
+
+The island's menus keep up with the pointer, the blur takes a color, and RAM reads true.
+
+### The biggest changes
+
+- **The island's own menus.** Right-click (or ⌃-click) menus on the shelf, files, widgets, the home page and Spotlight's Clipboard are now the island's own: Liquid Glass, and the row under the pointer lights up at once, even while you work in another app.
+- **Blur in any color.** Background blur takes a color too, under General ▸ Appearance with Clear picked and beside a widget's background settings. Automatic keeps the light black tint, like Control Center.
+- **Settings shows Clear.** On Clear, Settings ▸ Widgets shows the island as it really is, with the blur and the widgets' glass tiles, and General's Clear picture shows your blur and its color as you change them.
+- **RAM reads true.** The System widget's RAM reading now matches Activity Monitor's Memory Used; it was about 0.7 GB low.
+
+### Features
+
+- **Memory pressure colors.** The RAM dial shows swap whenever any is used, and its line turns yellow or red as memory runs short, as in Activity Monitor.
+- **Whole-screen pictures.** Settings ▸ Spotlight's size pictures show the whole screen, so the window's size reads better.
+
+### Fixes
+
+- **Menus keep up.** A menu's highlight no longer trails the pointer by a second or more.
+- **Swap stays shown.** Swap no longer goes missing from the RAM dial when memory runs out.
+- **Listen Again in gray.** On Clear, the Listen Again button is gray glass, not the cover's color.
+
+### Good to know
+
+- **No Ask Siri row.** The island's menus don't have macOS's own Ask Siri row.
+- **Keys in menus.** Arrow keys and Return pick in a menu only while Spotlight is open.
+- **Blur costs a little.** With Clear open, macOS works about 15 % more to blur behind the island.
+- **Music only.** Listen Again offers songs played in Music, not Spotify or videos.
 
 ## What's new in v0.9.2
 

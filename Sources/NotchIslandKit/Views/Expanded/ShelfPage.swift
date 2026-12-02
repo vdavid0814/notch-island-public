@@ -31,7 +31,7 @@ struct ShelfPage: View {
                                 .draggable(containerItemID: item.id)
                                 .onTapGesture(count: 2) { model.shelf.open(item) }
                                 .onTapGesture { pick(item, in: items) }
-                                .contextMenu { ShelfMenu(ids: menuIDs(for: item, in: items)) }
+                                .islandMenu { ShelfMenu.items(ids: menuIDs(for: item, in: model.shelf.items), model: model) }
                                 .transition(.scale(scale: 0.8).combined(with: .opacity))
                         }
                     }
@@ -98,35 +98,31 @@ extension ShelfItem: Transferable {
     }
 }
 
-/// The tiles' menu, on one file or the picked ones.
-private struct ShelfMenu: View {
-    let ids: [ShelfItem.ID]
-
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
+/// The tiles' menu, on one file or the picked ones (the island's own menu, `islandMenu`).
+@MainActor private enum ShelfMenu {
+    @IslandMenuBuilder static func items(ids: [ShelfItem.ID], model: AppModel) -> [IslandMenuItem] {
         let shelf = model.shelf
         let items = ids.compactMap { id in shelf.items.first { $0.id == id } }
         let urls = items.map(\.url)
-        Button("Open", systemImage: "arrow.up.forward.app") { items.forEach(shelf.open) }
+        IslandMenuItem("Open", systemImage: "arrow.up.forward.app") { items.forEach(shelf.open) }
         if let first = items.first {
-            Button("Quick Look", systemImage: "eye") { shelf.quickLook(first) }
-            Button("Show in Finder", systemImage: "folder") { shelf.reveal(first) }
+            IslandMenuItem("Quick Look", systemImage: "eye") { shelf.quickLook(first) }
+            IslandMenuItem("Show in Finder", systemImage: "folder") { shelf.reveal(first) }
         }
-        Button("Copy", systemImage: "doc.on.doc") { shelf.copy(ids) }
-        Button("AirDrop", systemImage: "dot.radiowaves.up.forward") { shelf.airDrop(items) }
-        Divider()
-        ForEach(Array(ShelfTools.tools(for: urls).enumerated()), id: \.offset) { _, tool in
-            Button(Self.title(tool, count: items.count), systemImage: Self.symbol(tool)) { run(tool) }
+        IslandMenuItem("Copy", systemImage: "doc.on.doc") { shelf.copy(ids) }
+        IslandMenuItem("AirDrop", systemImage: "dot.radiowaves.up.forward") { shelf.airDrop(items) }
+        IslandMenuItem.divider
+        for tool in ShelfTools.tools(for: urls) {
+            IslandMenuItem(title(tool, count: items.count), systemImage: symbol(tool)) { run(tool, ids: ids, model: model) }
         }
-        Divider()
-        Button(items.count > 1 ? "Remove \(items.count) from Shelf" : "Remove from Shelf", systemImage: "minus.circle",
-               role: .destructive) {
+        IslandMenuItem.divider
+        IslandMenuItem(items.count > 1 ? String(localized: "Remove \(items.count) from Shelf") : String(localized: "Remove from Shelf"),
+                       systemImage: "minus.circle", role: .destructive) {
             shelf.remove(Set(ids))
         }
     }
 
-    private func run(_ tool: ShelfTool) {
+    private static func run(_ tool: ShelfTool, ids: [ShelfItem.ID], model: AppModel) {
         guard tool == .move else { return model.shelf.run(tool, on: ids) }
         // The folder, picked in the system's panel over the island.
         let panel = NSOpenPanel()

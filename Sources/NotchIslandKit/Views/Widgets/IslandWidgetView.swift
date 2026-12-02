@@ -12,6 +12,7 @@ struct IslandWidgetView: View {
     @Environment(\.widgetRenderMode) private var renderMode
     @Environment(\.drawsWidgetSurface) private var drawsSurface
     @Environment(\.widgetLayerPass) private var layerPass
+    @Environment(\.widgetsOnCenterGlass) private var onCenterGlass
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -34,24 +35,24 @@ struct IslandWidgetView: View {
             .background {
                 if drawsSurface, layerPass != .overlay { WidgetSurface(widget: widget, size: size, accent: accent, corners: corners) }
             }
-            .contextMenu {
-                if !isPreview, renderMode == .live {
-                    Button("Edit \(widget.kind.title)", systemImage: "slider.horizontal.3") { model.editWidget(widget.id) }
-                    Button("Duplicate", systemImage: "plus.square.on.square") {
-                        if (model.boards.store(containing: widget.id) ?? model.widgets).duplicate(widget.id) == nil { NSSound.beep() }
-                    }
-                    Button("Edit Widgets", systemImage: "square.grid.3x2") { model.showCustomize() }
+            .islandMenu(isEnabled: !isPreview && renderMode == .live) { [model, widget] in
+                IslandMenuItem(String(localized: "Edit \(widget.kind.title)"), systemImage: "slider.horizontal.3") { model.editWidget(widget.id) }
+                IslandMenuItem("Duplicate", systemImage: "plus.square.on.square") {
+                    if (model.boards.store(containing: widget.id) ?? model.widgets).duplicate(widget.id) == nil { NSSound.beep() }
                 }
+                IslandMenuItem("Edit Widgets", systemImage: "square.grid.3x2") { model.showCustomize() }
             }
     }
 
     static let neutralAccent = Color(white: 0.42)
 
     /// The system's accent; for Now Playing, the colour of the cover on a coloured background, and
-    /// on a plate (or none) a grey as neutral as the plate.
+    /// on a plate (or none) a grey as neutral as the plate. On Control Center's glass (Clear) the grey
+    /// too: the coloured tile is black there, not the cover's colour, and Listen Again came out in the
+    /// cover's brown (Dec 2).
     private var accent: Color? {
         guard widget.kind == .nowPlaying else { return nil }
-        guard widget.background == .tinted else { return Self.neutralAccent }
+        guard widget.background == .tinted, !onCenterGlass else { return Self.neutralAccent }
         // Nothing playing: Listen Again's song's cover.
         if NowPlayingWidget.listenAgain(model) != nil { return model.media.lastPlayedColor.map { Color($0) } }
         return model.media.artworkColor.map { Color($0) }

@@ -60,7 +60,7 @@ struct GeneralSettingsPage: View {
                 SurfacePicker(selection: Binding(get: { preferences.glassStyle }, set: { style in
                     if style == .liquidGlass, preferences.glassStyle != .liquidGlass { model.pickClear() }
                     preferences.glassStyle = style
-                }), scale: preferences.scale, desktop: previewWallpaper)
+                }), scale: preferences.scale, desktop: previewWallpaper, blur: blurDraft ?? preferences.islandBlur)
                     .tourAnchor(.appearance)
                 // With Clear picked: how blurred what is behind the island shows (asked for, Dec 1).
                 // The same setting as beside a widget's background (`BackgroundSettings`).
@@ -74,6 +74,10 @@ struct GeneralSettingsPage: View {
                 }
                 .settingsFolded(!preferences.glassStyle.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
                                                                              tint: SystemAppearance.shared.glassTint))
+                // Its colour (asked for, Dec 2).
+                BlurColorRow()
+                    .settingsFolded(!preferences.glassStyle.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
+                                                                                 tint: SystemAppearance.shared.glassTint))
                 if model.activity.isLowPowerMode {
                     Label("Low Power Mode is on: the island is drawn plain black to save battery.",
                           systemImage: "leaf.fill")
@@ -215,6 +219,8 @@ struct SurfacePicker: View {
     let scale: IslandScale
     /// The preview wallpaper: the style is shown over it.
     let desktop: DesktopBackdropStyle
+    /// Background blur as its slider stands, while it is dragged too (`ClearBodyLive`).
+    var blur = Preferences.defaultIslandBlur
 
     var body: some View {
         // The three share the card's whole width, as far from one another as from its edges:
@@ -228,7 +234,13 @@ struct SurfacePicker: View {
                         Group {
                             // The island photographed in this style; drawn where there is no photograph.
                             if let photo = IslandPhoto.image(desktop: desktop, style: style, scale: scale) {
-                                FittedPicture(drawn: IslandPhoto.size) { IslandPhoto(image: photo) }
+                                FittedPicture(drawn: IslandPhoto.size) {
+                                    IslandPhoto(image: photo)
+                                        .overlay {
+                                            // Clear's body as Background blur and its colour make it, at once.
+                                            if style == .liquidGlass { ClearBodyLive(desktop: desktop, scale: scale, blur: blur) }
+                                        }
+                                }
                             } else {
                                 FittedPicture(drawn: SurfaceThumbnail.size) { SurfaceThumbnail(style: style) }
                             }
@@ -247,6 +259,61 @@ struct SurfacePicker: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == style ? [.isButton, .isSelected] : .isButton)
             }
+        }
+    }
+}
+
+/// Clear's photographed island with its body drawn again live (asked for, Dec 2): the bare desktop's
+/// photograph blurred as much as Background blur says and under its colour, cut to the island's
+/// photographed outline, the notch's black band over it — what the island's body is on Clear
+/// (`IslandGlassStyle.plainGlass`), so a change to either shows in the picture at once. Drawn at the
+/// photographed screen's size (`DemoDirector.pictureSize`) and shrunk into the picture, so the band
+/// is the island's own; the blur is as many points in the picture as on the island, so it shows.
+private struct ClearBodyLive: View {
+    let desktop: DesktopBackdropStyle
+    let scale: IslandScale
+    /// Background blur (0…1), the slider's value while it is dragged.
+    let blur: Double
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.settingsPictureScale) private var k
+    @Environment(\.settingsPictureRadius) private var radius
+
+    var body: some View {
+        if let idle = IslandPhoto.idle(desktop: desktop), let geometry = IslandPhoto.geometry[scale.rawValue] {
+            let screen = DemoDirector.pictureSize
+            let f = IslandPhoto.size.width * k / screen.width
+            let preferences = model.preferences
+            let tint = SystemAppearance.shared.glassTint
+            let under = IslandGlassStyle.blurUnder(preferences.islandBlurColor?.color, tint: tint)
+                ?? IslandGlassStyle.plainGlass(isDark: SystemAppearance.shared.glassIsDark, tint: tint).under
+            let shape = IslandShape(bottomRadius: geometry.radius, shoulderRadius: geometry.shoulder)
+            ZStack(alignment: .top) {
+                ZStack {
+                    Image(nsImage: idle)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: screen.width, height: screen.height)
+                        // As many points in the picture as on the island (asked for, Dec 2): shrunk with
+                        // the picture, 15 % (1.4 pt) was under a pixel and no change showed.
+                        .blur(radius: IslandGlassStyle.backdropBlur(isDark: true, tint: tint, amount: blur) / f, opaque: true)
+                    under
+                }
+                .frame(width: screen.width, height: screen.height, alignment: .top)
+                .mask(alignment: .top) { shape.frame(width: geometry.width, height: geometry.height) }
+                IslandNotchBand(width: geometry.width, notchWidth: geometry.notchWidth,
+                                depth: IslandLayout.overdraw + geometry.notchHeight, notchHeight: geometry.notchHeight)
+                    .frame(width: geometry.width, height: IslandLayout.overdraw + geometry.notchHeight, alignment: .top)
+                    .padding(.top, -IslandLayout.overdraw)
+                    .frame(width: geometry.width, height: geometry.height, alignment: .top)
+                    .clipShape(shape)
+            }
+            .frame(width: screen.width, height: screen.height, alignment: .top)
+            .scaleEffect(f, anchor: .topLeading)
+            .frame(width: screen.width * f, height: screen.height * f, alignment: .topLeading)
+            .clipShape(.rect(cornerRadius: radius, style: .continuous))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }

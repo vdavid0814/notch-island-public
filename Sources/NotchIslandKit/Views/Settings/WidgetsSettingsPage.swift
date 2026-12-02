@@ -1289,6 +1289,12 @@ private struct StageIsland: View {
             .islandGlass(in: shape)
         }
         .environment(\.islandGlassStyle, style)
+        // Clear as the island wears it (asked for, Dec 2): the body blurred as much as Settings' Background
+        // blur says, the widgets on Control Center's glass instead of their plates.
+        .environment(\.islandBlurAmount, model.preferences.islandBlur)
+        .environment(\.islandBlurColor, model.preferences.islandBlurColor?.color)
+        .environment(\.widgetsOnCenterGlass, style.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
+                                                                         tint: SystemAppearance.shared.glassTint))
         // As on the island (`IslandGlassStyle.appearsLight`).
         .environment(\.colorScheme, style.appearsLight(isDark: SystemAppearance.shared.glassIsDark) ? .light : .dark)
         .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
@@ -1580,7 +1586,10 @@ struct BackgroundSettings: View {
             if stacked {
                 if colours { colour }
                 opacity
-                if blurs { blur }
+                if blurs {
+                    blur
+                    BlurColorRow(compact: true)
+                }
             } else {
                 HStack(spacing: 24) {
                     if colours {
@@ -1588,7 +1597,10 @@ struct BackgroundSettings: View {
                     }
                     opacity.frame(maxWidth: .infinity)
                 }
-                if blurs { blur }
+                if blurs {
+                    blur
+                    BlurColorRow()
+                }
             }
             if colours, isMixing {
                 ColorMixer(rgb: Binding(get: { widget.backgroundColor ?? model.preferences.theme.rgb },

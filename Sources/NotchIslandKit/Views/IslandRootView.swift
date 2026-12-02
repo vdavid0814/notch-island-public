@@ -38,6 +38,7 @@ struct IslandRootView: View {
             island
         }
         .environment(\.islandGlassStyle, model.effectiveGlassStyle)
+        .environment(\.islandBlurColor, model.preferences.islandBlurColor?.color)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
     }

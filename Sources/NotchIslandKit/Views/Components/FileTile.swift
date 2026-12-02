@@ -100,12 +100,12 @@ private struct OwnDrag: ViewModifier {
                     default: break
                     }
                 }
-                .contextMenu {
-                    Button("Open", systemImage: "arrow.up.forward.app") { model.shelf.open(item) }
-                    Button("Quick Look", systemImage: "eye") { model.shelf.quickLook(item) }
-                    Button("Show in Finder", systemImage: "folder") { model.shelf.reveal(item) }
-                    Divider()
-                    Button("Remove from Shelf", systemImage: "minus.circle", role: .destructive) {
+                .islandMenu { [model] in
+                    IslandMenuItem("Open", systemImage: "arrow.up.forward.app") { model.shelf.open(item) }
+                    IslandMenuItem("Quick Look", systemImage: "eye") { model.shelf.quickLook(item) }
+                    IslandMenuItem("Show in Finder", systemImage: "folder") { model.shelf.reveal(item) }
+                    IslandMenuItem.divider
+                    IslandMenuItem("Remove from Shelf", systemImage: "minus.circle", role: .destructive) {
                         model.shelf.remove(item.id)
                     }
                 }

@@ -184,6 +184,8 @@ nonisolated extension BannerKind {
                 MainActor.assumeIsolated { self?.model.island.isMenuOpen = false }
             },
         ]
+        // The island's own context menus (`islandMenu`) keep it open the same way.
+        IslandMenus.shared.onOpenChange = { [weak self] isOpen in self?.model.island.isMenuOpen = isOpen }
     }
 
     func stop() {
@@ -197,6 +199,8 @@ nonisolated extension BannerKind {
         setReleaseMonitor(installed: false)
         menuObservers.forEach(NotificationCenter.default.removeObserver)
         menuObservers = []
+        IslandMenus.shared.close()
+        IslandMenus.shared.onOpenChange = nil
         model.island.isMenuOpen = false
     }
 
@@ -687,6 +691,8 @@ nonisolated extension BannerKind {
         if to.isOpen, !from.isOpen {
             if openWasUserInitiated { model.haptics.play(.open) }
         } else if from.isOpen, !to.isOpen {
+            // A menu of the island's goes with it.
+            IslandMenus.shared.close()
             model.haptics.play(.close)
             dropLingerTimer.cancel()
             if pointerInside { suppressHoverOpenUntilExit = true }
