@@ -110,11 +110,24 @@ nonisolated enum IslandGlassStyle: String, Sendable, CaseIterable, Identifiable,
     /// A colour picked for the blurred island (Settings' Background blur, asked for Dec 2): over the
     /// blur at this strength, in place of `bodyDim`'s black (a colour at 8 % hardly showed).
     static let blurColorOpacity = 0.3
+    /// A dark colour lies stronger, up to this for black (asked for Dec 4: black picked hardly
+    /// darkened the glass at 30 %): a light colour already shows at `blurColorOpacity`, a dark one
+    /// over a bright desktop did not.
+    static let blurBlackOpacity = 0.6
+
+    /// The strength of `color` over the blur: `blurColorOpacity` for a light colour, rising with
+    /// its darkness (the square of it, so mid tones gain little) to `blurBlackOpacity` for black.
+    static func blurColorStrength(_ color: Color) -> Double {
+        let srgb = NSColor(color).usingColorSpace(.sRGB)
+        let luma = srgb.map { 0.2126 * $0.redComponent + 0.7152 * $0.greenComponent + 0.0722 * $0.blueComponent } ?? 0.5
+        let darkness = 1 - min(max(Double(luma), 0), 1)
+        return blurColorOpacity + (blurBlackOpacity - blurColorOpacity) * darkness * darkness
+    }
 
     /// What lies over the blurred island: the tuned black, or the colour picked.
     static func blurUnder(_ color: Color?, tint: Double) -> Color? {
         guard let color, tint < frostedFrom else { return nil }
-        return color.opacity(blurColorOpacity)
+        return color.opacity(blurColorStrength(color))
     }
 
     /// The black on each widget's glass tile: without it the tiles came out lighter than Control

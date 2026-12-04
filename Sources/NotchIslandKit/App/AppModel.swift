@@ -22,6 +22,8 @@ import Observation
     let island = IslandModel()
     let banners = BannerCenter()
     let media = MediaController()
+    /// Music's own song-change notification, off while the island shows new titles.
+    private let musicNotifications = MusicNotifications()
     let power = PowerMonitor()
     /// The battery history (recorded from launch on), details and chart.
     let battery = BatteryCenter()
@@ -92,6 +94,7 @@ import Observation
                             screen: metrics?.screenFrame.size ?? .zero, siri: preferences.siri.layout,
                             nowPlayingWidth: CGFloat(preferences.nowPlayingWidth),
                             trackTitleSize: CGFloat(preferences.trackTitleSize),
+                            trackTitleDetailed: preferences.trackTitleStyle == .details,
                             whatsNewRows: whatsNewRows, panel: size.panel.layout,
                             display: DisplayProfile.factor(for: metrics),
                             settingsFillsLikeReference: DisplayProfile.isKnown(metrics))
@@ -661,6 +664,7 @@ import Observation
         FeatureState.actions(from: appliedFeatures, to: .off).forEach(run)
         appliedFeatures = nil
         clipboard.setWatching(false)
+        musicNotifications.apply(quiet: false)
         shelfClearingTimer?.invalidate()
         shelfClearingTimer = nil
         power.stop()
@@ -1531,6 +1535,8 @@ import Observation
     private func trackChanged() {
         guard preferences.showNowPlaying, preferences.trackTitle, !demoQuietsMedia,
               appliedFeatures?.hidden != true, !island.presentation.isOpen else { return }
+        // New Track ▸ "Browser videos too" off: YouTube and other web media change quietly.
+        if !preferences.trackTitleBrowsers, SystemPlayers.isBrowser(media.item?.bundleIdentifier) { return }
         banners.post(.trackTitle, duration: preferences.trackTitleDuration, preempting: false)
     }
 
@@ -1617,8 +1623,9 @@ import Observation
     /// difference to the applied state is acted on.
     private func observeFeatures() {
         let generation = featureGeneration
-        let (state, watchesClipboard) = withObservationTracking {
-            (currentFeatureState(), preferences.siri.showsClipboard)
+        let (state, watchesClipboard, quietsMusic) = withObservationTracking {
+            (currentFeatureState(), preferences.siri.showsClipboard,
+             preferences.showNowPlaying && preferences.trackTitle && preferences.trackTitleQuietsMusic)
         } onChange: { [weak self] in
             // Fires in willSet on the mutating thread; the hop lands after the new value is set.
             Task { @MainActor [weak self] in
@@ -1627,6 +1634,7 @@ import Observation
             }
         }
         clipboard.setWatching(watchesClipboard)
+        musicNotifications.apply(quiet: quietsMusic)
         let siri = preferences.siri
         clipboard.keepsImages = siri.clipboardKeepsImages
         clipboard.forgetAfterDays = siri.clipboardForgetDays

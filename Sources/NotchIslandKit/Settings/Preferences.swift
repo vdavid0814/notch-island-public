@@ -84,6 +84,9 @@ import Foundation
         static let trackTitle = prefix + "trackTitle"
         static let trackTitleSize = prefix + "trackTitle.size"
         static let trackTitleDuration = prefix + "trackTitle.duration"
+        static let trackTitleBrowsers = prefix + "trackTitle.browsers"
+        static let trackTitleStyle = prefix + "trackTitle.style"
+        static let trackTitleQuietsMusic = prefix + "trackTitle.quietsMusic"
         static let listenAgain = prefix + "listenAgain"
     }
 
@@ -245,6 +248,12 @@ import Foundation
     var trackTitleSize: Double { didSet { defaults.set(trackTitleSize, forKey: Key.trackTitleSize) } }
     /// Seconds it stays up.
     var trackTitleDuration: Double { didSet { defaults.set(trackTitleDuration, forKey: Key.trackTitleDuration) } }
+    /// The new track's look: the title alone, or larger with the artist and the album.
+    var trackTitleStyle: TrackTitleStyle { didSet { defaults.set(trackTitleStyle.rawValue, forKey: Key.trackTitleStyle) } }
+    /// The new title also for what plays in a browser (YouTube and other web videos).
+    var trackTitleBrowsers: Bool { didSet { defaults.set(trackTitleBrowsers, forKey: Key.trackTitleBrowsers) } }
+    /// While new titles show, Music's own song notification is turned off (`MusicNotifications`).
+    var trackTitleQuietsMusic: Bool { didSet { defaults.set(trackTitleQuietsMusic, forKey: Key.trackTitleQuietsMusic) } }
     /// While nothing plays, Now Playing offers the song last played in Music (General).
     var listenAgain: Bool { didSet { defaults.set(listenAgain, forKey: Key.listenAgain) } }
     /// ⌘Space opens Siri in the notch instead of the system's Search window (needs Accessibility).
@@ -293,6 +302,9 @@ import Foundation
         powerDuration = duration(Key.powerDuration, 3)
         trackTitleDuration = duration(Key.trackTitleDuration, Self.defaultTrackTitleDuration)
         trackTitle = defaults.object(forKey: Key.trackTitle) as? Bool ?? true
+        trackTitleBrowsers = defaults.object(forKey: Key.trackTitleBrowsers) as? Bool ?? true
+        trackTitleStyle = defaults.string(forKey: Key.trackTitleStyle).flatMap(TrackTitleStyle.init(rawValue:)) ?? .title
+        trackTitleQuietsMusic = defaults.object(forKey: Key.trackTitleQuietsMusic) as? Bool ?? true
         let titleSize = defaults.object(forKey: Key.trackTitleSize) as? Double ?? 1
         trackTitleSize = min(max(titleSize.isFinite ? titleSize : 1, Self.trackTitleSizeRange.lowerBound), Self.trackTitleSizeRange.upperBound)
         listenAgain = defaults.object(forKey: Key.listenAgain) as? Bool ?? true
@@ -390,6 +402,23 @@ nonisolated enum MusicBarsStyle: String, Sendable, CaseIterable, Identifiable {
 }
 
 /// How a volume or brightness change shows in the notch.
+/// Live Activities ▸ New Track's look.
+nonisolated enum TrackTitleStyle: String, Sendable, CaseIterable, Identifiable {
+    /// The title alone, in one line under the pill.
+    case title
+    /// A little larger: the whole title in the cover's colour, the artist and the album under it.
+    case details
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .title: "Title"
+        case .details: "Details"
+        }
+    }
+}
+
 nonisolated enum LevelHUDStyle: String, Sendable, CaseIterable, Identifiable {
     /// Under the notch: the symbol, a full slider and the percentage.
     case banner

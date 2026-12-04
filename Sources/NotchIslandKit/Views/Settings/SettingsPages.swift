@@ -619,12 +619,17 @@ struct ActivitiesSettingsPage: View {
                 // The switch, its picture, then its options, folded away while it is off.
                 let shown = preferences.showNowPlaying && preferences.trackTitle
                 Toggle(isOn: $preferences.trackTitle) {
-                    InfoLabel("Show the new title", "When the next song or video starts, the pill drops a little lower and wider with its title in one line, in the colour of its cover. A title too long for it stands still for half a second, then glides through.")
+                    InfoLabel("Show the new title", "When the next song or video starts, the pill drops a little lower and wider with its title in the colour of its cover. Title: the title alone, in one line. Details: a little larger, the whole title over the artist and the album. A line too long for it stands still for half a second, then glides through.")
                 }
                 .disabled(!preferences.showNowPlaying)
-                SettingPictureRow {
-                    TrackTitlePicture(size: trackTitleSizeDraft ?? preferences.trackTitleSize, duration: preferences.trackTitleDuration)
+                PictureChoice(options: TrackTitleStyle.allCases, selection: $preferences.trackTitleStyle, title: \.title,
+                              filling: IslandPhoto.activitySize) { style in
+                    TrackTitlePicture(size: trackTitleSizeDraft ?? preferences.trackTitleSize,
+                                      duration: preferences.trackTitleDuration, style: style)
                 }
+                .padding(.vertical, SettingsForm.cardRadius - SettingsForm.inset - 10)
+                .disabled(!shown)
+                .opacity(shown ? 1 : 0.5)
                 LabeledContent {
                     ValueSlider(value: preferences.trackTitleSize, range: Preferences.trackTitleSizeRange, step: 0.01,
                                 format: Self.widthChange, draft: $trackTitleSizeDraft) { preferences.trackTitleSize = $0 }
@@ -634,6 +639,14 @@ struct ActivitiesSettingsPage: View {
                 .settingsFolded(!shown)
                 NoticeDuration(title: "Shown for", value: $preferences.trackTitleDuration)
                     .settingsFolded(!shown)
+                Toggle(isOn: $preferences.trackTitleBrowsers) {
+                    InfoLabel("Browser videos too", "Also for YouTube and other videos and music playing in Safari, Chrome and other browsers. Off: only apps like Music and Spotify show the new title.")
+                }
+                .settingsFolded(!shown)
+                Toggle(isOn: $preferences.trackTitleQuietsMusic) {
+                    InfoLabel("Turn off Music's song notification", "While the island shows new titles, the notification Music shows itself at every song change is turned off (Music ▸ Settings ▸ General ▸ When song changes), so the song does not appear twice. Turning this or the new title off puts Music's own setting back as it was.")
+                }
+                .settingsFolded(!shown)
             }
 
             Section("AirPods") {

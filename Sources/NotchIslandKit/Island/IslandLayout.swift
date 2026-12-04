@@ -51,6 +51,9 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     var nowPlayingWidth: CGFloat = 1
     /// The new track's title under the notch, as a part of its usual size (Live Activities ▸ New Track).
     var trackTitleSize: CGFloat = 1
+    /// The new track in its larger look (`TrackTitleStyle.details`): the whole title in the cover's
+    /// colour over the artist and the album, in a taller, wider row.
+    var trackTitleDetailed = false
     /// What's New's rows on the topic it shows: its window is as high as they are.
     var whatsNewRows = 2
     /// The open panel's width and board height (Settings ▸ Widgets ▸ Size).
@@ -184,9 +187,27 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     /// From the title's row to the island's sides, past the round lower corners.
     static let trackTitleSideInset: CGFloat = 16
 
+    /// The larger look's two lines: its row, its widening at each side and the two lines' sizes.
+    static let trackDetailRowHeight: CGFloat = 52
+    static let trackDetailWidening: CGFloat = 64
+    static let trackDetailFontSize: CGFloat = 15
+    static let trackDetailSubtitleFontSize: CGFloat = 12.5
+
     /// The title's row and font at the size in use.
-    var trackTitleRow: CGFloat { (Self.trackTitleRowHeight * trackTitleSize).rounded() }
-    var trackTitleFont: CGFloat { (Self.trackTitleFontSize * trackTitleSize * 2).rounded() / 2 }
+    var trackTitleRow: CGFloat {
+        ((trackTitleDetailed ? Self.trackDetailRowHeight : Self.trackTitleRowHeight) * trackTitleSize).rounded()
+    }
+    var trackTitleFont: CGFloat {
+        ((trackTitleDetailed ? Self.trackDetailFontSize : Self.trackTitleFontSize) * trackTitleSize * 2).rounded() / 2
+    }
+    /// The larger look's artist and album line.
+    var trackSubtitleFont: CGFloat { (Self.trackDetailSubtitleFontSize * trackTitleSize * 2).rounded() / 2 }
+    /// The larger look's lines, each a little taller than its letters.
+    var trackTitleLine: CGFloat { (trackTitleFont * 1.4).rounded() }
+    var trackSubtitleLine: CGFloat { (trackSubtitleFont * 1.4).rounded() }
+    var trackTitleWidening: CGFloat {
+        (trackTitleDetailed ? Self.trackDetailWidening : Self.trackTitleWidening) * trackTitleSize
+    }
     /// The open panel is no taller than this share of the screen (and no wider than Settings may
     /// be): past it, its cells are drawn smaller to fit.
     static let expandedMaximumScreenShare: CGFloat = 0.62
@@ -347,7 +368,7 @@ nonisolated struct IslandLayout: Sendable, Equatable {
             // The Now Playing pill, a little lower and wider: its title in one row under it.
             let pill = size(for: .compact(.nowPlaying))
             let widest = screen == .zero ? CGFloat.greatestFiniteMagnitude : screen.width - 2 * Self.settingsSideMargin
-            return CGSize(width: min((pill.width + 2 * Self.trackTitleWidening * trackTitleSize).rounded(), widest),
+            return CGSize(width: min((pill.width + 2 * trackTitleWidening).rounded(), widest),
                           height: notch.height + trackTitleRow)
         case .banner(.levelPill):
             // Pill height; the trailing ear holds a small slider, so both ears are that wide.

@@ -9,7 +9,7 @@ events, volume/brightness and dropped files live there the rest of the time.
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.3 (.dmg)</a>
+  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.3.1 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Latest version · macOS 27 · MacBook with a notch (Apple silicon) · <a href="#download">How to install</a></sub>
@@ -23,6 +23,29 @@ How much energy each animation and the idle state take, measured before and afte
 Swift 6, SwiftUI, macOS 27.
 
 ---
+
+## What's new in v0.9.3.1
+
+A larger new-track look with artist and album, no more song shown twice, and darker black blur.
+
+### The biggest changes
+
+- **Track details.** Live Activities ▸ New Track now has two looks side by side. Title is the one-line title as before; Details is a little larger, with the whole title in the cover's color and the artist and album under it.
+- **Song shown once.** While the island shows new titles, Music's own "When song changes" pop-up is turned off, so a song no longer appears twice. Turn the new switch or the new title off and Music's setting comes back as it was.
+- **Darker black blur.** On Clear, a dark blur color lies stronger: black now darkens the glass twice as much (60 %, was 30 %). Light colors stay as they were.
+
+### Features
+
+- **Browsers optional.** New Track ▸ Browser videos too: turn it off and YouTube or other browser videos change without a title. Music and Spotify still show it.
+
+### Good to know
+
+- **Music may need a restart.** If Music's pop-up still shows after an update, quit Music and open it again.
+- **Other players' pop-ups.** Only Music's pop-up is turned off. Spotify's is set in Spotify.
+- **No Ask Siri row.** The island's menus don't have macOS's own Ask Siri row.
+- **Keys in menus.** Arrow keys and Return pick in a menu only while Spotlight is open.
+- **Blur costs a little.** With Clear open, macOS works about 15 % more to blur behind the island.
+- **Listen Again: Music only.** Listen Again offers songs played in Music, not Spotify or videos.
 
 ## What's new in v0.9.3
 

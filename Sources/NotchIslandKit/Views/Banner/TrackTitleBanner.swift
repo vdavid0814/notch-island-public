@@ -16,21 +16,49 @@ struct TrackTitleBanner: View {
                                clearance: Metrics.Compact.notchClearance)
         let glyphSide = max(0, layout.notch.height - 2 * Metrics.Compact.inset)
         let title = media.item?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let shown = title.isEmpty ? String(localized: "Unknown Title") : title
+        let color = NSColor(media.artworkColor.map { Color($0) } ?? .islandAccent)
+        let within = model.preferences.trackTitleDuration
+        let subtitle = Self.subtitle(media.item)
         VStack(spacing: 0) {
             NowPlayingCompact(split: split, height: layout.notch.height, glyphSide: glyphSide)
                 .frame(width: layout.size(for: pill).width)
-            MarqueeTitle(text: title.isEmpty ? String(localized: "Unknown Title") : title,
-                         fontSize: layout.trackTitleFont,
-                         color: NSColor(media.artworkColor.map { Color($0) } ?? .islandAccent),
-                         within: model.preferences.trackTitleDuration)
-                .padding(.horizontal, IslandLayout.trackTitleSideInset * layout.trackTitleSize)
-                // A little above the middle of its row: the lower corners take the rest.
-                .frame(height: layout.trackTitleRow - (layout.trackTitleRow * 0.12).rounded())
-                .frame(height: layout.trackTitleRow, alignment: .top)
+            Group {
+                if layout.trackTitleDetailed {
+                    // The whole title in the cover's colour, the artist and the album under it.
+                    VStack(spacing: 0) {
+                        MarqueeTitle(text: shown, fontSize: layout.trackTitleFont, color: color, within: within)
+                            .frame(height: layout.trackTitleLine)
+                        if !subtitle.isEmpty {
+                            MarqueeTitle(text: subtitle, fontSize: layout.trackSubtitleFont,
+                                         color: NSColor.white.withAlphaComponent(0.62), weight: .medium, within: within)
+                                .frame(height: layout.trackSubtitleLine)
+                        }
+                    }
+                } else {
+                    MarqueeTitle(text: shown, fontSize: layout.trackTitleFont, color: color, within: within)
+                }
+            }
+            .padding(.horizontal, IslandLayout.trackTitleSideInset * layout.trackTitleSize)
+            // A little above the middle of its row: the lower corners take the rest.
+            .frame(height: layout.trackTitleRow - (layout.trackTitleRow * Self.bottomShare(layout)).rounded())
+            .frame(height: layout.trackTitleRow, alignment: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Now playing: \(title)"))
+    }
+
+    /// The row's share left under its lines, for the lower corners.
+    static func bottomShare(_ layout: IslandLayout) -> CGFloat { layout.trackTitleDetailed ? 0.16 : 0.12 }
+
+    /// "Artist — Album", either alone where the other is missing, empty where both are.
+    static func subtitle(_ item: NowPlayingItem?) -> String {
+        guard let item else { return "" }
+        return [item.artist, item.album]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " — ")
     }
 }
 
@@ -41,6 +69,7 @@ struct MarqueeTitle: NSViewRepresentable {
     let text: String
     let fontSize: CGFloat
     let color: NSColor
+    var weight: NSFont.Weight = .semibold
     /// Seconds it stands still first.
     var hold: Double = 0.5
     /// Points a second, at least.
@@ -52,7 +81,7 @@ struct MarqueeTitle: NSViewRepresentable {
     func makeNSView(context: Context) -> MarqueeTitleView { MarqueeTitleView() }
 
     func updateNSView(_ view: MarqueeTitleView, context: Context) {
-        view.update(MarqueeTitleView.Content(text: text, fontSize: fontSize, color: color),
+        view.update(MarqueeTitleView.Content(text: text, fontSize: fontSize, color: color, weight: weight),
                     timing: MarqueeTitleView.Timing(hold: hold, speed: speed, within: within))
     }
 }
@@ -62,6 +91,7 @@ final class MarqueeTitleView: NSView {
         var text: String
         var fontSize: CGFloat
         var color: NSColor
+        var weight: NSFont.Weight = .semibold
     }
 
     struct Timing: Equatable {
@@ -138,7 +168,7 @@ final class MarqueeTitleView: NSView {
         guard let content else { return }
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         let string = NSAttributedString(string: content.text, attributes: [
-            .font: NSFont.systemFont(ofSize: content.fontSize, weight: .semibold),
+            .font: NSFont.systemFont(ofSize: content.fontSize, weight: content.weight),
             .foregroundColor: content.color,
         ])
         let measured = string.size()
