@@ -72,10 +72,35 @@ For a reversible setting, state what is temporarily changed, when it is restored
 
 Read `ReleaseNotes.sections`, `columns(_:)`, `rows(_:)`, `cardCount(_:)` and `InfoCardGrid` before choosing counts. In the approved implementation:
 
-- **Features** — lead with new actions. Group related subjects in a row when possible. The 0.9.4 rows cover shelf actions, motion and navigation, then controls.
-- **Performance** — describe a visible wait, stutter or resource cost that changed. Use three measured `Stat` cards only when all three numbers are relevant and verified. With stats, use three or six regular items underneath for six or nine total. Without stats, use a normal full grid.
-- **Fixes** — describe the symptom the user saw and the corrected result. Let small visual fixes live here.
-- **Good to Know** — include actionable limits, permissions, removed commands, exceptions and escape routes. Explain a working alternative, such as Close when Esc cannot be intercepted. Recheck old caveats before carrying them forward.
+Open each matching reference when working on a tab. Match the density and reading order. Counts in the pictures describe this release only.
+
+### [Features](0.9.4-features.png) — what can I do?
+
+Write the main user action first. Follow it with the most valuable next action, then a shortcut, option or way to recover. Each row should have a theme that a reader could name. Each card should also stand alone because people scan across the grid in different orders.
+
+The reference uses three rows of three. Row one goes from opening a shelf preview to copying a subject to navigating a full shelf. Row two explains how opening looks, where to adjust it and how to move between pages. Row three covers controls, tactile steps and button styling. The first screen demonstrates the gesture. Features tells the reader how to perform it again. Add one useful fact beyond the highlight, such as a menu path, a condition or what the next click does.
+
+### [Performance](0.9.4-performance.png) — when will I notice a difference?
+
+Name the exact wait, hitch, battery cost or resource use. Distinguish the first opening from subsequent use, and one affected action from the whole app. Put the reader’s experience first and add the cause only when it clarifies the result. “Open the island right after launch” identifies a moment. “Faster everywhere” does not.
+
+The reference pairs Spotlight and opening on launch, then typing responsiveness and transitions. With no trustworthy numbers, use ordinary qualitative cards only for verified observations. If a number is supplied, inspect its source, units, hardware and comparison. Use three measured `Stat` cards only when all three are relevant and verified. With stats, use three or six regular items underneath for six or nine total. Never invent a third metric. One strong number can be a regular card with its baseline.
+
+### [Fixes](0.9.4-fixed.png) — what stopped going wrong?
+
+Lead with the most disruptive symptom. Describe where the issue appeared and what happens now. Reproduce the problem or confirm the change from evidence before calling it fixed. Keep details like a particular power state if they explain why the issue mattered. The reference puts the battery glyph here because the important detail is the bolt remaining visible at a charge limit. It would take too much room on the first screen for that small a change.
+
+“Switches show their state immediately” works because the body says they used to look inactive until the first click. “Fixed UI bugs” does not let a reader recognize their issue. Avoid blaming users, repeating internal ticket names or advertising the same fix again as a feature.
+
+### [Good to Know](0.9.4-known.png) — what might surprise me?
+
+Prioritize changed behavior, lost commands, prerequisites and reliable alternatives. Name the affected command and give the escape route first. If permissions are involved, say exactly which action needs access and what still works without it. Keep genuinely current caveats only.
+
+The reference groups shelf actions and changes in its first row. The second row covers how long controls stay open, what Bounce affects and the macOS volume exception. “Click Close on the shelf. With Accessibility access, you can also press Esc while the pointer is over the island.” gives a usable route even if permission is denied. Avoid a vague warning like “Esc needs access” with no fallback.
+
+### Across the four tabs
+
+For every main highlight, locate the supporting detail. For every repeated subject, identify the additional fact on each surface. A demonstration of a temporary setting, its permanent location and the limit of that setting can all deserve space. Three copies of the same headline and sentence do not. If the action changes, update the affected screenshot, captions, detail cards and any in-scope release copy together.
 
 Ordinary full grids are 4 (2×2), 6 (3×2), 8 (4×2), 9 (3×3), 12 (4×3), or 16 (4×4). Sixteen means fifteen real cards and `ReleaseNotes.manyMore` last. Never use that filler elsewhere. Rows normally measure 160 pt. Four-row layouts use 132 pt. Titles must stay on one line. Start around 26 characters in three columns and 20 in four. For the shortest cards aim for at most three short body lines, roughly 65 characters. Use a unique title per section for identity, a meaningful SF Symbol and a consistent tint. Reuse an existing info-page feature’s symbol and tint when appropriate.
 

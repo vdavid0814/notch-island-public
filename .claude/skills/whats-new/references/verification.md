@@ -38,17 +38,32 @@ open -a "$app" 'notchisland://whatsnew/details?topic=fixed'
 open -a "$app" 'notchisland://whatsnew/details?topic=known'
 ```
 
-Open one at a time and inspect it before moving on. The window height changes by topic. Derive a suitable capture rectangle from the running display. An old hardcoded crop can hide a clipped last row. Inspect the full page at normal size and compare with the two reference images. For a review of a single edit, check nearby unaffected content for regressions.
+Open one at a time and inspect it before moving on. The window height changes by topic. Derive a suitable capture rectangle from the running display. An old hardcoded crop can hide a clipped last row. Inspect the full page at normal size and compare with the relevant reference images. For a review of a single edit, check nearby unaffected content for regressions.
+
+### Compare what the reader actually sees
+
+For a complete release, apply the [first-screen review](highlights.md) before checking the tabs. Then compare each visible page with its own example. A picture is a guide to hierarchy, not a byte-for-byte target. The fixtures live in this skill only.
+
+| Screen | Check first | Reject the draft if |
+| --- | --- | --- |
+| [Highlights](0.9.4-highlights.png) | Main outcome, two supporting outcomes, center sentence, seven distinct captions | The feature that defines the release is missing, tiny or hidden behind More Details |
+| [Alternate frames](0.9.4-swipe.png) | First, active, resting and reset states of every moving tile | A required example never appears, a reset moves the layout, or the motion implies a behavior the app lacks |
+| [Features](0.9.4-features.png) | Read each row as a group of related actions | A user cannot tell how to use the main change or find its settings |
+| [Performance](0.9.4-performance.png) | Conditions, comparison and user-visible result | The claim exceeds the measurements or an isolated change becomes a global promise |
+| [Fixes](0.9.4-fixed.png) | Original symptom, corrected behavior and most helpful ordering | A reader cannot recognize what was fixed |
+| [Good to Know](0.9.4-known.png) | Exceptions, changed commands and what still works | A limitation is buried, obsolete or presented without an available alternative |
+
+For release work also compare the README and any authorized draft GitHub notes to the actual in-app page. Start with the same most important outcomes. Include additional context that could not fit in the compact captions. Keep exact names, optional behavior, baselines and caveats consistent.
 
 ## Acceptance checks
 
 - **First glance.** The centered title, version, summary and More Details read as a single group. Done is reachable. The largest three visuals show the most important outcomes. All seven titles and captions make sense. No author attribution is visible.
 - **Pictures.** The subject reads at final size. A 2× source viewed enlarged can conceal a tiny label. Check both the collapsed and expanded frame. No empty image, unintended placeholder, off-center crop, clipped glow, missing glyph, unfamiliar unlabelled number or duplicate decorative scene.
-- **Motion.** Watch a full loop, including the last-to-first reset. Capture early, middle and late states. For five banners held for 2.8 seconds each, allow at least 14 seconds plus a margin. Check brightness and volume are visibly distinct. A single screenshot cannot validate a loop.
+- **Motion.** Watch a full loop, including the last-to-first reset. Capture early, middle and late states. Derive the observation time from the actual sequence. For example, the five 0.9.4 banners held for 2.8 seconds each require at least 14 seconds plus a margin. Check the named examples are visually distinct. A single screenshot cannot validate a loop.
 - **Interaction.** Try each sandboxed control at the minimum, default and maximum. Watch every linked picture change. Confirm the real setting stays unchanged, and the demo stops on dismissal. Check reopening, Reduce Motion and hidden-panel behavior where available. Never change real system settings to test a demo.
 - **Typography.** Read every word in the actual panel. No ellipses, cut descenders, accidental line wraps, orphaned units, excessive shrinking or overlapping control labels. Check long titles and narrow columns. The version and target setting names match the build.
 - **Glass.** Inspect the highlights and each populated details page on Clear and Fade. Use a clean and a visually busy safe background. Preserve transparency, material and local glow. Use temporary launch overrides as supported by the current app, for example `-ni2.glassStyle fade` or `-ni2.glassStyle smoked`. Verify they took effect and relaunch normally afterward. Avoid persistent preference writes.
-- **Navigation.** Test More Details, Back, Done, the section picker and opening from Settings. Check full, even rows, size transitions and no scrolling. Empty sections must stay absent.
+- **Navigation.** Test More Details, Back, Done and opening from Settings. With two or more populated sections, test the section picker. With one section, confirm the picker is hidden. Check full, even rows, size transitions and no scrolling. Empty sections must stay absent.
 - **Regression.** Run `Scripts/test.sh` including the separate widget snapshot process. Inspect actual results, not just the final build line. Compare failures with a pre-change baseline when available. Run `git diff --check` for edited files, check untracked assets and verify bundle resources and signing. Keep unrelated work intact.
 - **Scope.** Verify no changes to ordinary Settings, volume, system behavior, release version, shared layout or publishing state were introduced by the page. Return the app to its normal configuration.
 

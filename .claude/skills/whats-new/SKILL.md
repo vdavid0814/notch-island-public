@@ -41,18 +41,14 @@ plutil -extract CFBundleShortVersionString raw Support/Info.plist
 
 Once the base is verified, use `git log --format='%h %s%n%b' "$base"..HEAD -- Sources Tests DECISIONS.md` and `git diff --stat "$base" -- Sources`. Include relevant untracked sources separately. Do not equate lines changed with importance.
 
-## 2. Choose the seven stories before drawing
+## 2. Design the first screen first
 
-For a redesign, read [Choosing and writing the cards](references/editorial.md). Inspect both reference PNGs with an image viewer. They are real screenshots of the accepted release, preserved for comparison after the Swift source changes.
+**This is the most important part of a new release.** Before writing Swift, open the [approved first screen](references/0.9.4-highlights.png) with an image viewer and read [First-screen direction](references/highlights.md). Apply it to every full page or redesign. For a single-card request, use the relevant slot rules and leave the other six alone.
 
-- [Approved seven highlights](references/0.9.4-highlights.png)
-- [Approved Features grid](references/0.9.4-features.png)
-
-Make a short working table with one row per candidate. Record the reader’s task, what changed, proof, a picture that would demonstrate it, and proposed placement. Do this internally unless the user requested a plan.
-
-Prioritize explicit user choices, new things people can do, broad changes they see repeatedly, and frustrating problems that disappeared. Give the best space to interactions that benefit from a demonstration. Use smaller spaces for simple changes. Send narrow fixes, icon polish, prerequisites and infrequent edge cases to the appropriate detail tab. A commonly encountered fix or a substantial measured gain can lead a release.
-
-Ask of every slot: **What would a reader miss if this disappeared?** Replace redundant answers. Two stories about one feature are justified when each teaches a distinct action or result. If there are too few honest changes, investigate real subfeatures, options and limitations. Never invent work to fill a row. A full highlights page always has seven distinct tiles. The model also supports an explicitly intended details-only release with no highlights. Never silently drop the highlights from a requested page.
+1. Rank the verified outcomes in the reader’s language. Pick the strongest three **before** choosing visual assets. Put them above the center and at upper left and upper right (slots 2, 0, 5). Give the lead the wide demo unless the shape would hide the product. A narrow, tall main feature can lead from a side. Explain the tradeoff to yourself.
+2. Write the center sentence from those outcomes. A related feature and its customization can share one phrase. Put the next two substantial changes on the lower sides (1, 6), then two clear, compact ideas beneath the title (3, 4). Challenge the weakest tile with the strongest omitted change. Do not rank by implementation effort, file count, recency or availability of a ready-made icon.
+3. For each of the seven, pair a title and caption with a specific picture, gesture or sequence. Decide what someone sees *before*, *during* and *after* the action, which detail tab explains it, and how the first frame works without motion. Do this internally unless the user asks for a plan. Revisit the top three after seeing the rendered page.
+4. Read [Writing and all four detail tabs](references/editorial.md) for copy and topic selection. A specific claim needs evidence. Keep unverified gains out. Avoid padding the grid with trivia. A full highlights page has seven tiles. The model also supports an explicitly intended details-only release. Never silently remove highlights from a requested page.
 
 ## 3. Preserve the composition
 
@@ -84,6 +80,6 @@ Keep the gradient title, version capsule, summary, blue More Details button, top
 
 ## 5. Verify before finishing
 
-Follow [Release and verification](references/verification.md) for the applicable scope. For UI work, build and run the release, inspect the actual highlights and **each populated tab**, watch the motion through a full cycle and test every live demonstration. Compare with the reference images at normal size. Fix problems and retake the affected screenshots. Passing tests alone cannot establish readability.
+Follow [Release and verification](references/verification.md) for the applicable scope. For UI work, build and run the release. Compare the first screen to its reference at actual size, watch the motion through a full cycle, test every live demonstration and inspect **each populated tab** against its matching reference. Compare with the reference images at normal size. Fix problems and retake the affected screenshots. Passing tests alone cannot establish readability.
 
 Report what changed, where it is visible, the checks performed, and any unverified behavior or test failures. Link a safe screenshot when useful. Say explicitly if the app could not be run. Never describe a draft or local build as published.
