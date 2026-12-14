@@ -124,7 +124,7 @@ struct BatteryWidget: View {
                           : AnyLayout(HStackLayout(spacing: Metrics.Spacing.medium))
         return layout {
             if widget.shows(.batteryGlyph) {
-                BatteryGlyph(level: state.level, isCharging: state.isCharging, tint: state.tint,
+                BatteryGlyph(level: state.level, isCharging: state.isCharging, isPluggedIn: state.isPluggedIn, tint: state.tint,
                              showsPercentage: widget.shows(.percentage), height: glyphHeight)
                     .movableElement(.batteryGlyph, of: widget)
             } else if widget.shows(.percentage) {

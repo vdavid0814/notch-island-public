@@ -102,8 +102,31 @@ struct GeneralSettingsPage: View {
                 Toggle(isOn: $preferences.openOnHover) {
                     InfoLabel("Open on hover", "The island opens when the pointer rests on the notch. Off: it opens with a click.")
                 }
-                SettingPictureRow { GrowthPicture(duration: preferences.animationDuration) }
+                // A fifth larger than each of Appearance's pictures, centred (asked for).
+                SettingPictureRow {
+                    CenteredColumn(columns: 3, gap: SettingsForm.inset, enlarged: 1.2,
+                                   aspect: IslandPhoto.size.width / IslandPhoto.size.height) {
+                        FittedPicture(drawn: IslandPhoto.size) {
+                            GrowthPicture(duration: preferences.animationDuration, bounce: preferences.openBounce)
+                        }
+                    }
+                }
                     .tourAnchor(.animation)
+                // What the picture shows first, then the delays (asked for).
+                LabeledContent {
+                    DurationSlider(value: preferences.animationDuration, range: Motion.durationRange) {
+                        preferences.animationDuration = $0
+                    }
+                } label: {
+                    InfoLabel("Animation length", "How long the island takes to grow out of the notch and to shrink back into it. The picture shows it at this speed.")
+                }
+                LabeledContent {
+                    PercentSlider(value: preferences.openBounce, range: Motion.bounceLevelRange) {
+                        preferences.openBounce = $0
+                    }
+                } label: {
+                    InfoLabel("Bounce", "How far the island springs past its size as it opens, then settles back. 80 % is the standard bounce; 0 % none. The picture shows it.")
+                }
                 LabeledContent {
                     DurationSlider(value: preferences.hoverDelay, range: Preferences.hoverDelayRange) {
                         preferences.hoverDelay = $0
@@ -118,13 +141,6 @@ struct GeneralSettingsPage: View {
                     }
                 } label: {
                     InfoLabel("Close delay", "How long the island stays open after the pointer leaves it.")
-                }
-                LabeledContent {
-                    DurationSlider(value: preferences.animationDuration, range: Motion.durationRange) {
-                        preferences.animationDuration = $0
-                    }
-                } label: {
-                    InfoLabel("Animation length", "How long the island takes to grow out of the notch and to shrink back into it. The picture shows it at this speed.")
                 }
             }
 
@@ -151,6 +167,8 @@ struct GeneralSettingsPage: View {
 private struct ThemePicker: View {
     @Binding var theme: IslandTheme
     @State private var isMixing = false
+    /// The Mix button's height, for its gap from the card's side (`MixButton`).
+    @State private var mixHeight: CGFloat = 2 * SettingsForm.controlRadius
 
     /// The colour's circle, the row's tallest part: the card is rounded concentric with it.
     static let swatch: CGFloat = 30
@@ -170,14 +188,13 @@ private struct ThemePicker: View {
                         .foregroundStyle(SettingsPalette.secondary)
                 }
                 Spacer()
-                Button {
+                MixButton(isOpen: isMixing) {
                     withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { isMixing.toggle() }
-                } label: {
-                    Label(isMixing ? "Done" : "Mix", systemImage: isMixing ? "checkmark" : "paintpalette.fill")
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mixHeight = $0 }
                 // As far in from the side as the row's height puts it from the top: its capsule
                 // concentric with the card's corner too.
-                .padding(.trailing, (Self.swatch - 2 * SettingsForm.controlRadius) / 2)
+                .padding(.trailing, max((Self.swatch - mixHeight) / 2, 0))
             }
             .frame(minHeight: Self.swatch)
             if isMixing {
@@ -429,16 +446,11 @@ private struct NoticeDuration: View {
 
     var body: some View {
         LabeledContent {
-            HStack {
-                Slider(value: Binding(get: { value }, set: { new in
+            SliderValueRow(format(value), fitting: [format(range.lowerBound), format(range.upperBound)]) {
+                StepSlider(Binding(get: { value }, set: { new in
                     let snapped = min(max((new / step).rounded() * step, range.lowerBound), range.upperBound)
                     if snapped != value { value = snapped }
-                }), in: range)
-                .labelsHidden()
-                .tint(Color.islandAccent)
-                .frame(minWidth: 160, maxWidth: 240)
-                ReservedWidthText(format(value), fitting: [format(range.lowerBound), format(range.upperBound)])
-                    .foregroundStyle(SettingsPalette.secondary)
+                }), in: range, step: step)
             }
         } label: {
             InfoLabel(title, "How long the notice stays in the island before it goes (it stays while the pointer is on it).")
@@ -484,17 +496,58 @@ struct DurationSlider: View {
     let set: (Double) -> Void
 
     var body: some View {
-        HStack {
-            Slider(value: Binding(get: { value }, set: { new in
+        SliderValueRow(SettingsFormat.hoverDelay(value),
+                       fitting: [SettingsFormat.hoverDelay(range.lowerBound), SettingsFormat.hoverDelay(range.upperBound)]) {
+            StepSlider(Binding(get: { value }, set: { new in
                 let snapped = (new * 100).rounded() / 100
                 if snapped != value { set(snapped) }
-            }), in: range)
-            .labelsHidden()
-            .tint(Color.islandAccent)
-            .frame(minWidth: 160, maxWidth: 240)
-            ReservedWidthText(SettingsFormat.hoverDelay(value),
-                              fitting: [SettingsFormat.hoverDelay(range.lowerBound), SettingsFormat.hoverDelay(range.upperBound)])
-                .foregroundStyle(SettingsPalette.secondary)
+            }), in: range, step: 0.01)
+        }
+    }
+}
+
+/// One picture centred in a row, `enlarged` times as wide as each of `columns` pictures sharing
+/// the row `gap` apart would be (General's opening picture against Appearance's three), at its
+/// aspect ratio.
+struct CenteredColumn: Layout {
+    let columns: CGFloat
+    let gap: CGFloat
+    let enlarged: CGFloat
+    let aspect: CGFloat
+
+    private func size(_ width: CGFloat) -> CGSize {
+        let w = min(width, (width - (columns - 1) * gap) / columns * enlarged)
+        return CGSize(width: w, height: w / aspect)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 480
+        return CGSize(width: width, height: size(width).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let shown = size(bounds.width)
+        for subview in subviews {
+            subview.place(at: CGPoint(x: bounds.midX - shown.width / 2, y: bounds.minY), proposal: ProposedViewSize(shown))
+        }
+    }
+}
+
+/// A 0…1 setting's slider shown in whole percents, written at every step (as `DurationSlider`), so
+/// the picture above it follows.
+struct PercentSlider: View {
+    let value: Double
+    let range: ClosedRange<Double>
+    let set: (Double) -> Void
+
+    private static func text(_ value: Double) -> String { value.formatted(.percent.precision(.fractionLength(0))) }
+
+    var body: some View {
+        SliderValueRow(Self.text(value), fitting: [Self.text(range.lowerBound), Self.text(range.upperBound)]) {
+            StepSlider(Binding(get: { value }, set: { new in
+                let snapped = min(max((new * 100).rounded() / 100, range.lowerBound), range.upperBound)
+                if snapped != value { set(snapped) }
+            }), in: range, step: 0.01)
         }
     }
 }
@@ -514,25 +567,58 @@ struct ValueSlider: View {
 
     var body: some View {
         let shown = draft ?? value
-        HStack {
-            Slider(value: Binding(get: { shown }, set: { new in
+        SliderValueRow(format(shown), fitting: [format(range.lowerBound), format(range.upperBound), format(1)]) {
+            StepSlider(Binding(get: { shown }, set: { new in
                 let snapped = min(max((new / step).rounded() * step, range.lowerBound), range.upperBound)
                 guard snapped != shown else { return }
                 if isSliding { draft = snapped } else { set(snapped) }
-            }), in: range) { editing in
+            }), in: range, step: step) { editing in
                 isSliding = editing
                 if !editing, let draft {
                     set(draft)
                     self.draft = nil
                 }
             }
-            .labelsHidden()
-            .tint(Color.islandAccent)
-            .frame(minWidth: 160, maxWidth: 240)
-            ReservedWidthText(format(shown), fitting: [format(range.lowerBound), format(range.upperBound), format(1)])
+        }
+    }
+}
+
+/// A Settings row's slider with its value beside it, laid out alike on every row (asked for, Dec
+/// 14: Hover delay's track started further right than Close delay's, its "800 ms" being narrower
+/// than "1,000 ms"): the track always `trackWidth` wide, then the value in its column
+/// (`ReservedWidthText`), as wide on every row and against its right edge — so every track of a
+/// page starts and ends at the same place.
+struct SliderValueRow<Track: View>: View {
+    let text: String
+    let fitting: [String]
+    let track: Track
+
+    init(_ text: String, fitting: [String], @ViewBuilder track: () -> Track) {
+        self.text = text
+        self.fitting = fitting
+        self.track = track()
+    }
+
+    var body: some View {
+        HStack(spacing: SettingsSliderMetrics.valueGap) {
+            track
+                .labelsHidden()
+                .tint(Color.islandAccent)
+                .frame(width: SettingsSliderMetrics.trackWidth)
+            ReservedWidthText(text, fitting: fitting)
                 .foregroundStyle(SettingsPalette.secondary)
         }
     }
+}
+
+nonisolated enum SettingsSliderMetrics {
+    /// Every Settings row's track.
+    static let trackWidth: CGFloat = 240
+    /// Between a track and its value.
+    static let valueGap: CGFloat = 10
+    /// The value column holds at least this, the widest a row usually reads ("1,500 ms"), so rows
+    /// whose values are shorter keep the same column.
+    static let columnSample = "1,500 ms"
 }
 
 /// A value beside a slider or a stepper, as wide as the widest it can read: sized by the text on
@@ -549,6 +635,8 @@ struct ReservedWidthText: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
+            // The column: as wide on every row (`SliderValueRow`), whatever this row's values.
+            Text(SettingsSliderMetrics.columnSample).hidden()
             ForEach(Array(fitting.enumerated()), id: \.offset) { _, sample in
                 Text(sample).hidden()
             }
@@ -1037,7 +1125,7 @@ private struct UpdateSection: View {
                     }
                     Spacer(minLength: 12)
                     Button("Update Now") { Task { await updater.install(release) } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .controlSize(.large)
                         .keyboardShortcut(.defaultAction)
                 }
@@ -1063,7 +1151,7 @@ private struct UpdateSection: View {
                         Spacer()
                         Button("Cancel") { updater.cancel() }
                         Button("Install Anyway") { Task { await updater.installAnyway() } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                     }
                 }
             case .manual(let release, let file):
@@ -1077,7 +1165,7 @@ private struct UpdateSection: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
                     Spacer()
                     Button("Quit NotchIsland") { NSApp.terminate(nil) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                 }
             case .failed(let message):

@@ -136,11 +136,11 @@ struct FanHelperRow: View {
                         model.fans.setUpHelper()
                         reads += 1
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .help("Registers the helper and opens Login Items for its switch")
                 } else if state == .needsApproval {
                     Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 } else {
                     Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                     Button("Check Again") { Task { await ask() } }

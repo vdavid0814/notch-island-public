@@ -142,10 +142,10 @@ struct ElementInspector: View, Equatable {
                     let title: LocalizedStringKey = style.overflow == .shrink ? "Largest" : "Size"
                     HStack(spacing: 10) {
                         Text(title).font(.callout)
-                        Slider(value: Binding(get: { size }, set: { new in
+                        StepSlider(Binding(get: { size }, set: { new in
                             let points = new.rounded()
                             if points != size { update(id) { $0.size = points } }
-                        }), in: TextStyle.sizes) { Text(title) }
+                        }), in: TextStyle.sizes, step: 1) { Text(title) }
                         .labelsHidden()
                         .tint(Color.islandAccent)
                         // Always its size: Auto is the switch above (whether it may fit itself).
@@ -182,10 +182,10 @@ struct ElementInspector: View, Equatable {
                     let smallest = style.effectiveMinimumScale
                     HStack(spacing: 10) {
                         Text("Smallest").font(.callout)
-                        Slider(value: Binding(get: { smallest }, set: { new in
+                        StepSlider(Binding(get: { smallest }, set: { new in
                             let snapped = (new * 20).rounded() / 20
                             if snapped != smallest { update(id) { $0.minimumScale = snapped } }
-                        }), in: TextStyle.minimumScales) { Text("Smallest") }
+                        }), in: TextStyle.minimumScales, step: 0.05) { Text("Smallest") }
                         .labelsHidden()
                         .tint(Color.islandAccent)
                         ReservedWidthText(smallest.formatted(.percent.precision(.fractionLength(0))),
@@ -294,10 +294,10 @@ struct ElementInspector: View, Equatable {
                              help: LocalizedStringKey, set: @escaping (Double) -> Void) -> some View {
         HStack(spacing: 10) {
             Text(title).font(.callout)
-            Slider(value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: { new in
+            StepSlider(Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: { new in
                 let points = new.rounded()
                 if points != value.rounded() { set(min(points, range.upperBound)) }
-            }), in: range) { Text(title) }
+            }), in: range, step: 1) { Text(title) }
             .labelsHidden()
             .tint(Color.islandAccent)
             ReservedWidthText("\(Int(value.rounded())) pt", fitting: ["48 pt"])
@@ -409,10 +409,10 @@ struct ElementInspector: View, Equatable {
                 let opacity = background.effectiveOpacity
                 HStack(spacing: 10) {
                     Text("Opacity").font(.callout)
-                    Slider(value: Binding(get: { opacity }, set: { new in
+                    StepSlider(Binding(get: { opacity }, set: { new in
                         let snapped = (new * 100).rounded() / 100
                         if snapped != opacity { update(id) { $0.background?.opacity = snapped } }
-                    }), in: 0...1) { Text("Opacity") }
+                    }), in: 0...1, step: 0.01) { Text("Opacity") }
                     .labelsHidden()
                     .tint(Color.islandAccent)
                     ReservedWidthText(opacity.formatted(.percent.precision(.fractionLength(0))),
@@ -752,10 +752,10 @@ struct ElementInspector: View, Equatable {
         let size = style.size ?? automatic
         HStack(spacing: 10) {
             Text("Size").font(.callout)
-            Slider(value: Binding(get: { size }, set: { new in
+            StepSlider(Binding(get: { size }, set: { new in
                 let points = new.rounded()
                 if points != size { update(.monthDays) { $0.size = points } }
-            }), in: TextStyle.sizes) { Text("Size") }
+            }), in: TextStyle.sizes, step: 1) { Text("Size") }
             .labelsHidden()
             .tint(Color.islandAccent)
             ReservedWidthText(style.size == nil ? "Auto" : "\(Int(size.rounded())) pt", fitting: ["48 pt", "Auto"])
@@ -843,10 +843,10 @@ struct ElementInspector: View, Equatable {
         let shown = min(max(value, range.lowerBound), range.upperBound)
         return HStack(spacing: 10) {
             Text(title).font(.callout)
-            Slider(value: Binding(get: { shown }, set: { new in
+            StepSlider(Binding(get: { shown }, set: { new in
                 let snapped = (new / step).rounded() * step
                 if snapped != value { set(snapped) }
-            }), in: range) { Text(title) }
+            }), in: range, step: step) { Text(title) }
             .labelsHidden()
             .tint(Color.islandAccent)
             ReservedWidthText(graph == .tempGraph ? FanControlWidget.degrees(value, locale: .current) : FanControlWidget.rpm(value, locale: .current),
@@ -972,10 +972,10 @@ struct ElementInspector: View, Equatable {
                 }
                 HStack(spacing: 10) {
                     Text("Size").font(.callout)
-                    Slider(value: Binding(get: { look.size }, set: { new in
+                    StepSlider(Binding(get: { look.size }, set: { new in
                         let snapped = (new * 20).rounded() / 20
                         if snapped != look.size { updateLook(id) { $0.size = snapped } }
-                    }), in: ButtonLook.sizes) { Text("Size") }
+                    }), in: ButtonLook.sizes, step: 0.05) { Text("Size") }
                     .labelsHidden()
                     .tint(Color.islandAccent)
                     ReservedWidthText(look.size.formatted(.percent.precision(.fractionLength(0))),
@@ -1260,10 +1260,10 @@ struct ElementInspector: View, Equatable {
         section("Opacity") {
             HStack(spacing: 10) {
                 Text("Opacity").font(.callout)
-                Slider(value: Binding(get: { look.opacity }, set: { new in
+                StepSlider(Binding(get: { look.opacity }, set: { new in
                     let snapped = (new * 100).rounded() / 100
                     if snapped != look.opacity { updateImage(id) { $0.opacity = snapped } }
-                }), in: 0...1) { Text("Opacity") }
+                }), in: 0...1, step: 0.01) { Text("Opacity") }
                 .labelsHidden()
                 .tint(Color.islandAccent)
                 ReservedWidthText(look.opacity.formatted(.percent.precision(.fractionLength(0))),
@@ -1413,10 +1413,10 @@ struct ElementInspector: View, Equatable {
         StudioDivider()
         section("Thickness") {
             HStack(spacing: 10) {
-                Slider(value: Binding(get: { look.barThickness }, set: { new in
+                StepSlider(Binding(get: { look.barThickness }, set: { new in
                     let snapped = (new * 20).rounded() / 20
                     if snapped != look.barThickness { updateLine(id) { $0.barThickness = snapped } }
-                }), in: ProgressLook.barThicknesses) { Text("Thickness") }
+                }), in: ProgressLook.barThicknesses, step: 0.05) { Text("Thickness") }
                 .labelsHidden()
                 .tint(Color.islandAccent)
                 ReservedWidthText(look.barThickness.formatted(.percent.precision(.fractionLength(0))),
@@ -1509,10 +1509,7 @@ struct ElementInspector: View, Equatable {
                 .frame(width: 24, height: 24)
             Text(rgb.hex).font(.callout).monospaced()
             Spacer(minLength: 8)
-            Button(action: toggle) {
-                Label(isOpen ? "Done" : "Mix", systemImage: isOpen ? "checkmark" : "paintpalette.fill")
-            }
-            .controlSize(.small)
+            MixButton(isOpen: isOpen, toggle: toggle)
         }
         if isOpen {
             ColorMixer(rgb: Binding(get: { rgb }, set: set), compact: true)

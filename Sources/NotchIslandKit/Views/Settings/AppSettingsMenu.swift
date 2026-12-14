@@ -30,7 +30,7 @@ struct AppSettingsButtons: View {
                              help: "The saved app settings: open one, rename or delete it",
                              isOpen: $studio.showsAppSettings, buttonFrame: $studio.appSettingsButton)
         }
-        .buttonStyle(HeaderOutlineButtonStyle())
+        .settingsGlassButton()
         .fixedSize()
         // Another page, or Settings closed: the list does not wait there.
         .onSettingsPageVisit(shown: {}, hidden: { model.studio.showsAppSettings = false })

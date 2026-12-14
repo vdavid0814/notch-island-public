@@ -415,7 +415,7 @@ struct AssistantTile: View {
 /// each opening its list as its row in the suggestions would. Each in a box of the same size — the
 /// outer ones' sides on the field's, all of them as far above the panel's bottom as that, their
 /// corners concentric with the panel's — shown grey under the pointer.
-private struct QuickPicks: View {
+struct QuickPicks: View {
     let assistant: AssistantModel
     let radius: CGFloat
 
@@ -449,7 +449,7 @@ private struct QuickPick: View {
 
 /// A query's Ask Apple Intelligence, Search the Web and Ask ChatGPT as large tiles in a row under
 /// its rows, in boxes like the quick picks' (asked for: not as rows).
-private struct SearchTiles: View {
+struct SearchTiles: View {
     let assistant: AssistantModel
     let radius: CGFloat
 
@@ -475,7 +475,7 @@ private struct SearchTiles: View {
         return paths.first { FileManager.default.fileExists(atPath: $0) }.map { NSWorkspace.shared.icon(forFile: $0) }
     }()
 
-    private static func title(_ row: AssistantRow) -> String {
+    static func title(_ row: AssistantRow) -> String {
         switch row {
         case .askIntelligence: String(localized: "Use Siri AI")
         case .searchWeb: String(localized: "Search the Web")
@@ -483,7 +483,7 @@ private struct SearchTiles: View {
         }
     }
 
-    @ViewBuilder private static func icon(_ row: AssistantRow) -> some View {
+    @ViewBuilder static func icon(_ row: AssistantRow) -> some View {
         let side = PickBox<EmptyView>.iconSide
         switch row {
         case .askIntelligence:
@@ -530,7 +530,7 @@ private struct SearchResults: View {
 }
 
 /// A large icon over its caption in a box, grey under the pointer or when ↑/↓ chose it.
-private struct PickBox<Icon: View>: View {
+struct PickBox<Icon: View>: View {
     let title: String
     let radius: CGFloat
     var isMarked = false
@@ -779,7 +779,7 @@ private struct AppList: View {
 }
 
 /// An app in the list: its icon on the left, its name beside it.
-private struct AppListRow: View {
+struct AppListRow: View {
     let hit: AssistantHit
     var isMarked = false
     var plateRadius: CGFloat = 10
@@ -1152,7 +1152,7 @@ private struct AnswerPane: View {
     static func run(model: AppModel) {
         let size = model.layout.size(for: .assistant(.list))
         guard size.width > 0, size.height > 0 else { return }
-        MainThrift.lowPower(for: 0.5, unattended: true)
+        MainThrift.lowPower(for: 0.9, unattended: true)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
@@ -1166,11 +1166,53 @@ private struct AnswerPane: View {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         host.display()
-        // Gone a turn later, with what it built.
+        // The app gallery in a turn of its own: its first opening built its grid and every cell's
+        // types while the island grew into it (turns of 65–180 ms, the growth stood still for
+        // several frames: seen on video, Dec 11); later openings did not.
         DispatchQueue.main.async {
             window.contentView = nil
-            window.close()
+            rehearseGallery(model: model, in: window)
+            DispatchQueue.main.async {
+                window.contentView = nil
+                window.close()
+            }
         }
+    }
+
+    /// The gallery's grid as `AppGallery` lays it out, with the first apps in it.
+    private static func rehearseGallery(model: AppModel, in window: NSWindow) {
+        let assistant = model.assistant
+        let size = model.layout.size(for: .assistant(.gallery))
+        let apps = Array(assistant.allApps.prefix(assistant.galleryColumns * 4))
+        guard size.width > 0, size.height > 0, !apps.isEmpty else { return }
+        let columns = Array(repeating: GridItem(.flexible(), spacing: IslandLayout.galleryRowSpacing),
+                            count: assistant.galleryColumns)
+        let host = NSHostingView(rootView: ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Recent").font(.headline).padding(.horizontal, 4)
+                LazyVGrid(columns: columns, spacing: IslandLayout.galleryRowSpacing) {
+                    ForEach(apps.indices, id: \.self) { index in
+                        GalleryCell(hit: apps[index], plateRadius: model.layout.assistantGalleryPlateRadius,
+                                    iconSize: assistant.galleryIconSize)
+                            .id(index)
+                            .contentShape(.rect)
+                            .onTapGesture {}
+                    }
+                }
+                Divider().overlay(Color.white.opacity(0.15))
+            }
+        }
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
+        .environment(model)
+        .environment(\.colorScheme, .dark)
+        .frame(width: size.width, height: size.height, alignment: .top))
+        host.sizingOptions = []
+        host.frame = CGRect(origin: .zero, size: size)
+        window.setContentSize(size)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        host.display()
     }
 }
 

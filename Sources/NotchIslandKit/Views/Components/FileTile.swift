@@ -10,8 +10,10 @@ struct FileTile: View {
     let scale: CGFloat
     /// Small shelf widgets show the thumbnail alone.
     var showsName = true
-    /// Picked on the shelf page: a plate behind it.
+    /// Picked on the shelf page (⌘- or ⇧-click): a plate behind it.
     var isSelected = false
+    /// Under the pointer on the shelf page: the same plate.
+    var isHovered = false
     /// The shelf page drags its tiles itself (several at once, `dragContainer`); a widget's tile drags
     /// its own file, and has the Finder verbs in its menu.
     var dragsItself = true
@@ -41,8 +43,8 @@ struct FileTile: View {
         .padding(dragsItself ? 0 : Metrics.Spacing.xSmall)
         .background {
             RoundedRectangle(cornerRadius: Metrics.Expanded.thumbnailRadius + Metrics.Spacing.xSmall, style: .continuous)
-                .fill(Color.islandAccent.opacity(isSelected ? 0.28 : 0))
-                .animation(.easeOut(duration: 0.12), value: isSelected)
+                .fill(Color.islandAccent.opacity(isSelected || isHovered ? 0.28 : 0))
+                .animation(.easeOut(duration: 0.12), value: isSelected || isHovered)
         }
         .contentShape(.rect)
         .modifier(OwnDrag(item: item, isOn: dragsItself))

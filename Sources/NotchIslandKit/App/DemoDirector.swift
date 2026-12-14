@@ -51,6 +51,13 @@ import SwiftUI
             beginDrop(model)
         case .shelf:
             addShelfSamples(model)
+        case .shelfPreview(let index):
+            let items = model.shelf.items
+            let id = index.flatMap { items.indices.contains($0) ? items[$0].id : nil }
+            if id != nil { model.controller.expand(page: .shelf, pinned: false, userInitiated: true) }
+            withAnimation(.spring(duration: 0.38, bounce: 0.12)) { model.shelf.preview = id }
+        case .pageSwipe(let next, let turns):
+            model.controller.simulatePageSwipe(next: next, turns: turns)
         case .reset:
             reset(model)
         case .hover(let inside):
@@ -159,9 +166,15 @@ import SwiftUI
         case .pictureEnd:
             endPicture(model)
         case .pictureWidgets(let on):
+            // The open island with its widgets (`GrowthPicture`'s content): a made-up track in
+            // Now Playing, nothing of what this Mac plays (the pictures ship in the app).
+            if on, pictureScene != nil { model.media.injectDemo(Self.pictureTrack(), playing: true) }
             model.pictureShowsWidgets = on
         case .freeze(let time):
             LeanSpring.frozenTime = time
+        case .openCurve(let curve):
+            if curve == .standard { UserDefaults.standard.removeObject(forKey: OpenCurve.key) }
+            else { UserDefaults.standard.set(curve.rawValue, forKey: OpenCurve.key) }
         case .anchorTarget(let on):
             model.anchor.demoTarget(on)
         case .recording(let on):

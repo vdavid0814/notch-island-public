@@ -1,17 +1,23 @@
 import SwiftUI
 
 /// The battery the way the Mac's menu bar draws it with the percentage on: a white body filled to
-/// the charge, the number cut out of it, and the terminal nub. No bolt: charging shows only as the
-/// body staying white (it turns yellow in Low Power Mode and red when low) and in the
-/// accessibility value.
+/// the charge, the number cut out of it, and the terminal nub. On power (charging, or held at its
+/// limit: the menu bar draws the same), a thin bolt is cut out right after the number. The body
+/// stays white while charging (it turns yellow in Low Power Mode and red when low).
 ///
-/// Sized by `height` (the body's height); everything else follows from it.
+/// Sized by `height` (the body's height); everything else follows from it, in one of two looks:
+/// `.menuBar` is the Mac's menu-bar battery measured from a 2× screenshot of it (Dec 14: body
+/// 23 × 12 pt, radius 3.6 (rounder than measured, asked for), nub 1.5 × 4 a point away, digits 7.5 pt high in expanded regular, bolt 5 × 8
+/// pt), for the top bar, which is to look exactly like it; `.standard` the widgets' own.
 struct BatteryGlyph: View {
     let level: Int
     let isCharging: Bool
+    /// On power: the bolt, charging or not (as the menu bar).
+    var isPluggedIn = false
     let tint: StatusTint
     var showsPercentage = true
     var height: CGFloat = 13
+    var look = Look.standard
     /// Drawn in this instead of white (the colour set for it in the top bar); low and in Low Power
     /// Mode it is red and yellow all the same.
     var color: Color?
@@ -24,12 +30,14 @@ struct BatteryGlyph: View {
         // body, a black nub and the number in black instead of cut out, so the white battery is seen
         // on the light glass (asked for, October 13).
         let inked = colorScheme == .light
-        let width = (height * 2.2).rounded()
-        let radius = height * 0.3
+        let p = look.proportions
+        let width = (height * p.width).rounded()
+        let radius = height * p.radius
         let own: AnyShapeStyle = tint == .charging ? AnyShapeStyle(.white) : tint.style
         let fill: AnyShapeStyle = tint == .charging || tint == .none ? color.map { AnyShapeStyle($0) } ?? own : own
-        let empty = AnyShapeStyle((color ?? .white).opacity(0.35))
-        HStack(spacing: height * 0.1) {
+        // The menu bar's empty part is a lighter grey than the widgets'.
+        let empty = AnyShapeStyle((color ?? .white).opacity(look == .menuBar ? 0.48 : 0.35))
+        HStack(spacing: height * p.nubGap) {
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(empty)
@@ -41,13 +49,15 @@ struct BatteryGlyph: View {
                 // shrink or truncate.
                 if showsPercentage {
                     ViewThatFits(in: .horizontal) {
-                        number(level, width: .standard)
-                        number(level, width: .condensed)
-                        number(level, width: .compressed)
-                        number(level, width: .compressed).minimumScaleFactor(0.5)
+                        if let wider = p.digitsWidth { label(level, width: wider) }
+                        label(level, width: .standard)
+                        label(level, width: .condensed)
+                        label(level, width: .compressed)
+                        label(level, width: .compressed).minimumScaleFactor(0.5)
                     }
-                    .frame(width: width - height * 0.24)
+                    .frame(width: width - height * p.sideInsets)
                     .frame(maxWidth: .infinity)
+                    .offset(x: height * p.contentShift)
                     .foregroundStyle(inked ? Color.black : .white)
                     .blendMode(inked ? .normal : .destinationOut)
                 }
@@ -59,26 +69,72 @@ struct BatteryGlyph: View {
                     .strokeBorder(.black.opacity(inked ? 1 : 0), lineWidth: Self.edge(height))
             }
             .compositingGroup()
-            UnevenRoundedRectangle(bottomTrailingRadius: height * 0.14, topTrailingRadius: height * 0.14)
+            UnevenRoundedRectangle(bottomTrailingRadius: height * p.nubWidth, topTrailingRadius: height * p.nubWidth)
                 .fill(inked ? AnyShapeStyle(.black) : level >= 99 ? fill : empty)
-                .frame(width: max(1.5, height * 0.12), height: height * 0.36)
+                .frame(width: max(1.5, height * p.nubWidth), height: height * p.nubHeight)
         }
         .animation(Motion.content, value: level)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Battery \(IslandFormat.percent(Double(level) / 100))"))
-        .accessibilityValue(isCharging ? Text("Charging") : Text(""))
+        .accessibilityValue(isCharging ? Text("Charging") : isPluggedIn ? Text("On power") : Text(""))
     }
 
     /// The black edge's width on the light island.
     static func edge(_ height: CGFloat) -> CGFloat { max(0.75, height * 0.09) }
 
-    /// The percentage at its natural size (never truncated), in the menu bar's semibold.
+    /// The number, and the bolt after it on power.
+    @ViewBuilder private func label(_ level: Int, width: Font.Width) -> some View {
+        let p = look.proportions
+        if isCharging || isPluggedIn {
+            HStack(spacing: height * p.boltGap) {
+                number(level, width: width)
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: height * p.boltSize, weight: p.boltWeight))
+                    .transition(.opacity)
+            }
+        } else {
+            number(level, width: width)
+        }
+    }
+
+    /// The percentage at its natural size (never truncated).
     private func number(_ level: Int, width: Font.Width) -> some View {
-        Text("\(level)")
-            .font(.system(size: height * 0.9, weight: .semibold).monospacedDigit())
-            .tracking(-height * 0.02)
+        let p = look.proportions
+        return Text("\(level)")
+            .font(.system(size: height * p.digits, weight: p.digitsWeight).monospacedDigit())
+            .tracking(-height * p.tracking)
             .fontWidth(width)
             .lineLimit(1)
             .contentTransition(.opacity)
+    }
+
+    enum Look {
+        case standard, menuBar
+
+        struct Proportions {
+            /// All in parts of the body's height.
+            var width, radius, nubWidth, nubHeight, nubGap, sideInsets, digits, tracking, boltSize, boltGap: CGFloat
+            var digitsWeight, boltWeight: Font.Weight
+            /// Tried before the standard width (the menu bar's digits are wider than they are high).
+            var digitsWidth: Font.Width?
+            /// The number (and bolt) a little to the right of the middle.
+            var contentShift: CGFloat = 0
+        }
+
+        var proportions: Proportions {
+            switch self {
+            case .standard:
+                Proportions(width: 2.2, radius: 0.3, nubWidth: 0.12, nubHeight: 0.36, nubGap: 0.1, sideInsets: 0.24,
+                            digits: 0.9, tracking: 0.02, boltSize: 0.9, boltGap: 0, digitsWeight: .semibold, boltWeight: .bold,
+                            digitsWidth: nil)
+            case .menuBar:
+                Proportions(width: 23.0 / 12, radius: 3.6 / 12, nubWidth: 1.5 / 12, nubHeight: 4.0 / 12, nubGap: 1.0 / 12,
+                            // Measured against the menu bar at 2× (in pixels: "9" 11, gap 1, "0" 11, gap 2, bolt
+                            // 10; digits 15 high, bolt 16): the bolt's own side bearing takes the gap.
+                            sideInsets: 0.25, digits: 0.84, tracking: 0.042, boltSize: 0.62, boltGap: -0.01,
+                            digitsWeight: .regular, boltWeight: .light, digitsWidth: .expanded,
+                            contentShift: 0.5 / 12)
+            }
+        }
     }
 }

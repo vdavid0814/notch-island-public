@@ -152,6 +152,8 @@ struct WidgetCustomizeView: View {
             }
         }
         .coordinateSpace(.named(ElementEditing.space))
+        // Every button in Customize the system's Liquid Glass one, unless it says otherwise.
+        .buttonStyle(.glass)
         .onChange(of: model.editedWidgets.board.widget(id)) { old, new in
             if let old, let new, old.id == new.id { editing.record(old, new) }
             // A change shows the widget as it is now.

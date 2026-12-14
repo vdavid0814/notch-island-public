@@ -918,7 +918,6 @@ nonisolated struct FileScope: Sendable, Equatable {
     }
 
     @ObservationIgnored private var knownIntelligence: Bool?
-    @ObservationIgnored private var hasOpenedGallery = false
 
     nonisolated static func readIntelligenceNow() -> Bool {
         if case .available = SystemLanguageModel.default.availability { true } else { false }
@@ -1258,12 +1257,9 @@ nonisolated struct FileScope: Sendable, Equatable {
     /// ⌘1, ⌘2, ⌘3, or a suggestion row; nil goes back to the root. The query stays, so a search
     /// can be narrowed to one kind.
     func open(_ category: AssistantCategory?) {
-        // The app gallery's first build (its grid and every cell's types): on the efficiency
-        // cores, once (Energy Impact ~95 at full clock, measured).
-        if category == .applications, !hasOpenedGallery {
-            hasOpenedGallery = true
-            MainThrift.lowPower(for: 0.9)
-        }
+        // Not lowered for the app gallery's first build any more: SwiftUI grows the island into it
+        // frame by frame, and on the efficiency cores every frame of it took 50–80 ms (traced,
+        // Dec 11). Its first build is done ahead, unseen, after launch (`AssistantRehearsal`).
         // A suggestion the user switched off does not open by its shortcut either.
         if let category, !settings().categories.contains(category) { return }
         if answer != nil {

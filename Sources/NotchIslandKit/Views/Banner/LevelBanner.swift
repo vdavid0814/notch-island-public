@@ -135,9 +135,15 @@ struct LevelSlider: View {
             label: Text(kind == .volume ? "Volume" : "Brightness"),
             set: { model.levels.set(kind, to: $0) }
         ) { editing in
+            // The hold follows (`IslandController.reconcile`, its only writer): kept while dragged.
             model.island.isInteracting = editing
-            // Release the hold only if the pointer has also left; hovering keeps it held.
-            model.banners.isHeld = editing || model.island.isHovering
+        }
+        // On the slider the card stays; elsewhere on it, it goes 3 s later (`BannerHold`).
+        .onHover { hovering in
+            if model.island.isOnLevelSlider != hovering { model.island.isOnLevelSlider = hovering }
+        }
+        .onDisappear {
+            if model.island.isOnLevelSlider { model.island.isOnLevelSlider = false }
         }
     }
 }

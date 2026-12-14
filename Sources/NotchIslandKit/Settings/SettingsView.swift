@@ -103,24 +103,18 @@ private struct GeneralSettings: View {
                     Text("Rest the pointer on the notch to open the island. Clicking always opens it.")
                 }
                 LabeledContent("Hover delay") {
-                    HStack {
-                        Slider(value: hoverDelay, in: Preferences.hoverDelayRange)
-                            .labelsHidden()
-                        ReservedWidthText(SettingsFormat.hoverDelay(preferences.hoverDelay),
-                                          fitting: [SettingsFormat.hoverDelay(Preferences.hoverDelayRange.lowerBound),
-                                                    SettingsFormat.hoverDelay(Preferences.hoverDelayRange.upperBound)])
-                            .foregroundStyle(.secondary)
+                    SliderValueRow(SettingsFormat.hoverDelay(preferences.hoverDelay),
+                                   fitting: [SettingsFormat.hoverDelay(Preferences.hoverDelayRange.lowerBound),
+                                             SettingsFormat.hoverDelay(Preferences.hoverDelayRange.upperBound)]) {
+                        StepSlider(hoverDelay, in: Preferences.hoverDelayRange, step: 0.01)
                     }
                 }
                 .disabled(!preferences.openOnHover)
                 LabeledContent {
-                    HStack {
-                        Slider(value: animationDuration, in: Motion.durationRange)
-                            .labelsHidden()
-                        ReservedWidthText(SettingsFormat.hoverDelay(preferences.animationDuration),
-                                          fitting: [SettingsFormat.hoverDelay(Motion.durationRange.lowerBound),
-                                                    SettingsFormat.hoverDelay(Motion.durationRange.upperBound)])
-                            .foregroundStyle(.secondary)
+                    SliderValueRow(SettingsFormat.hoverDelay(preferences.animationDuration),
+                                   fitting: [SettingsFormat.hoverDelay(Motion.durationRange.lowerBound),
+                                             SettingsFormat.hoverDelay(Motion.durationRange.upperBound)]) {
+                        StepSlider(animationDuration, in: Motion.durationRange, step: 0.01)
                     }
                 } label: {
                     Text("Animation length")

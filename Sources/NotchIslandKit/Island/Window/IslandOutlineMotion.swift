@@ -27,6 +27,8 @@ import SwiftUI
 
     /// Frames per second of the precomputed path (the render server interpolates between them).
     static let frameRate: Double = 60
+    /// The outline's path animation on its shape layer.
+    static let animationKey = "outline"
     /// How long the mask outlives the hold, so the surface drawn at its presentation is on screen
     /// before the mask stops cutting the larger one.
     static let unmaskDelay: TimeInterval = 0.05
@@ -48,10 +50,19 @@ import SwiftUI
         let duration: TimeInterval
         /// SwiftUI moves this one, with the surface (`handOff`): no mask to take down.
         var isDrawnBySwiftUI = false
+        /// A timed or staggered open (`OpenCurve`) instead of `spring`, with the open's length.
+        var curve: (OpenCurve, Double, Bool)? = nil
 
         func state(at time: CFTimeInterval) -> (value: OutlineVector, velocity: OutlineVector)? {
             let t = time - start
             guard t < duration else { return nil }
+            if let (curve, length, closing) = curve {
+                let step = 1.0 / 240
+                let now = IslandOutlineMotion.sample(curve, length, closing, origin, delta, t)
+                var speed = IslandOutlineMotion.sample(curve, length, closing, origin, delta, t + step) - now
+                speed.scale(by: 1 / step)
+                return (now, speed)
+            }
             return (origin + spring.value(target: delta, initialVelocity: velocity, time: t),
                     spring.velocity(target: delta, initialVelocity: velocity, time: t))
         }
@@ -85,7 +96,12 @@ import SwiftUI
         let distance = delta.magnitudeSquared.squareRoot()
         guard distance > 0.1 || velocity.magnitudeSquared > 1 else { return nil }
 
-        let duration = min(
+        // Out of the notch and back into it, a timed or staggered curve when one is being tried
+        // (`OpenCurve`).
+        let tried = OpenCurve.current
+        let curve: (OpenCurve, Double, Bool)? = from.isOpen != to.isOpen && tried.bounce == nil
+            ? (tried, spring.duration, from.isOpen) : nil
+        let duration = curve.map { $0.0.length(for: $0.1, closing: $0.2) } ?? min(
             spring.settlingDuration(target: delta, initialVelocity: velocity,
                                     epsilon: max(distance * LeanSpring.settledFraction, 0.05)),
             spring.duration * 4
@@ -95,7 +111,14 @@ import SwiftUI
         outlines.reserveCapacity(count)
         for index in 0..<count {
             let t = min(Double(index) / Self.frameRate, duration)
-            let value = index == count - 1 ? origin + delta : origin + spring.value(target: delta, initialVelocity: velocity, time: t)
+            let value: OutlineVector
+            if index == count - 1 {
+                value = origin + delta
+            } else if let (kind, length, closing) = curve {
+                value = Self.sample(kind, length, closing, origin, delta, t)
+            } else {
+                value = origin + spring.value(target: delta, initialVelocity: velocity, time: t)
+            }
             outlines.append(value.outline)
         }
 
@@ -106,6 +129,20 @@ import SwiftUI
         // surface instead, where there is nothing to show, so the island lands without it.
         var covered = [origin.outline, start, end]
         if live != nil, let hold = model.island.surfaceHold { covered.append(hold.outline) }
+        // Out of the notch the overshoot is seen, as the iPhone's island lands (Dec 10), without the
+        // surface drawn larger for it: the render server stretches the surface (and everything on
+        // it) by as much as the outline passes the open one, about the island's top centre, and
+        // the mask and the content are drawn that much smaller, so the outline is exact. Nothing
+        // is redrawn when it lands (held at the peak and redrawn, Fade's glass clicked into place).
+        let growth = IslandPresentation.notchGrowth(from: from, to: to)
+        // A level banner out of a pill bounces too (`Motion.levelOpenSpring`): its overshoot is seen
+        // the same way.
+        let entersLevel = to.isLevelBanner && !from.isLevelBanner && !from.isOpen
+        let stretches: [Double]? = (growth == true || entersLevel) && LeanSpring.frozenTime == nil
+            ? outlines.map { max(1, Double($0.size.width / max(end.size.width, 1)),
+                                 Double($0.size.height / max(end.size.height, 1))) }
+            : nil
+        let stretching = stretches?.contains { $0 > 1.0005 } == true
         let tallest = covered.max { $0.size.height < $1.size.height } ?? end
         let size = CGSize(width: covered.map(\.size.width).max() ?? end.size.width,
                           height: covered.map(\.size.height).max() ?? end.size.height)
@@ -117,7 +154,7 @@ import SwiftUI
             presentation: to.isIdle ? from : to
         )
         flight = Flight(id: nextID, start: now, origin: origin, delta: delta, velocity: velocity,
-                        spring: spring, duration: duration)
+                        spring: spring, duration: duration, curve: curve)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -126,6 +163,11 @@ import SwiftUI
         shape.path = Self.path(outlines[count - 1])
         let animation = CAKeyframeAnimation(keyPath: "path")
         animation.values = outlines.map(Self.path)
+        // Settings' window clips to the outline itself, unstretched.
+        let outlineAnimation = animation.copy() as! CAKeyframeAnimation
+        if stretching, let stretches {
+            animation.values = zip(outlines, stretches).map { Self.path($0, shrunkBy: $1) }
+        }
         animation.keyTimes = (0..<count).map { NSNumber(value: min(Double($0) / Self.frameRate, duration) / max(duration, 0.001)) }
         animation.duration = duration
         animation.calculationMode = .linear
@@ -136,7 +178,11 @@ import SwiftUI
             animation.fillMode = .both
             animation.isRemovedOnCompletion = false
         }
-        shape.add(animation, forKey: "outline")
+        shape.add(animation, forKey: Self.animationKey)
+        outlineAnimation.keyTimes = animation.keyTimes
+        outlineAnimation.duration = duration
+        outlineAnimation.calculationMode = .linear
+        stretch(stretching ? stretches : nil, keyTimes: animation.keyTimes ?? [], duration: duration)
         // On a screen without a notch: the same move, fading out as it closes into the notch and in
         // as it comes out of it, in step with the outline (the share of the way left, or gone).
         let fades = model.metrics?.isPhysical == false && (to.isIdle || from.isIdle) && to != from
@@ -156,8 +202,20 @@ import SwiftUI
             mask.removeAnimation(forKey: "fade")
             mask.opacity = 1
         }
-        // Settings' own window over the island clips to the same outline (`SettingsWindow`).
-        SettingsWindow.current?.followOutline(animation, final: shape.path)
+        // Out of the notch and back into it, the content grows and shrinks with this very outline.
+        var track: IslandRevealMotion.Track?
+        if let growth {
+            track = IslandRevealMotion.Track(
+                start: now, duration: duration, keyTimes: animation.keyTimes ?? [],
+                widths: outlines.map { Double($0.size.width) },
+                openWidth: Double((growth ? end : start).size.width), opening: growth,
+                stretches: stretching ? stretches : nil, clock: shape)
+            track.map(IslandRevealMotion.shared.follow)
+        }
+        // Settings' own window over the island clips to the same outline (`SettingsWindow`), and its
+        // pages grow out of the notch and go back into it with it.
+        SettingsWindow.current?.followOutline(outlineAnimation, final: shape.path, clock: shape,
+                                              track: to.isSettings || from.isSettings ? track : nil)
         CATransaction.commit()
 
         unmasking.cancel()
@@ -185,7 +243,8 @@ import SwiftUI
         if let stage, stage.content.layer?.mask != nil {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            shape.removeAnimation(forKey: "outline")
+            shape.removeAnimation(forKey: Self.animationKey)
+            stage.content.layer?.removeAnimation(forKey: Self.stretchKey)
             mask.removeAnimation(forKey: "fade")
             mask.opacity = 1
             stage.content.layer?.mask = nil
@@ -224,9 +283,55 @@ import SwiftUI
         CATransaction.commit()
     }
 
+    /// `curve`'s outline `t` seconds into a move of `delta` from `origin`: the width by its own
+    /// share of the way, the height and the radii by theirs.
+    nonisolated static func sample(_ curve: OpenCurve, _ length: Double, _ closing: Bool, _ origin: OutlineVector,
+                                   _ delta: OutlineVector, _ t: Double) -> OutlineVector {
+        let p = curve.progress(at: t, duration: length, closing: closing)
+        return OutlineVector(width: origin.width + delta.width * p.width,
+                             height: origin.height + delta.height * p.height,
+                             bottomRadius: origin.bottomRadius + delta.bottomRadius * p.height,
+                             shoulderRadius: origin.shoulderRadius + delta.shoulderRadius * p.height,
+                             shoulderDrop: origin.shoulderDrop + delta.shoulderDrop * p.height)
+    }
+
     /// The outline with its top centre at the origin, y running down.
     static func path(_ outline: IslandOutline) -> CGPath {
         outline.path(in: CGRect(x: -0.5, y: 0, width: 1, height: 1)).cgPath
+    }
+
+    /// `path(outline)` drawn `stretch` times smaller about the top centre: inside the content
+    /// stretched that much, it is the outline itself.
+    static func path(_ outline: IslandOutline, shrunkBy stretch: Double) -> CGPath {
+        var scale = CGAffineTransform(scaleX: 1 / stretch, y: 1 / stretch)
+        return path(outline).copy(using: &scale) ?? path(outline)
+    }
+
+    static let stretchKey = "ni.stretch"
+
+    /// The window's content stretched about the island's top centre by `stretches` at `keyTimes`
+    /// (none: whatever stretch is on it goes). The last is 1: when it ends, nothing changes.
+    private func stretch(_ stretches: [Double]?, keyTimes: [NSNumber], duration: CFTimeInterval) {
+        guard let stage, let layer = stage.content.layer else { return }
+        layer.removeAnimation(forKey: Self.stretchKey)
+        guard let stretches else { return }
+        let bounds = layer.bounds
+        let anchor = CGPoint(x: bounds.minX + layer.anchorPoint.x * bounds.width,
+                             y: bounds.minY + layer.anchorPoint.y * bounds.height)
+        let top = CGPoint(x: bounds.midX, y: stage.isFlipped ? bounds.minY : bounds.maxY)
+        let dx = top.x - anchor.x, dy = top.y - anchor.y
+        let base = layer.transform
+        let animation = CAKeyframeAnimation(keyPath: "transform")
+        animation.values = stretches.map { s in
+            let about = CATransform3DConcat(
+                CATransform3DConcat(CATransform3DMakeTranslation(-dx, -dy, 0), CATransform3DMakeScale(s, s, 1)),
+                CATransform3DMakeTranslation(dx, dy, 0))
+            return NSValue(caTransform3D: CATransform3DConcat(about, base))
+        }
+        animation.keyTimes = keyTimes
+        animation.duration = duration
+        animation.calculationMode = .linear
+        layer.add(animation, forKey: Self.stretchKey)
     }
 }
 

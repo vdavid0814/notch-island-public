@@ -83,7 +83,11 @@ import Observation
     /// Recomputed from `metrics` and the preferences that size the island (scale, Siri's window,
     /// the panel) — at the size of the page the island shows (`size(of:)`); the window controller
     /// observes it to re-stage the panel when any changes, a page of another size too.
-    var layout: IslandLayout { layout(for: island.page) }
+    var layout: IslandLayout {
+        var layout = layout(for: island.page)
+        layout.shelfPreview = island.page == .shelf && shelf.preview != nil
+        return layout
+    }
 
     /// The island at `page`'s size: its own (`PageSize`), or every page's.
     func layout(for page: ExpandedPage) -> IslandLayout { layout(for: size(of: page)) }

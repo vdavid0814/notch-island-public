@@ -315,6 +315,31 @@ nonisolated enum IslandPresentation: Sendable, Equatable {
     /// strip up and end with the close spring.
     var isOpen: Bool { isExpanded || isAssistant || isSettings }
 
+    /// The volume or brightness banner (either style; not the one over macOS's own card, which
+    /// keeps that card's pace).
+    var isLevelBanner: Bool {
+        if case .banner(let kind) = self { return kind.levelKind != nil && !kind.isCovering }
+        return false
+    }
+
+    /// Grows out of the notch as the iPhone's island does (`IslandRevealMotion`): everything the
+    /// island shows (asked for, Dec 14) — but the level banner over macOS's own volume card, which
+    /// keeps that card's pace.
+    var growsFromNotch: Bool {
+        if case .banner(let kind) = self, kind.isCovering { return false }
+        return !isIdle
+    }
+
+    /// Whether the move from `from` to `to` grows out of the notch (true), draws back into it
+    /// (false), or neither (nil): its content scaled with the outline, blurred, with the bounce.
+    /// Opening the panel (or Siri, or Settings) from a pill or a banner grows too, closing it to
+    /// one draws back; between two pills or banners the island morphs.
+    static func notchGrowth(from: IslandPresentation, to: IslandPresentation) -> Bool? {
+        if (!from.isOpen && to.isOpen) || (!from.growsFromNotch && to.growsFromNotch) { return true }
+        if (from.isOpen && !to.isOpen) || (from.growsFromNotch && !to.growsFromNotch) { return false }
+        return nil
+    }
+
     /// Identity for content transitions. Changes with the kind of content on
     /// screen, never with the data inside it.
     var contentKey: String {

@@ -318,6 +318,7 @@ final class SettingsWindow: NSPanel {
         // frame the pages fade in.
         SettingsPresence.shared.isShown = true
         orderIn()
+        joinFlight()
     }
 
     /// Settings closed before it had grown: the prestaged window goes again.
@@ -343,12 +344,15 @@ final class SettingsWindow: NSPanel {
         ignoresMouseEvents = false
         orderingOut?.cancel()
         orderingOut = nil
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        outline.removeAnimation(forKey: "outline")
-        outline.path = Self.settingsPath(model.layout)
-        CATransaction.commit()
-        clipsToOutline(false)
+        // Shown while the island still grows: cut by its outline until it lands.
+        if !joinFlight() {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            outline.removeAnimation(forKey: "outline")
+            outline.path = Self.settingsPath(model.layout)
+            CATransaction.commit()
+            clipsToOutline(false)
+        }
         surface.show()
         orderIn()
         // Not made key: the island keeps the keyboard (Esc closes Settings from there), and this
@@ -400,8 +404,8 @@ final class SettingsWindow: NSPanel {
     }
 
     /// Settings closes: out of sight after `fade` (at once without), then ordered out.
-    func hide(fade: TimeInterval?) {
-        surface.hide(fade: fade)
+    func hide(fade: TimeInterval?, timing: CAMediaTimingFunction = CAMediaTimingFunction(name: .easeOut)) {
+        surface.hide(fade: fade, timing: timing)
         orderingOut?.cancel()
         // Its pictures stand still once it is out of sight, not in the frame the island starts
         // to shrink in.
@@ -446,8 +450,12 @@ final class SettingsWindow: NSPanel {
         }
     }
 
-    /// The island's outline moves (`IslandOutlineMotion`): the pages are cut by it too.
-    func followOutline(_ animation: CAKeyframeAnimation, final: CGPath?) {
+    /// The island's outline moves (`IslandOutlineMotion`): the pages are cut by it too. `clock`:
+    /// the island's outline layer, whose animation's start this one keeps.
+    /// `track`: Settings grows out of the notch or goes back into it (`IslandRevealMotion`).
+    func followOutline(_ animation: CAKeyframeAnimation, final: CGPath?, clock: CALayer? = nil,
+                       track: IslandRevealMotion.Track? = nil) {
+        flight = OutlineFlight(animation: animation, final: final, setUp: CACurrentMediaTime(), clock: clock, track: track)
         guard isVisible else { return }
         clipsToOutline(true)
         CATransaction.begin()
@@ -455,6 +463,64 @@ final class SettingsWindow: NSPanel {
         outline.path = final
         outline.add(animation, forKey: "outline")
         CATransaction.commit()
+        if let track, !track.opening { reveal(track) }
+    }
+
+    /// The pages scaled with the outline about the island's top centre, blurred, as the island's
+    /// own content is (`IslandRevealMotion`). This window is not stretched for the open's overshoot
+    /// as the island's is: the pages follow the outline's own widths.
+    private func reveal(_ track: IslandRevealMotion.Track) {
+        guard let layer = surface.layer else { return }
+        var own = track
+        own.stretches = nil
+        let anchor = CGPoint(x: root.bounds.midX, y: root.isFlipped ? root.bounds.minY : root.bounds.maxY)
+        IslandRevealMotion.shared.reveal(layer, about: anchor, along: own, length: model.preferences.animationDuration)
+    }
+
+    /// The island's latest outline move, which a window ordered in under it joins (`prestage`).
+    private struct OutlineFlight {
+        let animation: CAKeyframeAnimation
+        let final: CGPath?
+        let setUp: CFTimeInterval
+        weak var clock: CALayer?
+        var track: IslandRevealMotion.Track?
+
+        /// When it began, in media time: the island's own animation's start once committed.
+        var start: CFTimeInterval {
+            guard let clock, let running = clock.animation(forKey: IslandOutlineMotion.animationKey),
+                  running.beginTime > 0 else { return setUp }
+            return clock.convertTime(running.beginTime, to: nil)
+        }
+        var end: CFTimeInterval { start + animation.duration }
+    }
+
+    private var flight: OutlineFlight?
+    private let landing = DelayedAction()
+
+    /// Ordered in under a growth still under way: cut by the outline from where it has got to, and
+    /// by its own corners again once it has landed (`clipsToOutline`). False when none is under way.
+    @discardableResult private func joinFlight() -> Bool {
+        guard let flight, CACurrentMediaTime() < flight.end, model.island.presentation.isSettings else { return false }
+        let joined = flight.animation.copy() as! CAKeyframeAnimation
+        clipsToOutline(true)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        joined.beginTime = outline.convertTime(flight.start, from: nil)
+        outline.path = flight.final
+        outline.add(joined, forKey: "outline")
+        CATransaction.commit()
+        if let track = flight.track, track.opening { reveal(track) }
+        landing.schedule(after: flight.end - CACurrentMediaTime() + 0.02) { [weak self] in
+            guard let self, self.model.island.presentation.isSettings, self.isVisible,
+                  CACurrentMediaTime() >= (self.flight?.end ?? 0) else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.outline.removeAnimation(forKey: "outline")
+            self.outline.path = Self.settingsPath(self.model.layout)
+            CATransaction.commit()
+            self.clipsToOutline(false)
+        }
+        return true
     }
 
     /// The outline's top centre where the island's is: the window is the whole island.
@@ -462,6 +528,11 @@ final class SettingsWindow: NSPanel {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         clip.frame = root.bounds
+        // The path runs down from the island's top. The root's layer is flipped already (a
+        // flipped view): flipped once more, the outline was cut upwards from the window's bottom,
+        // and the pages showed below the growing island instead of in it (seen on video, Dec 14,
+        // once they joined the growth from its start).
+        clip.isGeometryFlipped = root.layer?.isGeometryFlipped != true
         outline.position = CGPoint(x: root.bounds.midX, y: 0)
         CATransaction.commit()
     }
@@ -557,6 +628,12 @@ final class SettingsWindow: NSPanel {
 
     override var canBecomeKey: Bool { isVisible && !isRehearsing }
     override var canBecomeMain: Bool { false }
+
+    /// AppKit's controls (switches, sliders, pop-ups) drawn as in the key window whether this one
+    /// is key or not. It is not made key as it opens (`show`), and AppKit drew every switch grey
+    /// until the first click in the window made it key, then in its colour (asked for, Dec 14,
+    /// screenshots). SwiftUI's own controls are told so by `appearsActive`; AppKit's ask the window.
+    @objc(_hasActiveControls) private func hasActiveControls() -> Bool { true }
 
     /// As the island's panel: app-level shortcuts would act on NotchIsland itself.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

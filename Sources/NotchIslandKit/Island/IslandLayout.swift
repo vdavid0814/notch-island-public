@@ -58,6 +58,9 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     var whatsNewRows = 2
     /// The open panel's width and board height (Settings ▸ Widgets ▸ Size).
     var panel = PanelLayout()
+    /// The shelf shows a file's preview under its files (Space on one): the panel is taller by
+    /// `shelfPreviewGap` + `shelfPreviewHeight` on the shelf page.
+    var shelfPreview = false
     /// The MacBook screen's own factor (`DisplayProfile`): 1 on the reference Mac and on any
     /// screen that is not a known MacBook panel.
     var display: CGFloat = 1
@@ -86,6 +89,32 @@ nonisolated struct IslandLayout: Sendable, Equatable {
         let screen = screen == .zero ? Self.fallbackScreen : screen
         return CGSize(width: screen.width - 2 * Self.settingsSideMargin,
                       height: (Self.expandedMaximumScreenShare * screen.height).rounded(.down))
+    }
+
+    /// The panel's own size, as the board's cells and the insets round them make it.
+    private var panelSize: CGSize {
+        // Exactly as large as its cells (`PanelLayout`'s pitch) and the insets round them, rounded
+        // so glass edges stay on the pixel grid; within the screen (`maximumExpandedSize`).
+        // At the reference gap: another gap changes the cells inside, not the panel.
+        let limit = maximumExpandedSize
+        let span = CGSize(width: CGFloat(panel.columns) * pitch - Self.referenceGap,
+                          height: CGFloat(panel.rows) * pitch - Self.referenceGap)
+        let width = (span.width + 2 * Self.boardSideInset).rounded()
+        let page = (Self.boardTopInset + span.height + Self.boardBottomInset).rounded()
+        return CGSize(width: min(width, limit.width),
+                      // The header band stays exactly the notch height.
+                      height: notch.height + min(page, limit.height - notch.height))
+    }
+
+    /// Between the shelf's buttons and the preview under them (the page's spacing).
+    static let shelfPreviewGap: CGFloat = 8
+
+    /// The shelf's preview (Space on a file): about three fifths of the panel's width high, as much
+    /// as the screen leaves under the panel.
+    var shelfPreviewHeight: CGFloat {
+        let panel = panelSize
+        let wanted = (panel.width * 0.6).rounded()
+        return max(0, min(wanted, maximumExpandedSize.height - panel.height - Self.shelfPreviewGap))
     }
 
     // MARK: The board
@@ -404,18 +433,11 @@ nonisolated struct IslandLayout: Sendable, Equatable {
             // In the look of How NotchIsland Works, narrower than Settings and as high as its rows.
             return CGSize(width: (size(for: .settings).width * Self.whatsNewWidthShare).rounded(),
                           height: (notch.height + Self.whatsNewAround + ReleaseNotes.cardsHeight(rows: whatsNewRows)).rounded())
+        case .expanded(.shelf) where shelfPreview:
+            let panel = panelSize
+            return CGSize(width: panel.width, height: panel.height + Self.shelfPreviewGap + shelfPreviewHeight)
         case .expanded:
-            // Exactly as large as its cells (`PanelLayout`'s pitch) and the insets round them, rounded
-            // so glass edges stay on the pixel grid; within the screen (`maximumExpandedSize`).
-            // At the reference gap: another gap changes the cells inside, not the panel.
-            let limit = maximumExpandedSize
-            let span = CGSize(width: CGFloat(panel.columns) * pitch - Self.referenceGap,
-                              height: CGFloat(panel.rows) * pitch - Self.referenceGap)
-            let width = (span.width + 2 * Self.boardSideInset).rounded()
-            let page = (Self.boardTopInset + span.height + Self.boardBottomInset).rounded()
-            return CGSize(width: min(width, limit.width),
-                          // The header band stays exactly the notch height.
-                          height: notch.height + min(page, limit.height - notch.height))
+            return panelSize
         case .settings:
             // On a known MacBook (`DisplayProfile`) Settings takes the share of the screen it takes
             // on the reference Mac (1180 × 740 of 1280 × 832): the same size on the screen, with

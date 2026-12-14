@@ -37,10 +37,29 @@ nonisolated enum AutoCloseDecision: Sendable, Equatable {
 /// (`BannerCenter.isHeld`): two writers would each undo the other's release and could leave a
 /// banner up forever.
 nonisolated enum BannerHold {
-    static func isHeld(hasBanner: Bool, isBannerShowing: Bool, isPointerInside: Bool, isInteracting: Bool) -> Bool {
+    /// `isLevel`: a volume or brightness card, which the pointer holds only on its slider
+    /// (`isPointerOnSlider`); anywhere else on it, it lingers instead (`lingers`).
+    static func isHeld(hasBanner: Bool, isBannerShowing: Bool, isPointerInside: Bool, isInteracting: Bool,
+                       isLevel: Bool = false, isPointerOnSlider: Bool = false) -> Bool {
         // A drag in progress holds whatever banner is current, also when it replaced the one the
         // slider belongs to; the pointer holds only a banner it is actually over.
-        hasBanner && (isInteracting || (isPointerInside && isBannerShowing))
+        hasBanner && (isInteracting || (isPointerInside && isBannerShowing && (!isLevel || isPointerOnSlider)))
+    }
+
+    /// A volume or brightness card with the pointer on it but not holding it: it goes
+    /// `BannerSchedule.cardLinger` later than its own time, and still by itself (asked for, Dec 14).
+    static func lingers(hasBanner: Bool, isBannerShowing: Bool, isPointerInside: Bool, isLevel: Bool) -> Bool {
+        hasBanner && isLevel && isBannerShowing && isPointerInside
+    }
+}
+
+nonisolated extension BannerKind {
+    /// Volume or brightness, in any of its looks.
+    var isLevel: Bool {
+        switch self {
+        case .level, .levelPill, .levelCovering: true
+        default: false
+        }
     }
 }
 
@@ -504,7 +523,8 @@ nonisolated extension BannerKind {
     private var pageSwipeFired = false
     private var lastPageSwipeEvent: TimeInterval = 0
     /// How far two fingers go sideways to turn a page.
-    static let pageSwipeDistance: CGFloat = 50
+    /// (The page follows the fingers this far before it clicks over: 60 felt early, Dec 14.)
+    static let pageSwipeDistance: CGFloat = 85
 
     /// Two fingers swiped sideways on the open panel turn its page, once per gesture, in the
     /// picker's order: to the left the next, to the right the one before (as the trackpad turns
@@ -518,23 +538,84 @@ nonisolated extension BannerKind {
             pageSwipeFired = false
         }
         lastPageSwipeEvent = event.timestamp
-        if event.phase == .ended || event.phase == .cancelled || !event.momentumPhase.isEmpty { return pageSwipeFired }
+        if event.phase == .ended || event.phase == .cancelled || !event.momentumPhase.isEmpty {
+            if !pageSwipeFired { PanelPageMotion.shared.releaseFingers() }
+            return pageSwipeFired
+        }
         // Mostly sideways only: an up-or-down scroll is left alone.
         guard abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return pageSwipeFired }
         let fingersRight = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
         pageSwipe += fingersRight
-        guard !pageSwipeFired, abs(pageSwipe) >= Self.pageSwipeDistance else { return true }
+        guard !pageSwipeFired else { return true }
+        guard abs(pageSwipe) >= Self.pageSwipeDistance else {
+            // Before it turns, the page follows the fingers (on the render server), and springs
+            // back should they stop short — also when no phase says so (`fingersLetGo`).
+            followFingers(travel: pageSwipe)
+            fingersLetGo.schedule(after: 0.25) { [weak self] in
+                guard let self, !self.pageSwipeFired else { return }
+                PanelPageMotion.shared.releaseFingers()
+            }
+            return true
+        }
         pageSwipeFired = true
-        turnPage(by: pageSwipe < 0 ? 1 : -1)
+        fingersLetGo.cancel()
+        if !turnPage(by: pageSwipe < 0 ? 1 : -1, bySwipe: true) { PanelPageMotion.shared.releaseFingers() }
         return true
     }
 
-    /// The page `step` away in the picker, if there is one (no wrapping round).
-    func turnPage(by step: Int) {
+    private var fingersLetGo = DelayedAction()
+
+    /// The shown page `travel` points along with the fingers, the page they bring in beside it
+    /// (where there is none, rubber-banded).
+    private func followFingers(travel: CGFloat) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let pages = model.pickerPages
-        guard let index = pages.firstIndex(of: model.panelPage), pages.indices.contains(index + step) else { return }
+        let page = model.panelPage
+        let factor = model.layout.factor
+        guard let index = pages.firstIndex(of: page) else { return }
+        // Fingers to the left bring in the next page, from the right.
+        let side: CGFloat = travel < 0 ? 1 : -1
+        let next = index + (travel < 0 ? 1 : -1)
+        guard travel != 0, pages.indices.contains(next) else {
+            PanelPageMotion.shared.followFingers(PageSlide.Swipe.follow(travel, scale: factor), page: page, peek: nil)
+            return
+        }
+        // It waits `PageSlide.distance` to its side of its place; seen a page's width from it.
+        let width = model.layout.size(for: .expanded(page)).width
+        let base = side * (width - PageSlide.distance * factor)
+        PanelPageMotion.shared.followFingers(travel, page: page, peek: .init(page: pages[next], base: base))
+    }
+
+    /// `demo/pageswipe`: the fingers' travel at a trackpad's pace (a frame at a time), then the
+    /// turn — or, `turns` false, short of it and back.
+    func simulatePageSwipe(next: Bool, turns: Bool) {
+        Task { @MainActor in
+            let sign: CGFloat = next ? -1 : 1
+            let steps = turns ? 15 : 9
+            for step in 1...steps {
+                followFingers(travel: sign * CGFloat(step) * 6)
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            if turns {
+                if !turnPage(by: next ? 1 : -1, bySwipe: true) { PanelPageMotion.shared.releaseFingers() }
+            } else {
+                PanelPageMotion.shared.releaseFingers()
+            }
+        }
+    }
+
+    /// The page `step` away in the picker, if there is one (no wrapping round); false if there is none.
+    @discardableResult func turnPage(by step: Int, bySwipe: Bool = false) -> Bool {
+        let pages = model.pickerPages
+        guard let index = pages.firstIndex(of: model.panelPage), pages.indices.contains(index + step) else { return false }
+        // The click first, with the turn it marks.
+        model.haptics.play(bySwipe ? .pageTurn : .tick)
+        PanelPageMotion.shared.isSwipeTurn = bySwipe
         model.island.show(pages[index + step])
-        model.haptics.play(.tick)
+        PanelPageMotion.shared.isSwipeTurn = false
+        // Where the items could not be found for the switch, they do not stay where the fingers had them.
+        PanelPageMotion.shared.releaseFingers()
+        return true
     }
 
     // MARK: Drag and drop
@@ -662,6 +743,7 @@ nonisolated extension BannerKind {
             _ = resolverInputs()
             _ = model.island.isPinned
             _ = model.island.isInteracting
+            _ = model.island.isOnLevelSlider
             _ = model.island.isMenuOpen
             _ = model.island.isDropTargeted
             // Only reconcile writes it; any other write is undone on the next turn.
@@ -710,13 +792,20 @@ nonisolated extension BannerKind {
         let presentation = island.presentation
 
         watchInteraction()
+        let isLevel = banners.current?.isLevel == true
         let hold = BannerHold.isHeld(
             hasBanner: banners.current != nil,
             isBannerShowing: presentation.isBanner,
             isPointerInside: pointerInside,
-            isInteracting: island.isInteracting
+            isInteracting: island.isInteracting,
+            isLevel: isLevel,
+            isPointerOnSlider: island.isOnLevelSlider
         )
         if banners.isHeld != hold { banners.isHeld = hold }
+        if BannerHold.lingers(hasBanner: banners.current != nil, isBannerShowing: presentation.isBanner,
+                              isPointerInside: pointerInside, isLevel: isLevel) {
+            banners.linger()
+        }
 
         // "Done" / "+1 min" end the finished state; the banner follows the timer.
         if banners.current == .timerFinished, !isCountdownFinished {

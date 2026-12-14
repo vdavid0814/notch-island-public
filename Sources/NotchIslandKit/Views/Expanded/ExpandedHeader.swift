@@ -412,8 +412,9 @@ struct BatteryIndicator: View {
     var color: Color?
 
     var body: some View {
-        // Smaller than the menu bar's, so it sits level with the symbols in the header buttons beside it.
-        BatteryGlyph(level: state.level, isCharging: state.isCharging, tint: state.tint, height: 9, color: color)
+        // The menu bar's battery exactly, 23 % smaller so it sits with the header's symbols (Dec 14, the user's word).
+        BatteryGlyph(level: state.level, isCharging: state.isCharging, isPluggedIn: state.isPluggedIn, tint: state.tint,
+                     height: 12 * 0.77, look: .menuBar, color: color)
     }
 }
 

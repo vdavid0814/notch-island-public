@@ -195,9 +195,12 @@ struct LevelRing: View {
                 .onChanged { drag in
                     if dragStart == nil {
                         dragStart = value
+                        SliderTicks.began()
                         onInteraction(true)
                     }
-                    set(((dragStart ?? value) - drag.translation.height / max(diameter * 2, 80)).clamped(to: 0...1))
+                    let new = ((dragStart ?? value) - drag.translation.height / max(diameter * 2, 80)).clamped(to: 0...1)
+                    // Every percent, settled and clicked as every slider's (`SliderTicks.settle`).
+                    if let settled = SliderTicks.settle(from: value, to: new, in: 0...1) { set(settled) }
                 }
                 .onEnded { _ in
                     dragStart = nil
@@ -205,7 +208,7 @@ struct LevelRing: View {
                 }
         )
         .accessibilityRepresentation {
-            Slider(value: Binding(get: { value }, set: set), in: 0...1)
+            Slider(value: Binding(get: { value }, set: { set($0) }).sliderTicks(in: 0...1), in: 0...1)
         }
     }
 }

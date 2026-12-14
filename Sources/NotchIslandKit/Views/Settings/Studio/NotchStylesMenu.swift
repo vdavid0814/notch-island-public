@@ -24,40 +24,12 @@ struct NotchStyleButtons: View {
             .help("Keep the whole island as it looks (every page's widgets, the top bar, the size, the surface and colour) as a style to open again")
             NotchStylesMenu()
         }
-        .buttonStyle(HeaderOutlineButtonStyle())
+        .settingsGlassButton()
         .fixedSize()
     }
 
-    /// Between the two, which are together as tall as the title and its line.
+    /// Between the two (the system's small glass buttons, `settingsGlassButton`).
     static let spacing: CGFloat = 4
-    static let height: CGFloat = 18
-}
-
-/// The page header's buttons: small, black, their edge a faint grey line.
-struct HeaderOutlineButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .labelStyle(HeaderLabelStyle())
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.white.opacity(0.9))
-            .padding(.horizontal, 10)
-            .frame(height: NotchStyleButtons.height)
-            .background(Capsule().fill(Color.black))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(configuration.isPressed ? 0.32 : 0.16), lineWidth: 1))
-            .contentShape(Capsule())
-            .opacity(isEnabled ? 1 : 0.5)
-    }
-}
-
-private struct HeaderLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon.font(.system(size: 10, weight: .medium))
-            configuration.title
-        }
-    }
 }
 
 /// Open Notch Styles: a button that grows into the list of the saved styles, down and to the left
@@ -128,7 +100,7 @@ struct HeaderMenuBox<Panel: View>: View {
             withAnimation(.spring(duration: 0.38, bounce: 0.08).delay(0.06)) { isOpen = false }
         }
         // Settings' own buttons on the list, not the header's.
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .buttonBorderShape(.capsule)
         .frame(width: width)
         .fixedSize(horizontal: false, vertical: true)

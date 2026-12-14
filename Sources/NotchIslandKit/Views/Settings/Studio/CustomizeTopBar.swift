@@ -255,7 +255,7 @@ struct CustomizeTopBar: View, Equatable {
                           : "The widget as it was before this editing, to compare")
                     .padding(.trailing, 2)
                     Button("Done", action: close)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .buttonBorderShape(.capsule)
                         .keyboardShortcut(.cancelAction)
                         .fixedSize()
@@ -290,6 +290,8 @@ struct CustomizeTopBar: View, Equatable {
                 .help("Where the picked part overlaps others: drawn under them, or over them")
             }
         }
+        // The system's Liquid Glass buttons, all of one size (Done its prominent one).
+        .buttonStyle(.glass)
         .controlSize(size)
     }
 

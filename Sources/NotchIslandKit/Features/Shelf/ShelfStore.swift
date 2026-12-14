@@ -19,6 +19,10 @@ import Observation
     /// not announce itself as an incoming drop.
     var isDraggingOut = false
 
+    /// The file previewed under the shelf (Space on it, `ShelfPreview`); the panel is taller while
+    /// one is. Not kept across launches.
+    var preview: ShelfItem.ID?
+
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var bookmarks: [ShelfItem.ID: Data] = [:]
     /// The last AirDrop service, held until the next one replaces it: the service is not
@@ -60,6 +64,7 @@ import Observation
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         let item = items.remove(at: index)
         bookmarks[id] = nil
+        if preview == id { preview = nil }
         ShelfFiles.deleteIfMade(item.url)
         persist()
     }
@@ -74,6 +79,7 @@ import Observation
         items.forEach { ShelfFiles.deleteIfMade($0.url) }
         items.removeAll()
         bookmarks.removeAll()
+        preview = nil
         persist()
     }
 

@@ -139,10 +139,10 @@ struct RulerPartsPanel: View {
                 let size = style.size ?? Double(RulerUnitName.points(markerSize: room.marker))
                 HStack(spacing: 8) {
                     Text("Size").font(.callout)
-                    Slider(value: Binding(get: { size }, set: { new in
+                    StepSlider(Binding(get: { size }, set: { new in
                         let points = new.rounded()
                         if points != size { updateText { $0.size = points } }
-                    }), in: TextStyle.sizes) { Text("Size") }
+                    }), in: TextStyle.sizes, step: 1) { Text("Size") }
                     .labelsHidden()
                     .tint(Color.islandAccent)
                     ReservedWidthText("\(Int(size)) pt", fitting: ["48 pt"])

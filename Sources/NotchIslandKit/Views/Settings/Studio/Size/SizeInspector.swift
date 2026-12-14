@@ -27,10 +27,10 @@ struct SizeInspector: View {
                     VStack(spacing: 8) {
                         SliderRow(title: "Size", value: "\(Int(panel.cell)) pt",
                                   widest: "\(Int(PanelSettings.cellRange.upperBound)) pt") {
-                            Slider(value: Binding(get: { panel.cell }, set: { new in
+                            StepSlider(Binding(get: { panel.cell }, set: { new in
                                 let room = cellRoom ?? BoardSizing.board(model.studioLayout)
                                 draft(BoardSizing.dividing(room, into: new.rounded(), from: panel, layout: model.studioLayout))
-                            }), in: PanelSettings.cellRange) { editing in
+                            }), in: PanelSettings.cellRange, step: 1) { editing in
                                 cellRoom = editing ? BoardSizing.board(model.studioLayout) : nil
                                 if !editing { commit() }
                             } label: { Text("Cell size") }
@@ -39,9 +39,9 @@ struct SizeInspector: View {
                         let gaps = BoardSizing.gapRange(gapBase ?? panel)
                         SliderRow(title: "Gap", value: "\(Int(panel.gap)) pt",
                                   widest: "\(Int(PanelSettings.gapRange.upperBound)) pt") {
-                            Slider(value: Binding(get: { min(max(panel.gap, gaps.lowerBound), gaps.upperBound) }, set: { new in
+                            StepSlider(Binding(get: { min(max(panel.gap, gaps.lowerBound), gaps.upperBound) }, set: { new in
                                 draft(BoardSizing.withGap(new, gapBase ?? panel))
-                            }), in: gaps) { editing in
+                            }), in: gaps, step: 1) { editing in
                                 gapBase = editing ? panel : nil
                                 if !editing { commit() }
                             } label: { Text("Gap") }
@@ -85,7 +85,7 @@ struct SizeInspector: View {
                 } label: {
                     Label("Reset Size", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .tint(.red)
                 .disabled(!model.pageHasOwnSize)
                 .help("This page back at the size every page has")
@@ -119,7 +119,7 @@ struct SizeInspector: View {
                     } label: {
                         Label("Apply to All Pages", systemImage: "square.on.square").lineLimit(1).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(.blue)
                     .disabled(!model.pagesDifferInSize)
                     .help("Every page of the panel at this page's size: its cells, the gap and its ready-made size")
@@ -138,10 +138,12 @@ struct SizeInspector: View {
     /// Columns or rows, one at a time: added or taken away at both sides (columns) or the bottom.
     private func countRow(_ title: String, value: Int, range: ClosedRange<Int>, unit: String,
                           with: @escaping (Int) -> PanelSettings) -> some View {
-        SliderRow(title: title, value: "\(value) \(unit)", widest: "\(range.upperBound) \(unit)") {
-            Slider(value: Binding(get: { Double(min(max(value, range.lowerBound), range.upperBound)) }, set: { new in
+        let bounds = Double(range.lowerBound)...Double(max(range.upperBound, range.lowerBound + 1))
+        let shown = Double(min(max(value, range.lowerBound), range.upperBound))
+        return SliderRow(title: title, value: "\(value) \(unit)", widest: "\(range.upperBound) \(unit)") {
+            StepSlider(Binding(get: { shown }, set: { new in
                 draft(with(Int(new.rounded())))
-            }), in: Double(range.lowerBound)...Double(max(range.upperBound, range.lowerBound + 1)), step: 1) { editing in
+            }), in: bounds, step: 1) { editing in
                 if !editing { commit() }
             } label: { Text(title) }
         }
@@ -150,7 +152,7 @@ struct SizeInspector: View {
     /// The stage follows the slider; nothing is stored until it is let go.
     private func draft(_ panel: PanelSettings) {
         guard model.studio.draft?.panel != panel else { return }
-        SnapTick.perform()
+        // The click comes from the slider, at each of its steps (`Slider(ticking:)`).
         model.studio.draft = StudioDraft(panel: panel)
     }
 
@@ -237,6 +239,7 @@ struct ReadyMadePanel: View {
                 Spacer(minLength: 12)
                 Button("Done", action: close)
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .controlSize(.small)
             }

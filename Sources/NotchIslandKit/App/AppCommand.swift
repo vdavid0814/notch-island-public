@@ -9,6 +9,11 @@ nonisolated enum PictureActivity: String, Sendable, CaseIterable {
 
 nonisolated enum DemoCommand: Sendable, Equatable {
     case media, charging, unplug, low, volume(Double), brightness(Double), timerDone, drop, shelf, reset
+    /// The shelf's preview of its file at this index (as Space on it); nil closes it.
+    case shelfPreview(Int?)
+    /// Two fingers swiped sideways over the open panel, without the trackpad (`demo/pageswipe?dir=next|back`,
+    /// `&short=1` stops before the page turns).
+    case pageSwipe(next: Bool, turns: Bool)
     /// A volume change from outside the keys (an AirPods stem swipe): the island lies on macOS's card
     /// or runs out to it, without macOS's card or the real volume.
     case volumeCard(Double)
@@ -76,6 +81,8 @@ nonisolated enum DemoCommand: Sendable, Equatable {
     /// Holds every island spring this long after its start (nil: runs them again), so single frames
     /// of a transition can be compared.
     case freeze(TimeInterval?)
+    /// The opening's curve being tried (`demo/opencurve?name=easeOut`, `OpenCurve`; no name: the shipped one).
+    case openCurve(OpenCurve)
     /// The banner and landing outline of a window dragged to the notch (`demo/anchortarget[?on=0]`).
     case anchorTarget(Bool)
     /// The island as while the screen is recorded, without recording (`demo/recording[?on=0]`).
@@ -178,7 +185,7 @@ nonisolated enum AppCommand: Sendable, Equatable {
     ///     customize   widget/<kind>|<id>   siri   diagnostics/send   diagnostics/baseline
     ///     media/play|pause|toggle|next|previous
     ///     timer[?minutes=N]   timer/cancel   stopwatch   fans/remove-helper   whatsnew[/details?topic=…]
-    ///     demo/media|charging|unplug|low|timerdone|drop|shelf|reset
+    ///     demo/media|charging|unplug|low|timerdone|drop|shelf|shelfpreview[?index=]|pageswipe[?dir=next|back&short=1]|reset
     ///     demo/volume[?level=0…1]   demo/brightness[?level=0…1]
     ///     demo/hover[?inside=1|0]   demo/state   demo/surface?style=smoked|black|fade   demo/airpods
     ///     demo/freeze[?t=seconds]   demo/anchortarget[?on=0]   demo/picture?style=…&size=…|on=0
@@ -260,6 +267,8 @@ nonisolated enum AppCommand: Sendable, Equatable {
         case "demo/timerdone": return .demo(.timerDone)
         case "demo/drop": return .demo(.drop)
         case "demo/shelf": return .demo(.shelf)
+        case "demo/shelfpreview": return .demo(.shelfPreview(query["index"].flatMap { Int($0) }))
+        case "demo/pageswipe": return .demo(.pageSwipe(next: query["dir"] != "back", turns: query["short"] != "1"))
         case "demo/reset": return .demo(.reset)
         case "demo/volume":
             return level(query["level"], default: defaultDemoVolume).map { .demo(query["external"] == "1" ? .volumeCard($0) : .volume($0)) }
@@ -336,6 +345,9 @@ nonisolated enum AppCommand: Sendable, Equatable {
             }
             guard let scale = query["size"].flatMap(IslandScale.init(rawValue:)) else { return nil }
             return .demo(.picture(desktop, style, scale))
+        case "demo/opencurve":
+            guard let name = query["name"], !name.isEmpty else { return .demo(.openCurve(.standard)) }
+            return OpenCurve(rawValue: name).map { .demo(.openCurve($0)) }
         case "demo/freeze":
             guard let raw = query["t"] else { return .demo(.freeze(nil)) }
             guard let time = TimeInterval(raw), time >= 0 else { return nil }

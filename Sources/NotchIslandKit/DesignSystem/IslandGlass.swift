@@ -787,17 +787,60 @@ nonisolated private struct NotchBandStrip: Shape {
     private static let step: CGFloat = 3
 
     func path(in rect: CGRect) -> Path {
-        let count = max(Int((rect.width / Self.step).rounded(.up)), 1)
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        for index in (0...count).reversed() {
-            let x = rect.minX + rect.width * CGFloat(index) / CGFloat(count)
-            let y = profile.y(at: x, in: rect) + profile.fade(at: x, in: rect) * (at - 0.5)
-            path.addLine(to: CGPoint(x: x, y: rect.minY + y))
+        let arc = NotchBandArc.shared.samples(profile, rect, step: Self.step)
+        let shift = at - 0.5
+        var points = [CGPoint]()
+        points.reserveCapacity(arc.xs.count + 2)
+        points.append(CGPoint(x: rect.minX, y: rect.minY))
+        points.append(CGPoint(x: rect.maxX, y: rect.minY))
+        var index = arc.xs.count - 1
+        while index >= 0 {
+            points.append(CGPoint(x: arc.xs[index], y: rect.minY + arc.ys[index] + arc.fades[index] * shift))
+            index -= 1
         }
+        var path = Path()
+        path.addLines(points)
         path.closeSubpath()
         return path
+    }
+}
+
+/// The band's arc and ease along its width, worked out once for all of `IslandNotchBand`'s 65 strips
+/// (each only shifts it): worked out by each strip, every frame of an island SwiftUI grows (Spotlight
+/// into its app gallery) spent ~25 ms in it, ~75 ms a growth (sampled, Dec 11).
+nonisolated private final class NotchBandArc: @unchecked Sendable {
+    static let shared = NotchBandArc()
+
+    struct Samples {
+        var xs: [CGFloat] = []
+        var ys: [CGFloat] = []
+        var fades: [CGFloat] = []
+    }
+
+    private let lock = NSLock()
+    private var profile: NotchBandProfile?
+    private var rect = CGRect.null
+    private var cached = Samples()
+
+    func samples(_ profile: NotchBandProfile, _ rect: CGRect, step: CGFloat) -> Samples {
+        lock.lock()
+        defer { lock.unlock() }
+        if profile == self.profile, rect == self.rect { return cached }
+        let count = max(Int((rect.width / step).rounded(.up)), 1)
+        var samples = Samples()
+        samples.xs.reserveCapacity(count + 1)
+        samples.ys.reserveCapacity(count + 1)
+        samples.fades.reserveCapacity(count + 1)
+        for index in 0...count {
+            let x = rect.minX + rect.width * CGFloat(index) / CGFloat(count)
+            samples.xs.append(x)
+            samples.ys.append(profile.y(at: x, in: rect))
+            samples.fades.append(profile.fade(at: x, in: rect))
+        }
+        self.profile = profile
+        self.rect = rect
+        cached = samples
+        return samples
     }
 }
 

@@ -168,7 +168,7 @@ struct PermissionsSection: View {
             HStack(spacing: 8) {
                 if !row.status.isAllowed {
                     Button(row.status == .notAsked ? "Allow…" : "Open System Settings") { allow(row.kind) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 } else {
                     Button("Open System Settings") { row.kind.openSettings() }
                 }

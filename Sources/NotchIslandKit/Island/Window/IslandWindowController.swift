@@ -162,6 +162,13 @@ import SwiftUI
                 self.prepareSettings(after: .seconds(1), preparation: preparation)
                 return
             }
+            // Not while the user may be on the way to the island: a step is one turn the main
+            // thread cannot leave (the General page alone ~530 ms at background quality of service),
+            // and an opening asked for meanwhile waited for its end (~0.3 s, traced, Dec 10).
+            guard !self.userMayReachIsland(metrics) else {
+                self.prepareSettings(after: .milliseconds(500), preparation: preparation)
+                return
+            }
             // The step in a turn of its own with the thread at background quality of service
             // (`lowPowerTurn`). Run from here — a task's job runs at the task's priority whatever
             // the thread's is — the pages were built on a performance core: Activity Monitor
@@ -199,6 +206,22 @@ import SwiftUI
             }
         }
     }
+
+    /// Any input a moment ago (the pointer, a scroll, a key, a modifier, a media key), or the
+    /// pointer resting near the notch: an opening (a hover, ⌘Space, a volume key's banner) may be
+    /// asked for within a preparation step's length, so none starts now.
+    private func userMayReachIsland(_ metrics: NotchMetrics) -> Bool {
+        // kCGAnyInputEventType.
+        let anyInput = CGEventType(rawValue: ~0) ?? .null
+        if CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) < Self.quietBeforeStep {
+            return true
+        }
+        let near = metrics.notchRect.insetBy(dx: -320, dy: -160)
+        return near.contains(NSEvent.mouseLocation)
+    }
+
+    /// How long the Mac has to have had no input before a preparation step starts.
+    static let quietBeforeStep: TimeInterval = 1.5
 
     func stop() {
         guard isStarted else { return }
@@ -504,12 +527,24 @@ import SwiftUI
             model.island.startsPageMotion = { [model] from, to in
                 // As `ExpandedView` lays the pages out: the incoming one waits on its side of the
                 // shown one in the picker's order, and under Reduce Motion in its place.
+                let isSwipe = PanelPageMotion.shared.isSwipeTurn
+                PanelPageMotion.shared.isSwipeTurn = false
                 if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                     return PanelPageMotion.shared.begin(duration: PageSlide.reducedDuration,
                                                         timing: CAMediaTimingFunction(name: .easeOut), glide: 0)
                 }
                 let order = model.pickerPages
                 let side: CGFloat = (order.firstIndex(of: to) ?? 0) >= (order.firstIndex(of: from) ?? 0) ? 1 : -1
+                if isSwipe {
+                    // Two fingers turned it: a page's width, both pages seen (`PageSlide.Swipe`).
+                    let curve = PageSlide.curve
+                    return PanelPageMotion.shared.begin(
+                        duration: PageSlide.duration,
+                        timing: CAMediaTimingFunction(controlPoints: Float(curve.0), Float(curve.1), Float(curve.2), Float(curve.3)),
+                        glide: side * PageSlide.distance * model.layout.factor,
+                        carousel: .init(from: from, to: to, side: side, width: model.layout.size(for: .expanded(from)).width,
+                                        spring: PageSlide.Swipe.spring))
+                }
                 let curve = PageSlide.curve
                 return PanelPageMotion.shared.begin(duration: PageSlide.duration,
                                                     timing: CAMediaTimingFunction(controlPoints: Float(curve.0), Float(curve.1),
@@ -561,9 +596,10 @@ import SwiftUI
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               !from.isSettings, !to.isSettings else { return }
         let duration = model.preferences.animationDuration
-        if (!from.isOpen && to.isOpen) || (to.isAssistant && !from.isAssistant) {
+        let growth = IslandPresentation.notchGrowth(from: from, to: to)
+        if growth == true || (to.isAssistant && !from.isAssistant) {
             IslandRevealMotion.shared.open(duration: duration)
-        } else if from.isOpen, !to.isOpen {
+        } else if growth == false {
             IslandRevealMotion.shared.close(duration: duration)
         }
     }
@@ -694,6 +730,11 @@ import SwiftUI
             let path = NSTemporaryDirectory() + "ni-layers.txt"
             try? LayerDump.describe(root).write(toFile: path, atomically: true, encoding: .utf8)
             Log.window.notice("state: layer tree in \(path, privacy: .public)")
+        }
+        if let root = SettingsWindow.current?.contentView?.layer {
+            let path = NSTemporaryDirectory() + "ni-settings-layers.txt"
+            try? LayerDump.describe(root).write(toFile: path, atomically: true, encoding: .utf8)
+            Log.window.notice("state: Settings' layer tree in \(path, privacy: .public)")
         }
     }
 

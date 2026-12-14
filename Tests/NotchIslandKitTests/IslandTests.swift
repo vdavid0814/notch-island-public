@@ -406,9 +406,30 @@ import Testing
         #expect(Motion.animation(from: .expanded(.home), to: .compact(.nowPlaying), reduceMotion: false) == Motion.close)
         #expect(Motion.animation(from: .expanded(.timer), to: .idle, reduceMotion: false) == Motion.close)
         #expect(Motion.animation(from: .expanded(.home), to: .expanded(.shelf), reduceMotion: false) == Motion.content)
-        #expect(Motion.animation(from: .idle, to: .compact(.timer), reduceMotion: false) == Motion.morph)
-        #expect(Motion.animation(from: .compact(.timer), to: .banner(.level(.volume)), reduceMotion: false) == Motion.morph)
-        #expect(Motion.animation(from: .banner(.timerFinished), to: .idle, reduceMotion: false) == Motion.morph)
+        // Every pill and banner comes out of the notch and goes back into it as the panel does;
+        // between two of them the island morphs.
+        #expect(Motion.animation(from: .idle, to: .compact(.timer), reduceMotion: false) == Motion.open)
+        // Volume and brightness bounce in livelier, out of the notch or a pill, and leave as the panel closes.
+        #expect(Motion.animation(from: .compact(.timer), to: .banner(.level(.volume)), reduceMotion: false) == .lean(Motion.levelOpenSpring()))
+        #expect(Motion.animation(from: .idle, to: .banner(.levelPill(.brightness)), reduceMotion: false) == .lean(Motion.levelOpenSpring()))
+        #expect(Motion.animation(from: .banner(.level(.volume)), to: .compact(.nowPlaying), reduceMotion: false) == Motion.close)
+        #expect(Motion.animation(from: .idle, to: .banner(.levelCovering(.volume)), reduceMotion: false) == .lean(Motion.systemCardSpring))
+        #expect(Motion.animation(from: .banner(.level(.brightness)), to: .idle, reduceMotion: false) == Motion.close)
+        #expect(Motion.animation(from: .banner(.level(.volume)), to: .banner(.level(.brightness)), reduceMotion: false) == Motion.morph)
+        #expect(Motion.animation(from: .banner(.timerFinished), to: .idle, reduceMotion: false) == Motion.close)
+    }
+
+    @Test func growthOutOfTheNotch() {
+        #expect(IslandPresentation.notchGrowth(from: .idle, to: .banner(.level(.volume))) == true)
+        #expect(IslandPresentation.notchGrowth(from: .banner(.levelPill(.brightness)), to: .compact(.nowPlaying)) == nil)
+        #expect(IslandPresentation.notchGrowth(from: .compact(.nowPlaying), to: .idle) == false)
+        #expect(IslandPresentation.notchGrowth(from: .idle, to: .banner(.power(.connected))) == true)
+        #expect(IslandPresentation.notchGrowth(from: .banner(.level(.volume)), to: .expanded(.home)) == true)
+        #expect(IslandPresentation.notchGrowth(from: .banner(.level(.volume)), to: .banner(.level(.brightness))) == nil)
+        #expect(IslandPresentation.notchGrowth(from: .idle, to: .settings) == true)
+        #expect(IslandPresentation.notchGrowth(from: .settings, to: .idle) == false)
+        // Over macOS's own volume card it keeps that card's pace.
+        #expect(IslandPresentation.notchGrowth(from: .idle, to: .banner(.levelCovering(.volume))) == nil)
     }
 
     @Test func reduceMotionAlwaysFades() {
@@ -437,10 +458,31 @@ import Testing
 
     @Test func animationLengthFollowsThePreference() {
         #expect(Motion.animation(from: .idle, to: .expanded(.home), reduceMotion: false, duration: 1.0)
-            == .lean(Motion.openSpring(duration: 1.0)))
+            == .lean(Motion.notchOpenSpring(duration: 1.0)))
         #expect(Motion.animation(from: .expanded(.home), to: .idle, reduceMotion: false, duration: 1.0)
-            == .lean(Motion.closeSpring(duration: 1.0)))
+            == .lean(Motion.notchCloseSpring(duration: 1.0)))
         #expect(Motion.animation(from: .idle, to: .expanded(.home), reduceMotion: true, duration: 1.0) == Motion.reduced)
+    }
+
+    /// Bounce (Settings ▸ General): 80 % is the standard spring, 0 % none, 100 % overshoots a fifth
+    /// further than the standard and no more, and the overshoot grows steadily in between.
+    @Test func openBounceLevels() {
+        #expect(abs(Motion.openBounce(level: Motion.defaultBounceLevel) - Motion.standardOpenBounce) < 1e-9)
+        #expect(Motion.openBounce(level: 0) == 0)
+        let standard = Motion.overshoot(bounce: Motion.standardOpenBounce)
+        #expect(abs(Motion.overshoot(bounce: Motion.openBounce(level: 1)) - standard * 1.2) < 1e-9)
+        #expect(abs(Motion.overshoot(bounce: Motion.openBounce(level: 0.4)) - standard * 0.5) < 1e-9)
+        let levels = stride(from: 0.0, through: 1.0, by: 0.05).map { Motion.openBounce(level: $0) }
+        #expect(zip(levels, levels.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(Motion.openBounce(level: 7) == Motion.openBounce(level: 1))
+        // Volume and brightness: 2.5 times the overshoot, following the same slider.
+        #expect(Motion.openBounce(level: 0, overshootScale: Motion.levelOvershootScale) == 0)
+        #expect(abs(Motion.overshoot(bounce: Motion.levelOpenSpring(bounceLevel: 0.8).bounce)
+                    - standard * Motion.levelOvershootScale) < 1e-6)
+        #expect(Motion.levelOpenSpring(bounceLevel: 1).bounce > Motion.levelOpenSpring(bounceLevel: 0.8).bounce)
+        // The picture's spring is the island's own.
+        #expect(Motion.notchOpenSpring(duration: 0.5, bounceLevel: 0.3)
+            == Spring(duration: 0.5, bounce: Motion.openBounce(level: 0.3)))
     }
 
     /// The lean spring ends long before SwiftUI's own (which ran a 0.3 s close for 1.4 s), yet only

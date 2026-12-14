@@ -219,10 +219,10 @@ struct ButtonSymbolPanel: View {
             }
             HStack(spacing: 8) {
                 Text("Size").font(.callout)
-                Slider(value: Binding(get: { look.iconScale }, set: { new in
+                StepSlider(Binding(get: { look.iconScale }, set: { new in
                     let snapped = (new * 20).rounded() / 20
                     if snapped != look.iconScale { updateLook(id) { $0.iconScale = snapped } }
-                }), in: look.iconScaleRange) { Text("Size") }
+                }), in: look.iconScaleRange, step: 0.05) { Text("Size") }
                 .labelsHidden()
                 .tint(Color.islandAccent)
                 ReservedWidthText(look.iconScale.formatted(.percent.precision(.fractionLength(0))),

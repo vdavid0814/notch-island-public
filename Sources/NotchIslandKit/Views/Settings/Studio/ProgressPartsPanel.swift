@@ -408,10 +408,10 @@ struct ProgressPartsPanel: View {
                     let size = min(widget.textStyle(of: text).size ?? Double(basePoints(part)), sizes.upperBound)
                     HStack(spacing: 8) {
                         Text("Size").font(.callout)
-                        Slider(value: Binding(get: { size }, set: { new in
+                        StepSlider(Binding(get: { size }, set: { new in
                             let points = new.rounded()
                             if points != size { updateText(text) { $0.size = points } }
-                        }), in: sizes) { Text("Size") }
+                        }), in: sizes, step: 1) { Text("Size") }
                         .labelsHidden()
                         .tint(Color.islandAccent)
                         ReservedWidthText("\(Int(size)) pt", fitting: ["48 pt"])
@@ -452,10 +452,10 @@ struct ProgressPartsPanel: View {
                         set: @escaping (Double) -> Void) -> some View {
         HStack(spacing: 8) {
             Text(title).font(.callout)
-            Slider(value: Binding(get: { value }, set: { new in
+            StepSlider(Binding(get: { value }, set: { new in
                 let snapped = (new * 20).rounded() / 20
                 if snapped != value { set(snapped) }
-            }), in: range) { Text(title) }
+            }), in: range, step: 0.05) { Text(title) }
             .labelsHidden()
             .tint(Color.islandAccent)
             ReservedWidthText(value.formatted(.percent.precision(.fractionLength(0))),

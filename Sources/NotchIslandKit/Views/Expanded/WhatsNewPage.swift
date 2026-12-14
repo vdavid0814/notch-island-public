@@ -58,6 +58,7 @@ struct WhatsNewContent: View {
     let close: () -> Void
 
     @Environment(AppModel.self) private var model
+    @Environment(\.islandGlassStyle) private var glassStyle
 
     var body: some View {
         let notes = ReleaseNotes.current
@@ -75,6 +76,13 @@ struct WhatsNewContent: View {
             } else {
                 WhatsNewHighlights(notes: notes, more: { show(details: true) }, close: close)
                     .transition(.opacity)
+            }
+        }
+        // Keep the glass visible while separating the notes from text in the window behind them.
+        // The panel clips this shade to the island, including the margins outside the cards.
+        .background {
+            if !solidGround && glassStyle == .liquidGlass {
+                Color.black.opacity(0.36).padding(-40)
             }
         }
     }

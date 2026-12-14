@@ -594,7 +594,7 @@ struct FanDial: View {
         .frame(width: diameter, height: diameter)
         .accessibilityElement(children: .contain)
         .accessibilityRepresentation {
-            Slider(value: Binding(get: { knob }, set: set), in: 0...1) { Text("Fan speed") }
+            Slider(value: Binding(get: { knob }, set: { set($0) }).sliderTicks(in: 0...1), in: 0...1) { Text("Fan speed") }
         }
     }
 
@@ -641,13 +641,21 @@ struct FanDial: View {
     private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { drag in
-                if dragged == nil { onInteraction(true) }
+                if dragged == nil {
+                    SliderTicks.began()
+                    onInteraction(true)
+                }
                 // The arc's own middle, where its look moved it.
                 let center = CGPoint(x: diameter / 2 + look.barOffset.x, y: diameter / 2 + look.barOffset.y)
                 let fraction = Self.fraction(at: drag.location, center: center, previous: dragged)
-                guard fraction != dragged else { return }
-                dragged = fraction
-                set(fraction)
+                // Every percent, settled and clicked as every slider's (`SliderTicks.settle`).
+                let current = dragged ?? held ?? fans.first.map { $0.fraction(of: $0.rpm) } ?? 0
+                guard let settled = SliderTicks.settle(from: current, to: fraction, in: 0...1) else {
+                    if dragged == nil { dragged = current }
+                    return
+                }
+                dragged = settled
+                set(settled)
             }
             .onEnded { _ in
                 dragged = nil

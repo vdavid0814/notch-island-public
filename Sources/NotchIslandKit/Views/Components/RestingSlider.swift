@@ -29,30 +29,37 @@ struct RestingSlider: View {
         let isLive = renderMode == .live && (isHovered || isEditing || controlSize != .regular)
         ZStack {
             if isLive {
-                Slider(value: Binding(get: { value }, set: set), in: 0...1) {
-                    label
-                } onEditingChanged: { editing in
+                // Every slider's steps, settling and click (`StepSlider`): here every percent.
+                StepSlider(Binding(get: { value }, set: set), in: 0...1, step: nil) { editing in
                     isEditing = editing
                     onEditingChanged(editing)
+                } label: {
+                    label
                 }
-                .labelsHidden()
                 // The theme's colour, as the picture's: left untinted, the native control took the
                 // system's accent — the Minimal volume and brightness lines (never a picture) and a
                 // slider under the pointer were blue whatever the theme.
-                .tint(sliderFill ?? SliderPicture.accent(colorScheme))
+                .environment(\.sliderFill, sliderFill ?? SliderPicture.accent(colorScheme))
             } else {
                 SliderPicture(value: value, height: renderMode == .canvas ? SliderPicture.nativeHeight(controlSize) : SliderPicture.height,
-                              set: set, onEditingChanged: { editing in
+                              set: ticking, onEditingChanged: { editing in
+                    if editing { SliderTicks.began() }
                     isEditing = editing
                     onEditingChanged(editing)
                 })
                 .accessibilityRepresentation {
-                    Slider(value: Binding(get: { value }, set: set), in: 0...1) { label }
+                    Slider(value: Binding(get: { value }, set: ticking), in: 0...1) { label }
                 }
             }
         }
         .disabled(!isEnabled)
         .onHover { isHovered = $0 }
+    }
+
+    /// The picture dragged: the value of the percent it settles on, with the click, as the live
+    /// slider's (`SliderTicks.settle`).
+    private func ticking(_ new: Double) {
+        if let settled = SliderTicks.settle(from: value, to: new, in: 0...1) { set(settled) }
     }
 }
 

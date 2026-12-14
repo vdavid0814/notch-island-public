@@ -9,7 +9,7 @@ events, volume/brightness and dropped files live there the rest of the time.
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.3.1 (.dmg)</a>
+  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.4 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Latest version · macOS 27 · MacBook with a notch (Apple silicon) · <a href="#download">How to install</a></sub>
@@ -24,28 +24,77 @@ Swift 6, SwiftUI, macOS 27.
 
 ---
 
-## What's new in v0.9.3.1
+## What's new in v0.9.4
 
-A larger new-track look with artist and album, no more song shown twice, and darker black blur.
+The island now springs out of the notch like the iPhone's, with a shelf preview and Liquid Glass buttons.
 
 ### The biggest changes
 
-- **Track details.** Live Activities ▸ New Track now has two looks side by side. Title is the one-line title as before; Details is a little larger, with the whole title in the cover's color and the artist and album under it.
-- **Song shown once.** While the island shows new titles, Music's own "When song changes" pop-up is turned off, so a song no longer appears twice. Turn the new switch or the new title off and Music's setting comes back as it was.
-- **Darker black blur.** On Clear, a dark blur color lies stronger: black now darkens the glass twice as much (60 %, was 30 %). Light colors stay as they were.
+- **iPhone-style opening.** The island now springs out of the notch with a little bounce, the way the Dynamic Island does on iPhone. Its widgets grow with the outline, sharpening as they come out, and shrink and fade back into the notch when it closes.
+- **New Bounce slider.** You choose how far the island springs past its size as it opens, in General ▸ Opening and Animation. 0% means no bounce, 80% is the standard, and 100% is only a little more, so the opening never looks overdone.
+- **Preview on the shelf.** Click a file on the shelf and it opens right on the island, under the shelf's buttons. Click another file to swap it, and Close or Esc to hide it; for pictures you can copy or share the subject from its menu.
+- **Liquid Glass buttons everywhere.** Every button in NotchIsland is now macOS's own Liquid Glass button, in Settings, Customize, Size and Top Bar alike. The main button of a window, such as Done, is the highlighted glass one.
+- **Cards close on their own.** The volume and brightness cards now close by themselves after their time, a little later if the pointer passed over them. They stay open only while the pointer is on the slider or you drag it.
 
 ### Features
 
-- **Browsers optional.** New Track ▸ Browser videos too: turn it off and YouTube or other browser videos change without a title. Music and Spotify still show it.
+- **Banners grow out too.** Volume, brightness and every other pill and banner now come out of the notch and go back into it with the same motion as the panel. Moving from one banner to another still morphs smoothly between them.
+- **Settings grows out.** Settings now grows out of the notch together with the island from its very first frame, and shrinks back into it when you close it.
+- **Shelf scrolls neatly.** The highlight on the shelf follows the pointer, even while you work in another app. When your files don't fit, a small scroller appears under them, the row fades at the side that has more, and new files scroll into view.
+- **Sliders move in steps.** Every slider in the app moves one step at a time, such as 10 ms on a delay or 1% on the volume, with a light click on the trackpad at each step. The value doesn't flicker back and forth when your finger rests near the edge of a step.
+- **Menu bar battery.** The battery in the island's top bar now looks exactly like the one in the menu bar, measured from it. Its bolt shows whenever the Mac is plugged in, as in the menu bar.
+- **Smoother page turns.** When you turn the island's pages with two fingers, the page now follows your fingers and springs back if you stop short. Then it glides out as the next page slides in.
+- **New Settings pictures.** Every photograph in Settings was retaken with today's look, and Spotlight's pictures show what Spotlight shows now. General's opening picture moves exactly as the island does, at your Animation length and Bounce.
+
+### Performance
+
+- **Smooth app gallery.** Spotlight's app gallery now grows smoothly, even the first time you open it after launch. It is prepared quietly in the background, so the first opening doesn't stutter.
+- **macOS draws the opening.** The new opening and closing, blur included, are drawn by macOS itself. In recordings at 60 frames per second they drop no more frames than an opening without the blur.
+- **Quick right after launch.** In the first moments after launch the island opens on hover at once. Before, it sometimes waited while NotchIsland was getting Settings ready.
+- **Out of your way.** NotchIsland now gets Settings ready only while you aren't typing, pressing media keys or moving the pointer. So keyboard shortcuts and volume keys are answered right away.
+
+### Fixes
+
+- **Switches in color.** Switches in Settings now show their color right away. Before, they stayed gray until the first click in the window.
+- **Bolt when plugged in.** The battery shows its bolt whenever the Mac is plugged in, also when it's held at its charge limit and not charging, as the menu bar does.
+- **Sliders line up.** Every slider in Settings now starts and ends at the same place, with its value in a column on the right. Hover delay's slider used to sit further right than the others.
+- **No rows of tick marks.** Sliders in Size and in widget settings no longer draw a dense row of tick marks under them.
 
 ### Good to know
 
-- **Music may need a restart.** If Music's pop-up still shows after an update, quit Music and open it again.
-- **Other players' pop-ups.** Only Music's pop-up is turned off. Spotify's is set in Spotify.
-- **No Ask Siri row.** The island's menus don't have macOS's own Ask Siri row.
-- **Keys in menus.** Arrow keys and Return pick in a menu only while Spotlight is open.
-- **Blur costs a little.** With Clear open, macOS works about 15 % more to blur behind the island.
-- **Listen Again: Music only.** Listen Again offers songs played in Music, not Spotify or videos.
+- **Shelf tools removed.** The shelf's menu no longer has Compress, Convert to JPEG or PNG, or Make Half Size.
+- **Esc needs access.** Esc closes the shelf preview only when NotchIsland has Accessibility access, which it already asks for. Without it, Close still works.
+- **macOS volume card.** The banner shown over macOS's own volume card keeps that card's pace, without the bounce, so the two stay together.
+- **Bounce on opening.** The Bounce slider changes only the opening. Closing keeps its own small dip under the notch.
+- **No Ask Siri in menus.** The Ask Siri item of other macOS menus isn't in the island's menus or in the shelf preview's menu. macOS offers it only to its own apps.
+- **Keys in menus.** The arrow keys and Return move through a menu and pick an item only while Spotlight is open.
+- **Blur takes a little energy.** With Clear mode open, macOS does about 15% more work to blur the background behind the island.
+- **Listen Again: Music only.** Listen Again only suggests songs you played in Apple Music. Spotify tracks and videos don't appear.
+
+## What's new in v0.9.3.1
+
+More detailed notifications when a song changes, no more duplicate Apple Music alerts and stronger dark glass tints.
+
+### The biggest changes
+
+- **New notification style.** You can now choose how the island displays a new song. Switch between the original Title view and the larger Details view in Live Activities ▸ New Track.
+- **More track information.** The new Details view shows the full song title, artist and album name, with the title color automatically matching the album artwork.
+- **No more duplicate notifications.** NotchIsland can automatically turn off Apple Music's song change notifications, so you no longer get two notifications about the same song.
+- **Apple Music settings preserved.** NotchIsland only changes Apple Music's setting while New Track is on. Your original notification setting is restored automatically when you turn off New Track or this option.
+- **Stronger dark tints.** Dark tint colors now appear stronger in Clear mode, so they darken the glass even over a bright desktop. Black went from 30% to 60% opacity; light colors stay as they were.
+
+### Features
+
+- **Optional browser notifications.** Choose whether new songs and videos playing in Safari, Chrome and other browsers appear on the island (New Track ▸ Browser videos too), independently of music apps like Apple Music and Spotify.
+
+### Good to know
+
+- **Restart Apple Music.** If Apple Music still shows its own notification after the update, quit Music and open it again.
+- **Other music apps.** NotchIsland can only hide Apple Music's notification. Spotify's notifications are turned off in Spotify's own settings.
+- **No Ask Siri in menus.** The Ask Siri item you see in other macOS menus isn't available in the island's menus.
+- **Keys in menus.** The arrow keys and Return move through a menu and pick an item only while Spotlight is open.
+- **Blur takes a little energy.** With Clear mode open, macOS does about 15% more work to blur the background behind the island.
+- **Listen Again: Music only.** Listen Again only suggests songs you played in Apple Music. Spotify tracks and videos don't appear.
 
 ## What's new in v0.9.3
 

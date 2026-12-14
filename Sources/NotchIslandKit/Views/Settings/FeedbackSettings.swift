@@ -75,7 +75,7 @@ struct FeedbackSection: View {
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .disabled(!model.diagnostics.isConfigured)
     }
 

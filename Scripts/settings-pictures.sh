@@ -2,6 +2,8 @@
 # Photographs the island over each drawn preview wallpaper, for Settings' pictures
 # (Support/SettingsPictures, copied into the app by build.sh):
 #   island-<desktop>-<style>-<size>.jpg        the open island, empty, in each surface style at each size
+#   content-<desktop>-<style>-<size>.jpg       the same with its widgets (a made-up track playing): what
+#                                              grows out of the notch in General's opening picture
 #   activity-<desktop>-<style>-<activity>.jpg  each live activity in the notch
 #   idle-<desktop>.jpg                         the bare notch
 #   geometry.json                              the open island's outline at each size
@@ -42,7 +44,7 @@ ONLY="${ONLY:-}"
 STYLE="${STYLE:-}"
 STYLES="${STYLE:-smoked black fade}"
 if [[ -n "$STYLE" ]]; then
-  [[ -n "$ONLY" ]] || rm -f "$OUT"/island-*-"$STYLE"-*.jpg "$OUT"/activity-*-"$STYLE"-*.jpg
+  [[ -n "$ONLY" ]] || rm -f "$OUT"/island-*-"$STYLE"-*.jpg "$OUT"/content-*-"$STYLE"-*.jpg "$OUT"/activity-*-"$STYLE"-*.jpg
 elif [[ -z "$ONLY" ]]; then
   rm -f "$OUT"/*.jpg "$OUT/geometry.json" "$GEOMETRY"
 fi
@@ -64,6 +66,13 @@ for desktop in system systemLight checkerboard; do
       sips -s format jpeg -s formatOptions 82 --resampleWidth "$STORED" "$WORK/shot.png" \
         --out "$OUT/island-$desktop-$style-$size.jpg" >/dev/null
       echo "==> island-$desktop-$style-$size.jpg"
+      open -a "$APP" "notchisland://demo/picturewidgets?on=1"
+      sleep 1.6
+      screencapture -x -R "$X,0,$WIDTH,$HEIGHT" "$WORK/shot.png"
+      sips -s format jpeg -s formatOptions 82 --resampleWidth "$STORED" "$WORK/shot.png" \
+        --out "$OUT/content-$desktop-$style-$size.jpg" >/dev/null
+      open -a "$APP" "notchisland://demo/picturewidgets?on=0"
+      echo "==> content-$desktop-$style-$size.jpg"
     done
     for activity in nowPlaying airPods volumeBanner volumePill power; do
       open -a "$APP" "notchisland://demo/picture?desktop=$desktop&style=$style&activity=$activity"

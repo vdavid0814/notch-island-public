@@ -200,10 +200,10 @@ struct FigurePanel: View {
             }
             HStack(spacing: 8) {
                 Text("Turn").font(.callout)
-                Slider(value: Binding(get: { figure.rotation }, set: { new in
+                StepSlider(Binding(get: { figure.rotation }, set: { new in
                     let degrees = new.rounded()
                     if degrees != figure.rotation { setRotation(degrees) }
-                }), in: -180...180) { Text("Turn") }
+                }), in: -180...180, step: 1) { Text("Turn") }
                 .labelsHidden()
                 .tint(Color.islandAccent)
                 ReservedWidthText("\(Int(figure.rotation.rounded()))°", fitting: ["-180°"])

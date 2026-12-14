@@ -15,6 +15,9 @@ import SwiftUI
     private(set) var isHovering: Bool = false
     /// A slider drag or menu inside the island is in progress: never auto-close.
     var isInteracting: Bool = false
+    /// The pointer is on a volume or brightness card's slider (`LevelSlider`): the card stays while
+    /// it is (`BannerHold`); elsewhere on the card it only goes a little later.
+    var isOnLevelSlider: Bool = false
     /// A menu of the app's is open (`IslandController` follows `NSMenu`'s tracking): never auto-close.
     var isMenuOpen: Bool = false
     /// A file drag is currently over the island.

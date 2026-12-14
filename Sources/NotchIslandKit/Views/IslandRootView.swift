@@ -112,9 +112,6 @@ struct IslandRootView: View {
                 isStill: !reduceMotion,
                 // Held while the render server moves the outline: drawn once, still, at its size.
                 isHeld: hold != nil,
-                // Closing into a pill at the notch's height (or into the notch): Liquid Glass's black
-                // comes in while it closes, not as it lands (asked for, October 13).
-                landsAsPill: hold != nil && layout.size(for: presentation).height <= layout.notch.height + 1,
                 isHiddenAtRest: restsKept
             )))
             // Kept at rest, nothing of it is drawn: the rest looks as it does without it.
@@ -427,8 +424,6 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
     var emergence: Double = 1
     /// Drawn still at the hold's outline (`SurfaceHold`): its shade is a picture, as a settled one.
     var isHeld = false
-    /// The outline is on its way into a pill at the notch's height: Liquid Glass's black fades in.
-    var landsAsPill = false
     /// At rest with the panel kept (`restsKept`): nothing of the surface is drawn. The opacity
     /// round the content stack did not reach what the glass container draws, so the pill's black
     /// stayed at the notch's size — unseen under a real notch, a black notch on a monitor.
@@ -470,10 +465,11 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
         let glassOn = showsGlass && !isHiddenAtRest
             && (!glassStyle.blacksNotchPill(isDark: SystemAppearance.shared.glassIsDark) || !isPill)
         // Liquid Glass: a pill at the notch's height is solid black, as Fade's and Black's are, in
-        // Light Mode too (asked for, October 13); Fade's own shade does that for Fade. Closing into
-        // one, the black fades in over the close (`landsAsPill`); opening, it goes at once.
+        // Light Mode too (asked for, October 13); Fade's own shade does that for Fade. Only once it
+        // is there: while the island opens and closes it stays the style's own material, Clear
+        // clear to the end (asked for, Dec 10 — the black used to fade in over the whole close).
         let pillScheme = glassStyle == .liquidGlass && isPill
-        let pillBlack = glassStyle == .liquidGlass && (isPill || landsAsPill) && !isHiddenAtRest
+        let pillBlack = glassStyle == .liquidGlass && isPill && !isHiddenAtRest
         let parksGlass = isStill
         let showsBand = glassStyle == .liquidGlass && wearsNotchBand && !isPill && !isHiddenAtRest
         GlassEffectContainer {
@@ -501,7 +497,9 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
                 .background {
                     surface.inset(by: -IslandGlassStyle.shadeBleed).fill(.black)
                         .opacity(pillBlack ? 1 : 0)
-                        .animation(landsAsPill && !isPill ? .easeIn(duration: Motion.defaultDuration * 0.7) : nil, value: pillBlack)
+                        // Landed in the pill, the black comes in a little after (no pop on the
+                        // pill's wings beside the notch); leaving it, it goes at once.
+                        .animation(pillBlack ? .easeOut(duration: 0.2) : nil, value: pillBlack)
                 }
                 // Off, the glass is parked out of sight rather than taken down (`IslandGlassBody`);
                 // while SwiftUI animates the surface (Reduce Motion) it goes, as a parked glass

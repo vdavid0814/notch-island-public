@@ -114,8 +114,12 @@ extension View {
 struct IslandSettingsView: View {
     /// Between the sidebar and the island's edge, at the side and at the bottom alike.
     static let sidebarGap: CGFloat = 8
-    /// How long the pages take to fade in once the island has grown.
+    /// How long the pages take to fade in.
     static let pagesFadeIn: TimeInterval = 0.16
+    /// When the pages join the growing island, as a share of the growth's length: at once, small
+    /// and blurred, growing with it out of the notch as the island's own content does (asked for,
+    /// Dec 14; `SettingsWindow.reveal`).
+    static let pagesJoinShare: Double = 0
     /// From Settings' top to the sidebar's top edge; a page's title is level with it.
     static let sidebarTop: CGFloat = 4
 
@@ -197,10 +201,14 @@ struct IslandSettingsView: View {
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled, model.island.presentation.isSettings else { return }
             SettingsWindow.current?.prestage()
-            // Most of the growth first (its tail is too small to see a frame drop in). At full
-            // speed: built unseen on the efficiency cores it took up to a second longer to appear,
-            // and held the panel's fading widgets still while it ran (tried, seen on video).
-            try? await Task.sleep(for: .seconds(model.preferences.animationDuration * 0.9))
+            // In while the island still grows, cut by its outline (`SettingsWindow.joinFlight`):
+            // shown once the growth was nearly over, the island stood empty and black for a
+            // quarter of a second before the pages came (seen on video, Dec 11). At full speed:
+            // built unseen on the efficiency cores it took up to a second longer to appear, and
+            // held the panel's fading widgets still while it ran (tried, seen on video).
+            if Self.pagesJoinShare > 0 {
+                try? await Task.sleep(for: .seconds(model.preferences.animationDuration * Self.pagesJoinShare))
+            }
             guard !Task.isCancelled else { return }
             showsPages = true
             // Synchronous system queries (Login Items alone took ~20 ms): after the pages are in.

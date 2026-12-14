@@ -81,7 +81,15 @@ final class SettingsSurfaceAnchor: NSView {
     private var screenFrame: CGRect? {
         guard let window else { return nil }
         let frame = window.convertToScreen(convert(bounds, to: nil)).integral
-        return frame.width > 0 && frame.height > 0 ? frame : nil
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        // Where the island is: centred under the notch, from the screen's top. Taken from this
+        // view's place in the island's window, it was off by hundreds of points for the first
+        // frames of the growth while that window was being enlarged, and the pages, now shown
+        // from the start of it (`IslandSettingsView.pagesJoinShare`), stood beside the island
+        // until they jumped into place (seen on video, Dec 14).
+        guard let metrics = model.metrics else { return frame }
+        return CGRect(x: (metrics.notchRect.midX - frame.width / 2).rounded(), y: metrics.screenFrame.maxY - frame.height,
+                      width: frame.width, height: frame.height)
     }
 
     /// Settings' window over this view's place.
@@ -95,13 +103,28 @@ final class SettingsSurfaceAnchor: NSView {
     func close() {
         guard !isClosing else { return }
         isClosing = true
-        if surface != nil { SettingsWindow.current?.hide(fade: model.island.presentation.isIdle ? 0.1 : 0.18) }
+        guard surface != nil else { return }
+        // Back into the notch the pages are seen most of the way, shrinking with the outline
+        // (`IslandRevealMotion`), and fade as the island's own content does.
+        if IslandPresentation.notchGrowth(from: .settings, to: model.island.presentation) == false,
+           ProcessInfo.processInfo.environment["NI_LAYER_MOTION"] != "0",
+           !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            SettingsWindow.current?.hide(fade: model.preferences.animationDuration * IslandRevealMotion.leaveShare,
+                                         timing: IslandRevealMotion.leaveTiming)
+        } else {
+            SettingsWindow.current?.hide(fade: model.island.presentation.isIdle ? 0.1 : 0.18)
+        }
     }
 
     func dismantle() {
+        // Settings closing: the island lets go of this view at once, and hidden then without a
+        // fade, the pages were gone before the island had started to shrink with them (seen on
+        // video, Dec 14). They fade out as a close does (`close`), and that fade is left to finish.
+        let closesWithIsland = !model.island.presentation.isSettings
+        if closesWithIsland { close() }
         isClosing = true
         guard surface != nil else { return }
-        SettingsWindow.current?.hide(fade: nil)
+        if !closesWithIsland { SettingsWindow.current?.hide(fade: nil) }
         self.surface = nil
     }
 }
@@ -188,7 +211,7 @@ final class SettingsSurfaceView: NSView {
 
     /// Settings closes: faded out over `fade` (at once without), its pages standing still
     /// (clocks, readings, looping pictures) until shown again.
-    func hide(fade: TimeInterval?) {
+    func hide(fade: TimeInterval?, timing: CAMediaTimingFunction = CAMediaTimingFunction(name: .easeOut)) {
         deck.closed()
         // Customize goes with Settings (the pages stay faded until Settings shows them again).
         // Not a step of the user's: a swipe back after Settings opens again does not reopen it.
@@ -203,7 +226,7 @@ final class SettingsSurfaceView: NSView {
         animation.fromValue = layer.presentation()?.opacity ?? 1
         animation.toValue = 0
         animation.duration = fade
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        animation.timingFunction = timing
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         alphaValue = 0

@@ -86,6 +86,8 @@ struct WidgetsSettingsPage: View {
                                 SizeInspector()
                                 ParkedTray()
                             }
+                            // Every button here the system's Liquid Glass one, unless it says otherwise.
+                            .buttonStyle(.glass)
                             // Its ready-made sizes: out of their button, over the Size cards and buttons.
                             .overlayPreferenceValue(ReadyMadeAnchors.self, alignment: .topLeading) { anchors in
                                 ReadyMadeOverlay(anchors: anchors)
@@ -460,7 +462,7 @@ private struct GalleryHost: NSViewRepresentable {
                 .environment(\.appearsActive, true)
                 .environment(\.settingsPageVisit, visit)
                 .toggleStyle(.islandSwitch)
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
         )
     }
@@ -1021,6 +1023,8 @@ private struct TopBarSlot: View {
 
     var body: some View {
         TopBarInspector(height: height)
+            // Every button here the system's Liquid Glass one, unless it says otherwise.
+            .buttonStyle(.glass)
     }
 
     private var height: CGFloat {
@@ -1355,7 +1359,7 @@ private struct GroupInspector: View {
                     group = []
                     selection = nil
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
             }
@@ -1542,7 +1546,7 @@ private struct WidgetInspector: View {
                         withAnimation(.spring(duration: 0.3)) { model.editedWidgets.remove(id) }
                     }
                     Button("Done") { selection = nil }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                 }
                 Spacer(minLength: 0)
@@ -1552,6 +1556,9 @@ private struct WidgetInspector: View {
                 .help("The widget large, with everything it can be set to beside it")
                 .tourAnchor(.customizeNowPlaying)
             }
+            // The system's Liquid Glass buttons (Done its prominent one).
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
             .fixedSize(horizontal: true, vertical: false)
             .frame(height: Self.headerHeight)
         }
@@ -1634,14 +1641,11 @@ struct BackgroundSettings: View {
                 Button("Automatic") {
                     withAnimation(Motion.content) { change { $0.backgroundColor = nil } }
                 }
-                .controlSize(.small)
+                .settingsGlassButton()
             }
-            Button {
+            MixButton(isOpen: isMixing) {
                 isMixing.toggle()
-            } label: {
-                Label(isMixing ? "Done" : "Mix", systemImage: isMixing ? "checkmark" : "paintpalette.fill")
             }
-            .controlSize(.small)
         }
     }
 
@@ -1653,10 +1657,10 @@ struct BackgroundSettings: View {
             : widget.effectiveBackgroundOpacity
         return HStack(spacing: 10) {
             Text("Opacity").font(.callout)
-            Slider(value: Binding(get: { value }, set: { new in
+            StepSlider(Binding(get: { value }, set: { new in
                 let snapped = (new * 100).rounded() / 100
                 if snapped != value { change { $0.backgroundOpacity = snapped } }
-            }), in: 0...1) {
+            }), in: 0...1, step: 0.01) {
                 Text("Opacity")
             }
             .labelsHidden()
@@ -1677,10 +1681,10 @@ struct BackgroundSettings: View {
         return HStack(spacing: 10) {
             Text("Background blur").font(.callout)
                 .help("How blurred what is behind the island shows under its widgets, on Clear in Dark Mode: from not at all to so blurred it is almost a solid colour. For the whole island.")
-            Slider(value: Binding(get: { value }, set: { new in
+            StepSlider(Binding(get: { value }, set: { new in
                 let snapped = (new * 100).rounded() / 100
                 if snapped != value { model.preferences.islandBlur = snapped }
-            }), in: Preferences.islandBlurRange) {
+            }), in: Preferences.islandBlurRange, step: 0.01) {
                 Text("Background blur")
             }
             .labelsHidden()
@@ -1845,7 +1849,7 @@ private struct WidgetStoreView: View {
                     .environment(\.colorScheme, .dark)
                     .environment(\.appearsActive, true)
                     .toggleStyle(.islandSwitch)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .buttonBorderShape(.capsule)
             }
             .padding(.top, -14)
@@ -2129,7 +2133,7 @@ private struct AddWidgetButton: View {
                     .help("Customize it on the island")
             } else {
                 Button("Add", systemImage: "plus", action: add)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .buttonBorderShape(.capsule)
                     .help("Add it to the island")
             }
@@ -2208,7 +2212,7 @@ struct GalleryPreviewStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toggleStyle(.islandSwitch)
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .buttonBorderShape(.capsule)
             .environment(\.appearsActive, true)
     }

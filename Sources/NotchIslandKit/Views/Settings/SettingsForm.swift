@@ -90,6 +90,9 @@ struct SettingsFormStyle: FormStyle {
         // edge one (two bars, seen November 1).
         .scrollIndicators(fillsPage ? .never : .automatic)
         .labeledContentStyle(SettingsRowStyle())
+        // Every button of a page the system's Liquid Glass one, unless it says otherwise (asked
+        // for, Dec 14: "minden gomb natív liquid glass").
+        .buttonStyle(.glass)
         .environment(\.isSettingsForm, true)
     }
 }

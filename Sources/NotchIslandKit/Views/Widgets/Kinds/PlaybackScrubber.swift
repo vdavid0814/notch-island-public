@@ -205,10 +205,17 @@ struct ScrubTrack: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        if !isDragging { onDrag(true) }
+                        if !isDragging {
+                            SliderTicks.began()
+                            onDrag(true)
+                        }
                         isDragging = true
                         let x = min(max(value.location.x / max(proxy.size.width, 1), 0), 1)
-                        scrub(duration * x)
+                        // Every percent of the track, settled and clicked as every slider's
+                        // (`SliderTicks.settle`).
+                        if let settled = SliderTicks.settle(from: fraction, to: x, in: 0...1) {
+                            scrub(duration * settled)
+                        }
                     }
                     .onEnded { _ in
                         isDragging = false

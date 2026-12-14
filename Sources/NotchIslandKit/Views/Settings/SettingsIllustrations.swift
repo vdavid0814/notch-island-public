@@ -206,6 +206,11 @@ struct IslandPhoto: View {
         named("island-\(drawn(desktop).rawValue)-\(style.rawValue)-\(scale.rawValue)")
     }
 
+    /// The open island with its widgets (what grows out of the notch in `GrowthPicture`).
+    static func content(desktop: DesktopBackdropStyle, style: IslandGlassStyle, scale: IslandScale) -> NSImage? {
+        named("content-\(drawn(desktop).rawValue)-\(style.rawValue)-\(scale.rawValue)")
+    }
+
     /// A live activity in the notch.
     static func activity(_ activity: PictureActivity, desktop: DesktopBackdropStyle, style: IslandGlassStyle) -> NSImage? {
         named("activity-\(drawn(desktop).rawValue)-\(style.rawValue)-\(activity.rawValue)")
@@ -391,14 +396,16 @@ struct IslandSizePicture: View {
     }
 }
 
-/// The island growing out of the notch and back, over and over, at the chosen speed (General ▸
-/// Animation length).
+/// The island growing out of the notch and back, over and over, at the chosen speed and bounce
+/// (General ▸ Animation length, Bounce).
 ///
 /// The desktop is SwiftUI; the island and its widgets are Core Animation layers (`GrowthLoopView`),
 /// looped by the window server. Driven by SwiftUI, every frame of the loop ran an update over all of
 /// Settings (measured: ~11 % CPU for as long as General was open), even in a graph of its own.
 struct GrowthPicture: View {
     let duration: Double
+    /// The open's bounce level (`Motion.openBounce(level:)`).
+    var bounce: Double = Motion.defaultBounceLevel
 
     @Environment(\.settingsPictureScale) private var k
     @Environment(\.settingsPictureRadius) private var radius
@@ -412,14 +419,15 @@ struct GrowthPicture: View {
         if let closed = IslandPhoto.idle(desktop: desktop),
            let open = IslandPhoto.image(desktop: desktop, style: preferences.glassStyle, scale: preferences.scale),
            let geometry = IslandPhoto.geometry[preferences.scale.rawValue] {
-            GrowthLoop(duration: duration, scale: k, photo: GrowthPhoto(closed: closed, open: open, geometry: geometry))
+            let content = IslandPhoto.content(desktop: desktop, style: preferences.glassStyle, scale: preferences.scale)
+            GrowthLoop(duration: duration, bounce: bounce, scale: k, photo: GrowthPhoto(closed: closed, open: open, content: content, geometry: geometry))
                 .frame(width: IslandPhoto.size.width * k, height: IslandPhoto.size.height * k)
                 .clipShape(.rect(cornerRadius: radius, style: .continuous))
                 .accessibilityHidden(true)
         } else {
             let shown = MiniMetrics.size(Self.size.width, Self.size.height, scale: k)
             MiniDesktop(width: Self.size.width, height: Self.size.height) {
-                GrowthLoop(duration: duration, scale: k)
+                GrowthLoop(duration: duration, bounce: bounce, scale: k)
                     .frame(width: shown.width, height: shown.height)
             }
         }
@@ -443,20 +451,23 @@ struct GrowthPicture: View {
     }
 }
 
-/// The photographs the island's opening is shown with: the bare desktop, the island open over it,
-/// and the open island's outline in them.
+/// The photographs the island's opening is shown with: the bare desktop, the island open over it
+/// (empty: its glass), the island open with its widgets (what grows out of the notch; none in
+/// pictures taken before Dec 14) and the open island's outline in them.
 struct GrowthPhoto: Equatable {
     let closed: NSImage
     let open: NSImage
+    var content: NSImage?
     let geometry: IslandPhotoGeometry
 
     static func == (a: GrowthPhoto, b: GrowthPhoto) -> Bool {
-        a.closed === b.closed && a.open === b.open && a.geometry == b.geometry
+        a.closed === b.closed && a.open === b.open && a.content === b.content && a.geometry == b.geometry
     }
 }
 
 private struct GrowthLoop: NSViewRepresentable {
     let duration: Double
+    let bounce: Double
     let scale: CGFloat
     var photo: GrowthPhoto?
 
@@ -471,29 +482,45 @@ private struct GrowthLoop: NSViewRepresentable {
     func updateNSView(_ view: GrowthLoopView, context: Context) {
         view.scale = scale
         view.photo = photo
+        view.bounce = bounce
         view.duration = duration
     }
 }
 
-/// The looping island of `GrowthPicture`: a black island shape whose outline springs between the
-/// notch and the open size, and the widgets fading in and out with it — the same springs and pauses
-/// the SwiftUI picture used (open: `duration`, bounce 0.2, then 0.9 s; close: 0.8 × `duration`,
-/// no bounce, then 0.6 s).
+/// The looping island of `GrowthPicture`, moved as the island itself opens and closes (Dec 14):
+/// the outline springs out of the notch with the open's spring (`Motion.notchOpenSpring`, its
+/// overshoot and all) and back in with the close's (`notchCloseSpring`, its dip under the notch),
+/// and the content grows with it as `IslandRevealMotion` grows the island's — scaled about the
+/// island's top centre by the outline's width over the open one's, frame for frame, blurred at the
+/// notch and sharpening on its way out, blurring and fading on its way back in. Then a pause after
+/// each (0.9 s open, 0.6 s closed).
 ///
-/// Each spring is its own animation, added just before it starts: between them nothing is attached
-/// and the window server draws no frames. A repeating group of the same springs was active through
-/// the pauses as well (58 % of the cycle), and every one of its 60 frames a second re-composited
-/// Settings around the picture: 0.25–0.75 W in the window server for as long as General was open
-/// (measured), against ~0.02 W without the picture.
+/// Each move is its own set of animations, added just before it starts: between them nothing is
+/// attached and the window server draws no frames. A repeating group of the same springs was
+/// active through the pauses as well (58 % of the cycle), and every one of its 60 frames a second
+/// re-composited Settings around the picture: 0.25–0.75 W in the window server for as long as
+/// General was open (measured), against ~0.02 W without the picture.
 final class GrowthLoopView: NSView {
     private let island = CAShapeLayer()
+    /// The drawn widgets (no photograph).
     private let widgets = CALayer()
+    /// The photograph of the island open with its widgets, inside its own open outline.
+    private let content = CALayer()
+    private let contentMask = CAShapeLayer()
     static let animationKey = "growth"
-    /// How far ahead of its start a spring is handed to the render server.
+    /// How far ahead of its start a move is handed to the render server.
     static let lead: CFTimeInterval = 0.05
+    /// The outline's and the content's keyframes a second (the spring worked out here, so the
+    /// content's scale is the outline's own at every frame).
+    static let framesPerSecond: Double = 60
 
     var duration: Double = 0 {
         didSet { if duration != oldValue { restart() } }
+    }
+
+    /// The open's bounce level: the loop starts over with it, so the next open shows it.
+    var bounce: Double = Motion.defaultBounceLevel {
+        didSet { if bounce != oldValue { restart() } }
     }
 
     /// How many times as large as drawn the picture is shown: the island and its widgets with it.
@@ -509,8 +536,8 @@ final class GrowthLoopView: NSView {
     private var laidWidth: CGFloat = 0
 
     /// Photographs instead of the drawn island (`GrowthPicture`): the bare desktop, and over it
-    /// the photograph of the open island, seen through the island's outline (its mask) as that
-    /// springs open and shut — the same springs, and still nothing drawn per frame by the app.
+    /// the photograph of the open island seen through the island's outline (its mask), with the
+    /// photograph of its widgets growing inside — and still nothing drawn per frame by the app.
     var photo: GrowthPhoto? {
         didSet {
             guard photo != oldValue else { return }
@@ -518,14 +545,17 @@ final class GrowthLoopView: NSView {
             CATransaction.setDisableActions(true)
             base.contents = photo?.closed
             reveal.contents = photo?.open
+            content.contents = photo?.content
             if photo != nil {
                 island.removeFromSuperlayer()
                 reveal.mask = island
                 widgets.isHidden = true
+                content.isHidden = photo?.content == nil
             } else {
                 reveal.mask = nil
                 layer?.insertSublayer(island, below: widgets)
                 widgets.isHidden = false
+                content.isHidden = true
             }
             CATransaction.commit()
             needsLayout = true
@@ -534,6 +564,12 @@ final class GrowthLoopView: NSView {
     }
     private let base = CALayer()
     private let reveal = CALayer()
+
+    /// What grows out of the notch: the photographed widgets, or the drawn ones.
+    private var grower: CALayer? {
+        guard let photo else { return widgets }
+        return photo.content == nil ? nil : content
+    }
 
     private var closedSize: CGSize {
         photo.map { CGSize(width: $0.geometry.notchWidth + 2 * $0.geometry.shoulder, height: $0.geometry.notchHeight) } ?? GrowthPicture.closed
@@ -544,14 +580,16 @@ final class GrowthLoopView: NSView {
         photo.map { CGSize(width: $0.geometry.width + 2, height: $0.geometry.height + 1) } ?? GrowthPicture.open
     }
 
+    /// Points on the island to points in the picture.
+    private var pictureScale: CGFloat { photo == nil ? scale : bounds.width / DemoDirector.pictureSize.width }
+
     private func path(_ size: CGSize) -> CGPath {
         guard let photo else { return GrowthPicture.islandPath(size, in: bounds.width, scale: scale) }
-        // Photographed points to the picture's.
-        return GrowthPicture.islandPath(size, in: bounds.width, scale: bounds.width / 800,
+        return GrowthPicture.islandPath(size, in: bounds.width, scale: pictureScale,
                                         radius: photo.geometry.radius, shoulder: photo.geometry.shoulder)
     }
 
-    /// When the running loop's first cycle started (media time), and the next spring to add.
+    /// When the running loop's first cycle started (media time), and the next move to add.
     private var cycleStart: CFTimeInterval = 0
     private var nextStep = 0
     private var timer: (any DispatchSourceTimer)?
@@ -565,10 +603,19 @@ final class GrowthLoopView: NSView {
         widgets.contentsGravity = .resize
         base.contentsGravity = .resize
         reveal.contentsGravity = .resize
+        content.contentsGravity = .resize
+        content.opacity = 0
+        content.isHidden = true
+        content.mask = contentMask
+        reveal.addSublayer(content)
         layer?.addSublayer(base)
         layer?.addSublayer(reveal)
         layer?.addSublayer(island)
         layer?.addSublayer(widgets)
+        // The island's own blur (`IslandRevealMotion`), at rest a radius of nothing.
+        if IslandRevealMotion.blurRadius > 0 {
+            for layer in [widgets, content] { layer.filters = IslandRevealMotion.revealFilter().map { [$0] } }
+        }
     }
 
     @available(*, unavailable)
@@ -585,7 +632,7 @@ final class GrowthLoopView: NSView {
         restart()
     }
 
-    /// Its page hidden (Settings keeps its pages): no timer, no spring until it shows again.
+    /// Its page hidden (Settings keeps its pages): no timer, no move until it shows again.
     override func viewDidHide() {
         super.viewDidHide()
         restart()
@@ -603,6 +650,9 @@ final class GrowthLoopView: NSView {
         island.frame = bounds
         base.frame = bounds
         reveal.frame = bounds
+        content.frame = bounds
+        contentMask.frame = bounds
+        contentMask.path = path(openSize)
         let size = GrowthPicture.widgets
         widgets.frame = CGRect(x: (bounds.width - size.width * scale) / 2, y: (MiniMetrics.menuBar + MiniMetrics.widgetInset) * scale,
                                width: size.width * scale, height: size.height * scale)
@@ -622,12 +672,16 @@ final class GrowthLoopView: NSView {
     private func restart() {
         timer?.cancel()
         timer = nil
-        island.removeAnimation(forKey: Self.animationKey)
-        widgets.removeAnimation(forKey: Self.animationKey)
+        for layer in [island, widgets, content] as [CALayer] {
+            for key in layer.animationKeys() ?? [] where key.hasPrefix(Self.animationKey) { layer.removeAnimation(forKey: key) }
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         island.path = path(closedSize)
         widgets.opacity = 0
+        content.opacity = 0
+        widgets.transform = CATransform3DIdentity
+        content.transform = CATransform3DIdentity
         CATransaction.commit()
         guard let window, duration > 0, !isHiddenOrHasHiddenAncestor else { return }
         if photo == nil, widgets.contents == nil { renderWidgets(scale: window.backingScaleFactor) }
@@ -635,56 +689,107 @@ final class GrowthLoopView: NSView {
         nextStep = 0
         let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
         timer.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.addNextSpring() }
+            MainActor.assumeIsolated { self?.addNextMove() }
         }
         self.timer = timer
         timer.schedule(deadline: .now())
         timer.resume()
     }
 
-    /// Adds the next spring at its exact place in the loop, then waits until just before the one
+    /// `layer` scaled by `factor` about the island's top centre (its own centre being elsewhere).
+    private func transform(_ factor: CGFloat, of layer: CALayer) -> CATransform3D {
+        let pull = CGPoint(x: bounds.midX - layer.position.x, y: 0 - layer.position.y)
+        return CATransform3DConcat(CATransform3DMakeScale(factor, factor, 1),
+                                   CATransform3DMakeTranslation(pull.x * (1 - factor), pull.y * (1 - factor), 0))
+    }
+
+    /// Adds the next move at its exact place in the loop, then waits until just before the one
     /// after it.
-    private func addNextSpring() {
+    private func addNextMove() {
         guard window != nil, duration > 0, !isHiddenOrHasHiddenAncestor else { return }
         let opens = nextStep % 2 == 0
         var begin = cycleStart + Double(nextStep / 2) * cycle + (opens ? 0 : closeAt)
         // Woken late (a busy main thread, say a page being built), the loop waits for it rather
-        // than starting the spring part-way through.
+        // than starting the move part-way through.
         let earliest = CACurrentMediaTime() + 0.01
         if begin < earliest {
             cycleStart += earliest - begin
             begin = earliest
         }
-        let closed = path(closedSize)
-        let open = path(openSize)
+        let available = opens ? closeAt : cycle - closeAt
+        let spring = opens ? Motion.notchOpenSpring(duration: duration, bounceLevel: bounce) : Motion.notchCloseSpring(duration: duration)
+        let length = min(spring.settlingDuration(target: 1.0, epsilon: 0.002), available)
+        let closed = closedSize, open = openSize
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let grower = grower
 
-        func spring(_ key: String, from: Any, to: Any, duration: Double, bounce: Double, available: Double) -> CASpringAnimation {
-            let animation = CASpringAnimation(perceptualDuration: duration, bounce: bounce)
-            animation.keyPath = key
-            animation.fromValue = from
-            animation.toValue = to
+        // The spring's way at each frame: the outline's size, and the content's scale with it.
+        let count = max(2, Int((length * Self.framesPerSecond).rounded(.up)) + 1)
+        var keyTimes: [NSNumber] = [], paths: [CGPath] = [], transforms: [NSValue] = []
+        for frame in 0..<count {
+            let share = Double(frame) / Double(count - 1)
+            let moved = frame == count - 1 ? 1 : spring.value(target: 1.0, time: length * share)
+            let way = CGFloat(opens ? moved : 1 - moved)
+            let size = CGSize(width: closed.width + (open.width - closed.width) * way,
+                              height: closed.height + (open.height - closed.height) * way)
+            keyTimes.append(NSNumber(value: share))
+            paths.append(path(size))
+            if let grower { transforms.append(NSValue(caTransform3D: transform(size.width / open.width, of: grower))) }
+        }
+        func keyframes(_ key: String, _ values: [Any]) -> CAKeyframeAnimation {
+            let animation = CAKeyframeAnimation(keyPath: key)
+            animation.values = values
+            animation.keyTimes = keyTimes
+            animation.calculationMode = .linear
             animation.beginTime = begin
-            animation.duration = min(animation.settlingDuration, available)
-            // Until it starts, the spring holds where it starts (the model already holds where
-            // it ends).
+            animation.duration = length
+            // Until it starts, the move holds where it starts (the model already holds where it
+            // ends).
             animation.fillMode = .backwards
             return animation
         }
-        let available = opens ? cycle : cycle - closeAt
-        let length = opens ? duration : duration * 0.8
-        let bounce = opens ? 0.2 : 0
+        func basic(_ key: String, from: Any, to: Any, duration: Double, timing: CAMediaTimingFunction) -> CABasicAnimation {
+            let animation = CABasicAnimation(keyPath: key)
+            animation.fromValue = from
+            animation.toValue = to
+            animation.beginTime = begin
+            animation.duration = duration
+            animation.timingFunction = timing
+            animation.fillMode = .backwards
+            return animation
+        }
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        island.path = opens ? open : closed
-        widgets.opacity = opens ? 1 : 0
+        island.path = opens ? path(open) : path(closed)
+        grower?.opacity = opens ? 1 : 0
         // Scrolled out of sight (the picture sits at the foot of General), the loop keeps its place
-        // in time without a single frame: the springs are only skipped, and it carries on as soon
-        // as it scrolls back into view.
+        // in time without a single frame: the moves are only skipped, and it carries on as soon as
+        // it scrolls back into view.
         if !visibleRect.isEmpty {
-            island.add(spring("path", from: opens ? closed : open, to: opens ? open : closed,
-                              duration: length, bounce: bounce, available: available), forKey: Self.animationKey)
-            widgets.add(spring("opacity", from: opens ? 0 : 1, to: opens ? 1 : 0,
-                               duration: length, bounce: bounce, available: available), forKey: Self.animationKey)
+            island.add(keyframes("path", paths), forKey: Self.animationKey)
+            if let grower {
+                let blur = IslandRevealMotion.blurRadius * Double(pictureScale)
+                let blurKey = "filters.\(IslandRevealMotion.blurName).inputRadius"
+                if opens {
+                    grower.add(basic("opacity", from: 0, to: 1, duration: duration * (still ? 0.55 : IslandRevealMotion.appearShare),
+                                     timing: CAMediaTimingFunction(controlPoints: 0.2, 0, 0.2, 1)), forKey: Self.animationKey + ".fade")
+                } else {
+                    grower.add(basic("opacity", from: 1, to: 0, duration: duration * IslandRevealMotion.leaveShare,
+                                     timing: IslandRevealMotion.leaveTiming), forKey: Self.animationKey + ".fade")
+                }
+                if !still {
+                    grower.add(keyframes("transform", transforms), forKey: Self.animationKey + ".scale")
+                    if grower.filters?.isEmpty == false, blur > 0 {
+                        grower.add(opens
+                                   ? basic(blurKey, from: blur, to: 0, duration: duration * IslandRevealMotion.sharpenShare,
+                                           timing: CAMediaTimingFunction(controlPoints: 0.3, 0, 0.4, 1))
+                                   : basic(blurKey, from: 0, to: blur, duration: duration * IslandRevealMotion.leaveShare,
+                                           timing: CAMediaTimingFunction(controlPoints: 0.4, 0, 0.6, 1)),
+                                   forKey: Self.animationKey + ".blur")
+                    }
+                }
+            }
         }
         CATransaction.commit()
 

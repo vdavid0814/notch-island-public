@@ -50,7 +50,7 @@ notch app v0.8/
 - **Drive the running app** through its own URLs (`notchisland://demo/…`, `notchisland://settings/…`)
   and the tools in `Scripts/perf/`; take screenshots with `screencapture` to check what changed.
 - **Commit on the working branch** (`widgets-reset` at the moment) when asked.
-- **Simulate hardware/state with env switches**: `NI_DEMO_FANS=1`, `NI_POWER=battery|charger`,
+- **Simulate hardware/state with env switches**: `NI_DEMO_FANS=1`, `NI_DEMO_LEVELS=1` (the island's volume/brightness sliders move only the app's reading), `NI_POWER=battery|charger`,
   `NI_APPEARANCE`, `NI_TRACE=1`. Check they reached the process (`ps eww <pid>`) — zsh does not split
   `set -- $v`.
 

@@ -48,6 +48,7 @@ import Foundation
         static let glassStyle = prefix + "glassStyle"
         static let theme = prefix + "theme"
         static let animationDuration = prefix + "animationDuration"
+        static let openBounce = Motion.openBounceKey
         static let hideInFullscreen = prefix + "hideInFullscreen"
         static let commandSpaceOpensSiri = prefix + "commandSpaceOpensSiri"
         static let closeDelay = prefix + "closeDelay"
@@ -155,6 +156,9 @@ import Foundation
     }
     /// Seconds the island takes to grow out of the notch (and to shrink back into it).
     var animationDuration: Double { didSet { defaults.set(animationDuration, forKey: Key.animationDuration) } }
+    /// How much the island bounces as it opens, 0…1 (`Motion.openBounce(level:)`); 0.8 is the
+    /// standard bounce.
+    var openBounce: Double { didSet { defaults.set(openBounce, forKey: Key.openBounce) } }
     /// Step aside while the playing video (a film, a YouTube video) is in full screen.
     var hideInFullscreen: Bool { didSet { defaults.set(hideInFullscreen, forKey: Key.hideInFullscreen) } }
     /// Siri in the notch: opening, search, lists, answers, window size.
@@ -352,6 +356,9 @@ import Foundation
             max(duration.isFinite ? duration : Motion.defaultDuration, Motion.durationRange.lowerBound),
             Motion.durationRange.upperBound
         )
+        let bounce = defaults.object(forKey: Key.openBounce) as? Double ?? Motion.defaultBounceLevel
+        openBounce = min(max(bounce.isFinite ? bounce : Motion.defaultBounceLevel, Motion.bounceLevelRange.lowerBound),
+                         Motion.bounceLevelRange.upperBound)
     }
 }
 

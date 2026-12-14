@@ -279,7 +279,11 @@ private struct BrightnessBar: View {
             }
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                brightness = 1 - min(max(value.location.y / proxy.size.height, 0), 1)
+                if value.translation == .zero { SliderTicks.began() }
+                // Every percent, settled and clicked as every slider's (`SliderTicks.settle`).
+                let raw = 1 - min(max(value.location.y / proxy.size.height, 0), 1)
+                guard let settled = SliderTicks.settle(from: brightness, to: raw, in: 0...1) else { return }
+                brightness = settled
                 onChange()
             })
         }

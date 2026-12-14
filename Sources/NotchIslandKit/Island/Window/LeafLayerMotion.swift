@@ -10,7 +10,11 @@ import SwiftUI
 /// piece's stretch of the list (`LeafLayers.between`), so the render server can be told to move or
 /// fade exactly those items.
 struct LayerMark: NSViewRepresentable {
-    enum Slot: Hashable, Sendable { case pagesBegin, pagesEnd, panelBegin, panelEnd, contentBegin, contentEnd }
+    enum Slot: Hashable, Sendable {
+        case pagesBegin, pagesEnd, panelBegin, panelEnd, contentBegin, contentEnd
+        /// One page of the panel's (a two-finger swipe moves the shown page and its neighbour).
+        case pageBegin(ExpandedPage), pageEnd(ExpandedPage)
+    }
     let slot: Slot
 
     func makeNSView(context: Context) -> NSView {
@@ -96,6 +100,13 @@ extension View {
         let timing: CAMediaTimingFunction
         /// How far from its place the incoming page waits, sideways.
         let glide: CGFloat
+        /// A swipe's turn: both pages slide a page's width, on a spring, the whole way seen.
+        let carousel: Carousel?
+        /// A swipe's turn: the page left's items, on their way out.
+        var exiting: Set<ObjectIdentifier> = []
+        /// A swipe's turn: the new page's items, on their way in, with the place each is sent to
+        /// (where SwiftUI puts it after its update, unless the page was not waiting at its side).
+        var entering: [ObjectIdentifier: CGPoint] = [:]
         /// The items there when the switch began: how each looked and where it stood.
         var before: [ObjectIdentifier: (opacity: Float, position: CGPoint, glides: Bool)]
         /// Items that came with SwiftUI's update, held unseen until the start.
@@ -120,17 +131,48 @@ extension View {
     ///
     /// No transaction of its own here or below: committed from inside SwiftUI's update, one sent
     /// what was drawn so far to the screen at once.
-    func begin(duration: CFTimeInterval, timing: CAMediaTimingFunction, glide: CGFloat) -> Bool {
+    func begin(duration: CFTimeInterval, timing: CAMediaTimingFunction, glide: CGFloat, carousel: Carousel? = nil) -> Bool {
         guard let items = LeafLayers.between(.pagesBegin, .pagesEnd), !items.isEmpty else { return false }
         nextID += 1
-        var flight = Flight(id: nextID, duration: duration, timing: timing, glide: glide, before: [:])
+        var flight = Flight(id: nextID, duration: carousel?.spring.settling ?? duration, timing: timing, glide: glide,
+                            carousel: carousel, before: [:])
+        let leaving = carousel.flatMap { Self.ids(of: $0.from) } ?? []
+        let coming = carousel.flatMap { Self.ids(of: $0.to) } ?? []
         for item in items {
-            // Where a switch still under way has the item now.
-            let isMoving = item.animation(forKey: Self.key) != nil
+            // Where a switch still under way, or the fingers, have the item now.
+            let isMoving = item.animation(forKey: Self.key) != nil || item.animation(forKey: Self.fingersKey) != nil
             let shown = isMoving ? item.presentation() ?? item : item
             let state = (opacity: shown.opacity, position: shown.position, glides: item.opacity == 0 || isMoving)
-            flight.before[ObjectIdentifier(item)] = state
+            let id = ObjectIdentifier(item)
+            flight.before[id] = state
+            item.removeAnimation(forKey: Self.fingersKey)
+            if let carousel {
+                // A swipe moves at once, without waiting for SwiftUI to draw the new page (that
+                // wait was a stop in the middle of the move): the shown page slides a page's width
+                // on the fingers' way, the new one — already in view beside it, or from a page's
+                // width away — into its place. Both seen the whole way: no fade.
+                if leaving.contains(id), state.opacity > 0 {
+                    item.add(slide(from: state.position, to: CGPoint(x: item.position.x - carousel.side * carousel.width,
+                                                                       y: item.position.y),
+                                   opacity: state.opacity, carousel: carousel), forKey: Self.key)
+                    flight.exiting.insert(id)
+                } else if coming.contains(id) {
+                    // It waits `glide` to the side of its place.
+                    let place = CGPoint(x: item.position.x - glide, y: item.position.y)
+                    let from = state.opacity > 0 ? state.position
+                        : CGPoint(x: place.x + carousel.side * carousel.width, y: place.y)
+                    item.add(slide(from: from, to: place, opacity: 1, carousel: carousel), forKey: Self.key)
+                    flight.entering[id] = place
+                }
+                continue
+            }
             hold(item, opacity: state.opacity, position: state.glides ? state.position : nil)
+        }
+        fingers = nil
+        if carousel != nil {
+            flight.started = CACurrentMediaTime()
+            self.flight = flight
+            return true
         }
         self.flight = flight
         if PerfTrace.isOn { PerfTrace.mark("page motion: \(items.count) items held") }
@@ -146,6 +188,182 @@ extension View {
             RunLoop.main.add(timer, forMode: .common)
         }
         return true
+    }
+
+    /// A swipe's turn: which pages, which way, how far, on what spring.
+    struct Carousel {
+        let from: ExpandedPage
+        let to: ExpandedPage
+        /// +1 when the new page comes from the right (the fingers go left), −1 the other way.
+        let side: CGFloat
+        /// A page's width: how far each page slides.
+        let width: CGFloat
+        let spring: Spring
+    }
+
+    /// One page's items (its marks bound them), as identities.
+    private static func ids(of page: ExpandedPage) -> Set<ObjectIdentifier>? {
+        LeafLayers.between(.pageBegin(page), .pageEnd(page)).map { Set($0.map(ObjectIdentifier.init)) }
+    }
+
+    /// A swipe's slide: the place on the spring, the opacity held as given meanwhile.
+    private func slide(from: CGPoint, to: CGPoint, opacity: Float, carousel: Carousel) -> CAAnimationGroup {
+        let place = CASpringAnimation(keyPath: "position")
+        place.mass = 1
+        place.stiffness = carousel.spring.stiffness
+        place.damping = carousel.spring.damping
+        place.fromValue = NSValue(point: from)
+        place.toValue = NSValue(point: to)
+        let duration = carousel.spring.settling
+        place.duration = duration
+        let seen = CABasicAnimation(keyPath: "opacity")
+        seen.fromValue = opacity
+        seen.toValue = opacity
+        seen.duration = duration
+        let group = CAAnimationGroup()
+        group.animations = [place, seen]
+        group.duration = duration
+        return group
+    }
+
+    // MARK: The fingers
+
+    static let fingersKey = "ni.pageFingers"
+    /// Set by a two-finger swipe right before the page turn it makes (`IslandController`): that
+    /// switch is the swipe's (`IslandWindowController` reads it, once).
+    var isSwipeTurn = false
+
+    /// A swipe's spring.
+    struct Spring {
+        var stiffness: CGFloat
+        var damping: CGFloat
+
+        var settling: CFTimeInterval {
+            let spring = CASpringAnimation()
+            spring.mass = 1
+            spring.stiffness = stiffness
+            spring.damping = damping
+            return spring.settlingDuration
+        }
+    }
+
+    /// The fingers' offset as the items last set off: from `from` to `to` in `duration` from
+    /// `start` (the render server's clock).
+    private struct Fingers {
+        var from: CGFloat
+        var to: CGFloat
+        var start: CFTimeInterval
+        var duration: CFTimeInterval
+        /// The shown page, and the neighbour seen beside it with how far from its waiting place.
+        var page: ExpandedPage
+        var peek: Peek?
+
+        func value(at now: CFTimeInterval) -> CGFloat {
+            let t = duration > 0 ? min(1, max(0, (now - start) / duration)) : 1
+            return from + (to - from) * (1 - (1 - t) * (1 - t))
+        }
+    }
+
+    /// The page beside the shown one while the fingers move: `base` points from where it waits.
+    struct Peek: Equatable {
+        let page: ExpandedPage
+        let base: CGFloat
+    }
+
+    private var fingers: Fingers?
+    /// How long the items take to reach where the latest scroll event puts them: the events come
+    /// unevenly, and an offset set at each was a step at each (felt as a stutter).
+    static let fingersCatchUp: CFTimeInterval = 0.07
+
+    /// While two fingers swipe sideways and before they turn the page: the shown page follows them
+    /// by `offset` points, and the page they bring in (`peek`) is seen beside it, a page's width
+    /// away, as if the pages were one row scrolled — additive offsets on the items' own layers,
+    /// gliding to each new one. The render server draws it; SwiftUI is not asked for anything.
+    func followFingers(_ offset: CGFloat, page: ExpandedPage, peek: Peek?) {
+        let now = CACurrentMediaTime()
+        let current = fingers.map { $0.page == page ? $0.value(at: now) : 0 } ?? 0
+        if let old = fingers?.peek, old != peek, let items = LeafLayers.between(.pageBegin(old.page), .pageEnd(old.page)) {
+            for item in items { item.removeAnimation(forKey: Self.fingersKey) }
+        }
+        let peekFrom = fingers?.peek == peek ? current : offset
+        fingers = Fingers(from: current, to: offset, start: now, duration: Self.fingersCatchUp, page: page, peek: peek)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for item in LeafLayers.between(.pageBegin(page), .pageEnd(page)) ?? [] {
+            item.add(follow(from: current, to: offset, shows: false), forKey: Self.fingersKey)
+        }
+        if let peek {
+            for item in LeafLayers.between(.pageBegin(peek.page), .pageEnd(peek.page)) ?? [] {
+                item.add(follow(from: peek.base + peekFrom, to: peek.base + offset, shows: true), forKey: Self.fingersKey)
+            }
+        }
+        CATransaction.commit()
+    }
+
+    /// An additive glide sideways, held at its end; `shows`: the item drawn whole meanwhile (a
+    /// hidden page's).
+    private func follow(from: CGFloat, to: CGFloat, shows: Bool) -> CAAnimation {
+        let glide = CABasicAnimation(keyPath: "position")
+        glide.isAdditive = true
+        glide.fromValue = NSValue(point: CGPoint(x: from, y: 0))
+        glide.toValue = NSValue(point: CGPoint(x: to, y: 0))
+        glide.duration = Self.fingersCatchUp
+        glide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        glide.fillMode = .forwards
+        guard shows else {
+            glide.isRemovedOnCompletion = false
+            return glide
+        }
+        let seen = CABasicAnimation(keyPath: "opacity")
+        seen.fromValue = 1
+        seen.toValue = 1
+        seen.duration = 1_000
+        let group = CAAnimationGroup()
+        group.animations = [glide, seen]
+        group.duration = 1_000
+        group.isRemovedOnCompletion = false
+        return group
+    }
+
+    /// The fingers let go without turning the page: the shown page springs back to its place, the
+    /// neighbour back out of sight.
+    func releaseFingers() {
+        guard let held = fingers else { return }
+        fingers = nil
+        let offset = held.value(at: CACurrentMediaTime())
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let back = { (item: CALayer, from: CGFloat, to: CGFloat, shows: Bool) in
+            let spring = CASpringAnimation(keyPath: "position")
+            spring.isAdditive = true
+            spring.fromValue = NSValue(point: CGPoint(x: from, y: 0))
+            spring.toValue = NSValue(point: CGPoint(x: to, y: 0))
+            spring.mass = 1
+            spring.stiffness = 260
+            spring.damping = 24
+            spring.duration = spring.settlingDuration
+            guard shows else {
+                item.add(spring, forKey: Self.fingersKey)
+                return
+            }
+            let seen = CABasicAnimation(keyPath: "opacity")
+            seen.fromValue = 1
+            seen.toValue = 1
+            let group = CAAnimationGroup()
+            group.animations = [spring, seen]
+            group.duration = spring.duration
+            seen.duration = spring.duration
+            item.add(group, forKey: Self.fingersKey)
+        }
+        for item in LeafLayers.between(.pageBegin(held.page), .pageEnd(held.page)) ?? [] {
+            back(item, offset, 0, false)
+        }
+        if let peek = held.peek {
+            for item in LeafLayers.between(.pageBegin(peek.page), .pageEnd(peek.page)) ?? [] {
+                back(item, peek.base + offset, peek.base, true)
+            }
+        }
+        CATransaction.commit()
     }
 
     /// The item drawn as given whatever its layer is set to meanwhile.
@@ -175,6 +393,11 @@ extension View {
             return
         }
         guard let items = LeafLayers.between(.pagesBegin, .pagesEnd) else { return }
+        if let carousel = flight.carousel {
+            followCarousel(items, carousel: carousel, flight: &flight)
+            self.flight = flight
+            return
+        }
         var arrivals = 0
         for item in items {
             let id = ObjectIdentifier(item)
@@ -246,6 +469,28 @@ extension View {
         group.timingFunction = flight.timing
         group.beginTime = beginTime
         return group
+    }
+
+    /// A swipe's turn after SwiftUI's update: a new item of the shown page fades in where it is;
+    /// an item of the new page whose place is not where it was sent (the page had not gone back
+    /// to its side yet) goes on from where it is to its place.
+    private func followCarousel(_ items: [CALayer], carousel: Carousel, flight: inout Flight) {
+        for item in items {
+            let id = ObjectIdentifier(item)
+            if let sent = flight.entering[id] {
+                guard item.opacity > 0, abs(sent.x - item.position.x) > 0.5 || abs(sent.y - item.position.y) > 0.5 else { continue }
+                let now = item.presentation()?.position ?? item.position
+                item.add(slide(from: now, to: item.position, opacity: 1, carousel: carousel), forKey: Self.key)
+                flight.entering[id] = item.position
+            } else if flight.before[id] == nil, !flight.arrived.contains(id) {
+                flight.arrived.insert(id)
+                guard item.opacity > 0 else { continue }
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0
+                fade.duration = 0.15
+                item.add(fade, forKey: Self.key)
+            }
+        }
     }
 }
 
@@ -367,65 +612,140 @@ extension View {
 }
 
 /// The island's content growing out of the notch as it opens, and drawing back into it as it closes,
-/// moved by the render server.
+/// moved by the render server — as the iPhone's island does it (a video of Music's, Dec 10).
 ///
-/// The outline alone used to carry the opening: the panel (kept or built ahead) was simply there
-/// and the growing outline uncovered it, so its widgets stood still, full size, while the island
-/// sprang around them. Here each of the content's item layers starts a little smaller, pulled
-/// towards the notch, and springs into place as it fades in — the content arrives with the island
-/// instead of being uncovered by it. Closing, the items draw back towards the notch as SwiftUI
-/// fades them. Only Core Animation's additive animations on the items' own layers: nothing of
-/// SwiftUI's runs for it, and no frame is dropped.
+/// The outline alone used to carry the opening: the panel was simply there and the growing outline
+/// uncovered it, and closing, the widgets faded in a tenth of a second while the glass shrank
+/// alone. Here the content is one picture with the island: every item layer is scaled about the
+/// island's top centre by the outline's own width over the open one's, frame for frame with the
+/// outline's path (`IslandOutlineMotion` hands it over), overshoot and all. Opening it comes in
+/// blurred and sharpens; closing it blurs and fades on its way into the notch, and is seen most
+/// of the way. Only Core Animation's additive animations on the items' own layers (and a blur
+/// filter on them for the move): nothing of SwiftUI's runs for it, and no frame is dropped.
 @MainActor final class IslandRevealMotion {
     static let shared = IslandRevealMotion()
     static let key = "ni.reveal"
-    /// The items' size at the start of an opening (and the end of a closing), as a share of theirs.
+    /// Into Siri (no outline handed over): the items' size at the start, as a share of theirs.
     static let openScale: CGFloat = 0.9
-    static let closeScale: CGFloat = 0.94
+    /// How blurred the content is at the notch, in points (`NI_REVEAL_BLUR=0`: none).
+    static let blurRadius: Double = ProcessInfo.processInfo.environment["NI_REVEAL_BLUR"] == "0" ? 0 : 9
+    static let blurName = "niReveal"
+    /// Opening: how long the content takes to sharpen, and to come in, as shares of the open's length.
+    static let sharpenShare: Double = 0.75
+    static let appearShare: Double = 0.2
+    /// Closing: how long it takes to blur and fade out, as a share of the close's length.
+    static let leaveShare: Double = 0.65
+    /// Closing: the fade's pace (also Settings' surface, `SettingsSurfaceView.hide`).
+    static var leaveTiming: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.4, 0, 0.8, 0.6) }
+
+    /// The outline's move out of the notch or into it: its widths at `keyTimes`, from `start`.
+    struct Track {
+        let start: CFTimeInterval
+        let duration: CFTimeInterval
+        let keyTimes: [NSNumber]
+        let widths: [Double]
+        /// The open island's width: the content's own size.
+        let openWidth: Double
+        let opening: Bool
+        /// How much the render server stretches the whole content meanwhile (`IslandOutlineMotion`'s
+        /// overshoot), at each key time; nil for none.
+        var stretches: [Double]? = nil
+        /// The outline's layer: its animation's own start, once committed, is the content's too.
+        weak var clock: CALayer?
+
+        /// When the outline's animation began, in `layer`'s time; 0 while it is not committed yet
+        /// (then the content's begins with it, in the same transaction). SwiftUI may draw the panel
+        /// a few frames after the move was set up: timed from the set-up, the content ran ahead.
+        func begin(in layer: CALayer) -> CFTimeInterval {
+            guard let clock, let animation = clock.animation(forKey: IslandOutlineMotion.animationKey),
+                  animation.beginTime > 0 else { return 0 }
+            return layer.convertTime(clock.convertTime(animation.beginTime, to: nil), from: nil)
+        }
+
+        /// The content's scale at each key time, within the stretched content.
+        var scales: [Double] {
+            let scales = widths.map { $0 / max(openWidth, 1) }
+            guard let stretches, stretches.count == scales.count else { return scales }
+            return zip(scales, stretches).map { $0 / $1 }
+        }
+    }
 
     private struct Flight {
         let start: CFTimeInterval
         let duration: CFTimeInterval
+        var track: Track?
     }
 
     private var flight: Flight?
+    /// A close announced (`close`), waiting for its outline (the same turn of the run loop).
+    private var closing: (at: CFTimeInterval, duration: CFTimeInterval)?
+    /// Layers given the blur, to take it off once the move is over.
+    private var blurred: [Weak] = []
+    private let unblurring = DelayedAction()
     /// Where the items converge: the island's top centre, in the hosting view's layer.
     weak var hostingLayer: CALayer?
+
+    private struct Weak { weak var layer: CALayer? }
 
     /// The island opens: the items SwiftUI draws in this update (and those it adds while the spring
     /// runs) grow out of the notch. `duration`: the user's open length.
     func open(duration: CFTimeInterval) {
+        closing = nil
         flight = Flight(start: CACurrentMediaTime(), duration: duration)
     }
 
-    /// The island closes: what is shown now draws back towards the notch while it fades.
+    /// The island closes: what is shown now shrinks into the notch with the outline about to be
+    /// handed over (`follow(_:)`).
     func close(duration: CFTimeInterval) {
         flight = nil
+        closing = (CACurrentMediaTime(), duration)
+    }
+
+    /// The outline's move (`IslandOutlineMotion.move`), right after `open` or `close`.
+    func follow(_ track: Track) {
+        if track.opening {
+            flight?.track = track
+            lookAgain()
+            return
+        }
+        guard let closing, CACurrentMediaTime() - closing.at < 0.1 else { return }
+        self.closing = nil
         let items = (LeafLayers.between(.panelBegin, .panelEnd) ?? []) + (LeafLayers.between(.contentBegin, .contentEnd) ?? [])
-        let length = min(0.22, max(0.14, duration * 0.4))
+        let leave = closing.duration * Self.leaveShare
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for item in items where item.opacity > 0 {
-            guard let pull = pull(for: item, scale: Self.closeScale) else { continue }
-            let timing = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.9, 0.6)
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.isAdditive = true
-            scale.fromValue = 0
-            scale.toValue = Self.closeScale - 1
-            let move = CABasicAnimation(keyPath: "position")
-            move.isAdditive = true
-            move.fromValue = NSValue(point: .zero)
-            move.toValue = NSValue(point: pull)
-            for animation in [scale, move] {
-                animation.duration = length
-                animation.timingFunction = timing
-                animation.fillMode = .forwards
-            }
-            item.add(scale, forKey: Self.key + ".scale")
-            item.add(move, forKey: Self.key + ".move")
+            guard shrink(item, along: track) else { continue }
+            // Seen while it shrinks, gone before the island is in the notch. SwiftUI hides the
+            // items at once (or in its short fade): additive, this holds them over that.
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.isAdditive = true
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.duration = leave
+            fade.timingFunction = Self.leaveTiming
+            fade.beginTime = track.begin(in: item)
+            fade.fillMode = .both
+            item.add(Self.frozen(fade), forKey: Self.key + ".fade")
+            blur(item, from: 0, to: Self.blurRadius, duration: leave, begin: track.begin(in: item),
+                 timing: CAMediaTimingFunction(controlPoints: 0.4, 0, 0.6, 1))
         }
         CATransaction.commit()
+        unblur(after: track.start + track.duration + 0.15)
     }
+
+    /// SwiftUI may draw the new content without laying the hosting view out again (one opening of
+    /// the volume banner in six, logged, Dec 14): its items are looked for at the next few frames
+    /// too, until they are found (`follow()` ends the flight then).
+    private func lookAgain() {
+        for frame in 1...Self.lookAgainFrames {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(frame) / 60) { [weak self] in
+                MainActor.assumeIsolated { self?.follow() }
+            }
+        }
+    }
+
+    static let lookAgainFrames = 12
 
     /// After each of SwiftUI's updates (`IslandHostingView.layout`), while an opening runs.
     func follow() {
@@ -441,22 +761,13 @@ extension View {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for item in items where item.opacity > 0 {
-            guard let pull = pull(for: item, scale: Self.openScale) else { continue }
-            let scale = CASpringAnimation(perceptualDuration: flight.duration, bounce: 0.18)
-            scale.keyPath = "transform.scale"
-            scale.isAdditive = true
-            scale.fromValue = Self.openScale - 1
-            scale.toValue = 0
-            let move = CASpringAnimation(perceptualDuration: flight.duration, bounce: 0.18)
-            move.keyPath = "position"
-            move.isAdditive = true
-            move.fromValue = NSValue(point: pull)
-            move.toValue = NSValue(point: .zero)
-            for spring in [scale, move] {
-                spring.duration = spring.settlingDuration
+            if let track = flight.track {
+                guard shrink(item, along: track) else { continue }
+                blur(item, from: Self.blurRadius, to: 0, duration: flight.duration * Self.sharpenShare, begin: track.begin(in: item),
+                     timing: CAMediaTimingFunction(controlPoints: 0.3, 0, 0.4, 1))
+            } else {
+                guard grow(item, duration: flight.duration) else { continue }
             }
-            item.add(Self.frozen(scale), forKey: Self.key + ".scale")
-            item.add(Self.frozen(move), forKey: Self.key + ".move")
             // Faded in — unless the content swap's own fade is on it (`ContentSwapMotion`).
             if item.animation(forKey: ContentSwapMotion.key) == nil {
                 // Additive, so whatever SwiftUI does to the item's opacity meanwhile (its own fades)
@@ -465,13 +776,170 @@ extension View {
                 fade.isAdditive = true
                 fade.fromValue = -1
                 fade.toValue = 0
-                fade.duration = flight.duration * 0.55
+                fade.duration = flight.duration * (flight.track == nil ? 0.55 : Self.appearShare)
                 fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0.2, 1)
                 item.add(Self.frozen(fade), forKey: Self.key + ".fade")
             }
         }
         CATransaction.commit()
-        self.flight = items.contains { $0.opacity > 0 } ? nil : flight
+        // Off as soon as it is sharp, while the content still moves: left on (at radius 0) over the
+        // outline's landing, the redrawn island shifted the text by a pixel or two until it came
+        // off (seen on video, Dec 10).
+        if flight.track != nil { unblur(after: CACurrentMediaTime() + flight.duration * Self.sharpenShare) }
+        let found = items.contains { $0.opacity > 0 }
+        if found { Log.island.info("reveal: \(items.count, privacy: .public) items grow out of the notch") }
+        self.flight = found ? nil : flight
+    }
+
+    /// `item` scaled with the outline: by its width over the open one's, about the island's top
+    /// centre, in step with the outline's own keyframes.
+    private func shrink(_ item: CALayer, along track: Track, about given: CGPoint? = nil) -> Bool {
+        guard let anchor = given ?? anchor(for: item) else { return false }
+        let scales = track.scales
+        let begin = track.begin(in: item)
+        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
+        scale.values = scales.map { $0 - 1 }
+        let pull = CGPoint(x: anchor.x - item.position.x, y: anchor.y - item.position.y)
+        let move = CAKeyframeAnimation(keyPath: "position")
+        move.values = scales.map { NSValue(point: CGPoint(x: pull.x * (1 - $0), y: pull.y * (1 - $0))) }
+        for animation in [scale, move] {
+            animation.keyTimes = track.keyTimes
+            animation.duration = track.duration
+            animation.calculationMode = .linear
+            animation.isAdditive = true
+            animation.beginTime = begin
+            animation.fillMode = .both
+        }
+        item.add(Self.frozen(scale), forKey: Self.key + ".scale")
+        item.add(Self.frozen(move), forKey: Self.key + ".move")
+        return true
+    }
+
+    /// Settings' pages, in a window of their own over the island (`SettingsWindow`): grown out of
+    /// the notch and drawn back into it with the outline, as the island's own content is. `anchor`:
+    /// the island's top centre in `layer`'s superlayer; `length`: the user's open length. Opening
+    /// the pages' own fade brings them in (`SettingsSurfaceView.show`); closing, the surface's
+    /// (`hide`, as long as `leaveShare` of it). The blur only on what holds no glass.
+    func reveal(_ layer: CALayer, about anchor: CGPoint, along track: Track, length: CFTimeInterval) {
+        guard ProcessInfo.processInfo.environment["NI_LAYER_MOTION"] != "0",
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        _ = shrink(layer, along: track, about: anchor)
+        let begin = track.begin(in: layer)
+        for target in Self.blurTargets(in: layer) {
+            if track.opening {
+                blur(target, from: Self.blurRadius, to: 0, duration: length * Self.sharpenShare, begin: begin,
+                     timing: CAMediaTimingFunction(controlPoints: 0.3, 0, 0.4, 1))
+            } else {
+                blur(target, from: 0, to: Self.blurRadius, duration: length * Self.leaveShare, begin: begin,
+                     timing: CAMediaTimingFunction(controlPoints: 0.4, 0, 0.6, 1))
+            }
+        }
+        CATransaction.commit()
+        unblur(after: track.opening ? track.start + length * Self.sharpenShare : track.start + track.duration + 0.15)
+    }
+
+    /// The layers under `layer` (itself if it can) to blur: the largest that hold no glass. A few at
+    /// most: past that, none (each blur is drawn offscreen).
+    private static func blurTargets(in layer: CALayer, depth: Int = 0) -> [CALayer] {
+        guard holdsGlass(layer) else { return [layer] }
+        guard depth < 4 else { return [] }
+        let found = (layer.sublayers ?? []).filter { !$0.isHidden && $0.opacity > 0 }
+            .flatMap { blurTargets(in: $0, depth: depth + 1) }
+        return depth == 0 && found.count > 8 ? [] : found
+    }
+
+    /// Into Siri: the items start a little smaller, pulled towards the island's top centre, and
+    /// spring into place.
+    private func grow(_ item: CALayer, duration: CFTimeInterval) -> Bool {
+        guard let anchor = anchor(for: item) else { return false }
+        let factor = 1 - Self.openScale
+        let pull = CGPoint(x: (anchor.x - item.position.x) * factor, y: (anchor.y - item.position.y) * factor)
+        let scale = CASpringAnimation(perceptualDuration: duration, bounce: 0.18)
+        scale.keyPath = "transform.scale"
+        scale.fromValue = Self.openScale - 1
+        scale.toValue = 0
+        let move = CASpringAnimation(perceptualDuration: duration, bounce: 0.18)
+        move.keyPath = "position"
+        move.fromValue = NSValue(point: pull)
+        move.toValue = NSValue(point: .zero)
+        for animation in [scale, move] {
+            animation.duration = animation.settlingDuration
+            animation.isAdditive = true
+        }
+        item.add(Self.frozen(scale), forKey: Self.key + ".scale")
+        item.add(Self.frozen(move), forKey: Self.key + ".move")
+        return true
+    }
+
+    /// A Gaussian blur over `item` for the move, its radius animated; only on layers without
+    /// filters of their own, and taken off again once the move is over (`unblur`).
+    private func blur(_ item: CALayer, from: Double, to: Double, duration: CFTimeInterval, begin: CFTimeInterval,
+                      timing: CAMediaTimingFunction) {
+        guard Self.blurRadius > 0 else { return }
+        // Not over the glass: a filter over a backdrop (Liquid Glass widgets, the glass behind
+        // them) takes away what it shows through, and taking the filter off again made the glass
+        // click back in once the island had landed (seen on video, Dec 10).
+        guard !Self.holdsGlass(item) else { return }
+        if !Self.isOurs(item.filters) {
+            guard (item.filters ?? []).isEmpty, let filter = Self.revealFilter() else { return }
+            item.filters = [filter]
+            blurred.append(Weak(layer: item))
+        }
+        let animation = CABasicAnimation(keyPath: "filters.\(Self.blurName).inputRadius")
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = duration
+        animation.timingFunction = timing
+        animation.beginTime = begin
+        animation.fillMode = .both
+        animation.isRemovedOnCompletion = false
+        item.add(Self.frozen(animation), forKey: Self.key + ".blur")
+    }
+
+    /// The render server's own Gaussian blur (`CAFilter`, as SwiftUI's `.blur` and the island's
+    /// backdrop use): `CIGaussianBlur` on the items cost two to four dropped frames in each open and
+    /// close (60 fps recordings, blur against none back to back, Dec 10).
+    static func revealFilter() -> NSObject? {
+        guard let filterClass = NSClassFromString("CAFilter") as? NSObject.Type,
+              let made = filterClass.perform(NSSelectorFromString("filterWithType:"), with: "gaussianBlur")?
+                  .takeUnretainedValue() as? NSObject else { return nil }
+        made.setValue(blurName, forKey: "name")
+        made.setValue(0, forKey: "inputRadius")
+        return made
+    }
+
+    /// Whether `filters` is exactly the reveal's blur.
+    private static func isOurs(_ filters: [Any]?) -> Bool {
+        guard let filters, filters.count == 1 else { return false }
+        return ((filters[0] as AnyObject).value(forKey: "name") as? String) == blurName
+    }
+
+    /// Whether `layer` or one under it draws what is behind the window (glass).
+    private static func holdsGlass(_ layer: CALayer, depth: Int = 0) -> Bool {
+        if layer.backgroundFilters?.isEmpty == false { return true }
+        let kind = String(describing: type(of: layer))
+        if kind.contains("Backdrop") || kind.contains("Portal") { return true }
+        guard depth < 8 else { return false }
+        return layer.sublayers?.contains { holdsGlass($0, depth: depth + 1) } == true
+    }
+
+    /// The blurs off at `time`, the move over.
+    private func unblur(after time: CFTimeInterval) {
+        guard !blurred.isEmpty, LeanSpring.frozenTime == nil else { return }
+        unblurring.schedule(after: max(0, time - CACurrentMediaTime()) + 0.05) { [weak self] in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for entry in self.blurred {
+                guard let layer = entry.layer else { continue }
+                layer.removeAnimation(forKey: Self.key + ".blur")
+                if Self.isOurs(layer.filters) { layer.filters = nil }
+            }
+            CATransaction.commit()
+            self.blurred = []
+        }
     }
 
     /// `demo/freeze`: held at that moment, as the island's springs are.
@@ -484,14 +952,14 @@ extension View {
         return animation
     }
 
-    /// How far `item` moves when the content around the island's top centre is at `scale`: the
-    /// items keep their places relative to each other, as if the whole content were scaled there.
-    private func pull(for item: CALayer, scale: CGFloat) -> CGPoint? {
+    /// The island's top centre in `item`'s parent: where the content converges.
+    private func anchor(for item: CALayer) -> CGPoint? {
         guard let parent = item.superlayer, let host = hostingLayer,
               let mark = LeafLayers.marks[.contentBegin]?.view?.layer, let markParent = mark.superlayer else { return nil }
-        let x = parent.convert(CGPoint(x: host.bounds.midX, y: 0), from: host).x
-        let y = parent.convert(mark.position, from: markParent).y
-        let factor = 1 - scale
-        return CGPoint(x: (x - item.position.x) * factor, y: (y - item.position.y) * factor)
+        let markY = parent.convert(mark.position, from: markParent).y
+        let edges = [parent.convert(CGPoint(x: host.bounds.midX, y: 0), from: host),
+                     parent.convert(CGPoint(x: host.bounds.midX, y: host.bounds.height), from: host)]
+        // The top edge is the one beside the content's first mark (the content starts under the notch).
+        return edges.min { abs($0.y - markY) < abs($1.y - markY) }
     }
 }

@@ -128,9 +128,11 @@ final class TrackTitleLoopView: NSView {
     private let subtitle = MarqueeTitleView()
     static let animationKey = "trackTitle"
     static let lead: CFTimeInterval = 0.05
-    /// The pill's spring open and shut, the title's fade, and the rest between two loops.
-    static let openLength = 0.45
-    static let closeLength = 0.4
+    /// The pill's spring into the title and back: the island's own between a pill and a banner
+    /// (`Motion.morphSpring`, Dec 14); the title's fade, and the rest between two loops.
+    static let morph = Motion.morphSpring()
+    static let openLength = morph.duration
+    static let closeLength = morph.duration
     static let fadeLength = 0.25
     static let rest = 1.4
 
@@ -266,7 +268,7 @@ final class TrackTitleLoopView: NSView {
             cycleStart += earliest - begin
             begin = earliest
         }
-        let spring = CASpringAnimation(perceptualDuration: opens ? Self.openLength : Self.closeLength, bounce: opens ? 0.15 : 0)
+        let spring = CASpringAnimation(perceptualDuration: Self.morph.duration, bounce: Self.morph.bounce)
         spring.keyPath = "path"
         spring.fromValue = opens ? closed : open
         spring.toValue = opens ? open : closed

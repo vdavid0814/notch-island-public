@@ -57,11 +57,15 @@ struct SystemVolumeCardContent: View {
                     .onChanged { value in
                         model.island.isInteracting = true
                         let x = value.location.x - 4
-                        model.levels.set(.volume, to: Double(min(max(x / Self.barWidth, 0), 1)))
+                        let new = Double(min(max(x / Self.barWidth, 0), 1))
+                        // Every percent, settled and clicked as every slider's (`SliderTicks.settle`).
+                        if let settled = SliderTicks.settle(from: reading.value, to: new, in: 0...1) {
+                            model.levels.set(.volume, to: settled)
+                        }
                     }
                     .onEnded { _ in model.island.isInteracting = false })
                 .accessibilityRepresentation {
-                    Slider(value: Binding(get: { reading.value }, set: { model.levels.set(.volume, to: $0) })) { Text("Volume") }
+                    Slider(value: Binding(get: { reading.value }, set: { model.levels.set(.volume, to: $0) }).sliderTicks(in: 0...1)) { Text("Volume") }
                 }
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)

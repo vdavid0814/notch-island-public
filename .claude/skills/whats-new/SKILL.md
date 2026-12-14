@@ -1,139 +1,89 @@
 ---
 name: whats-new
-description: Writes NotchIsland's What's New page and release notes, in the look and plain wording of the How NotchIsland Works info page. REQUIRED at every git commit, git push and release of NotchIsland, with no exception, even for a small commit or when the user doesn't mention What's New. Also whenever a version number changes (0.8.9, "release", "publish", "kiadás", "publikálás", "commit push"), and whenever the What's New page, ReleaseNotes.current or the README's "What's new" section is written or changed.
+description: >-
+  Plan, write, illustrate and verify NotchIsland’s in-app What’s New page, ReleaseNotes.current,
+  README release sections and GitHub release notes. Required before every git commit, git push,
+  version change and gh release create, including small changes. Also use for What’s New copy,
+  pictures, motion and review requests in English or Hungarian (újdonságok, kiadás, verzióváltás).
 ---
 
-# What's New
+# NotchIsland What’s New
 
-**Use this at every commit and push, without exception** (asked for by the user). `Scripts/release-guard.py`,
-a hook in `.claude/settings.json`, brings it up at each `git commit`, `git push` and `gh release create`, and
-refuses them while the versions disagree. A commit that is not a release still gets a look here: what a user
-would notice in it goes into `ReleaseNotes.current` now, so that the release has it. Don't get round the hook.
+Build on the **approved final 0.9.4 page**. A reader should see the main change in motion, understand what they can do and know where to try it in a few seconds. Keep the title in the center. A request to change emphasis or sizing means improving the content and scale within the existing composition.
 
-After an update, NotchIsland opens What's New in the notch. The user wants it to feel like the How
-NotchIsland Works page (`Views/Expanded/AppInfoPage.swift`), whose build, style and wording they
-like. Read that page's texts before writing: they are the model to match.
+## Choose the scope first
 
-## Who reads it
+- **Advice, wording or mock review only** — give the requested alternatives. If the user says “ne módosíts kódot”, leave files untouched.
+- **Targeted edit** — change just the requested tile, copy, visual or page. Preserve the surrounding release work, navigation, version and unrelated user changes. A feature removed from highlights may still belong in More Details.
+- **Full new page** — follow the workflow below. For each new release, replace stale content with verified changes. Reuse the page components and make release-specific visuals where needed.
+- **Every commit or push** — read this skill and check the actual outgoing changes, including staged changes. Include newly user-visible behavior in the current notes per the project rules. Internal-only work needs no filler, automatic version bump or visual redesign. If there is no product change, check consistency and continue the requested operation.
+- **Version or release work** — also follow [Release and verification](references/verification.md). Writing a page does not authorize committing, publishing, sending files, updating a live release or changing a download link. Respect the exact authorization for that release.
 
-Someone who knows nothing about how the app is built, glancing at the notch right after an update.
-They want to know what changed for them. So the text says what they will notice, not what was done
-to the code.
+Read the repository’s `AGENTS.md` before acting. Paths in commands are from the repository root. Read the supporting files relative to this skill’s directory. Use the user’s language for updates and plain American English for in-app copy unless requested otherwise.
 
-## How to word it
+## 1. Establish what really changed
 
-Short, sensible, easy to take in. Not over-explained, and not even medium length.
+1. Read `Sources/NotchIslandKit/System/ReleaseNotes.swift` and the current README section. Check `Support/Info.plist` for the running version. Identify the last **shipped** version using release history, version commits and tags. A local tag can be several versions behind.
+2. For a new page inspect the relevant commit bodies, working tree, index, new files, `DECISIONS.md` and user-facing changes in Settings and Views. Inspect only relevant, safe paths. Never dump a whole dirty tree that could contain secrets.
+3. Check each shortlisted change against current code, the actual control label, tests or a live demonstration. Read the newest correction to a decision. For example, an early shelf design used Space, but the shipped preview opens with a click. Verify defaults, gesture, switch direction, required permissions, exceptions and what happens on exit.
+4. Distinguish new capabilities, changes to existing behavior, fixes, measured improvements and limitations. A new picture in Settings is evidence of a change only when the behavior actually changed.
+5. For performance claims use the measured build, unit, baseline and conditions in `docs/ENERGY-LOG.md` or verified release measurements. A slider value can come from its implementation. A stronger tint does not establish color accuracy. A smoother launch does not prove zero dropped frames.
 
-- A card's title gives away the point: 2–5 words, so a glance at the titles is enough.
-- A card's small text adds a little detail: one or two sentences, up to about 20 words. It should
-  fit in 3 lines of a card a third of the page wide (rows are a fixed height and do not scroll).
-- Everyday words. Leave out the things only a developer knows: render server, allocator, cache,
-  main thread, footprint, coalition, Accessibility calls, build numbers.
-- Say what it does for the reader, in plain statements. No marketing: no "blazing", "powerful",
-  "we're excited", no exclamation marks.
-- American English, as the rest of the app. Contractions are fine.
+Useful starting commands, scoped to the task:
 
-Before and after, from the info page:
-
-| Too technical or long | As wanted |
-|---|---|
-| Animations run on the render server | macOS draws the animations |
-| The system tells the island when something changes. Only the clipboard is looked at, every 1 to 30 seconds, less often the longer you are away. | macOS tells it when something changes. Only the clipboard is checked regularly. |
-| All day, with only Settings' General page kept ready. | What it normally uses, all day. |
-| Freed memory the allocator holds on to and uses again. | Freed memory, kept for reuse. It doesn't keep growing. |
-
-Only say what is true of this version. A number comes from a measurement in `docs/ENERGY-LOG.md` or
-this release's work, and "down from" compares it with what the last release really had. If nothing
-was measured, use no number. Do not call something fixed that could not be confirmed: say so to the
-user, and leave the claim out or word it for what was checked.
-
-## How it is built
-
-The page draws itself from `ReleaseNotes.current` (`Sources/NotchIslandKit/System/ReleaseNotes.swift`).
-It opens on **the highlights** (`WhatsNewHighlights`): seven tiles of pictures round a "What's New" title,
-the summary line and **More Details**, which leads to the cards by topic, drawn through the same parts as
-the info page (`InfoPageShell`, `InfoStat`, `InfoCardGrid`), with a back button to the highlights. So only
-the data is written at a release; the page's look is not touched. Replace the whole of `current`:
-
-```swift
-static let current = ReleaseNotes(
-    version: "0.8.8",           // must be the new version, or the page does not open after the update
-    summary: String(localized: "…"),   // one line under the title: the release's biggest changes, ~15 words
-    highlights: [               // exactly 7 tiles, in this order: left column top and bottom, the wide one over
-                                // the title, the two under it, right column top and bottom
-        Highlight(title: String(localized: "Memory at rest"), visual: .bars([
-            .init(label: "0.8.6", value: "190 MB", amount: 190, tint: .gray),
-            .init(label: "0.8.8", value: "48 MB", amount: 48, tint: .indigo)])),
-    ],
-    stats: [                    // Performance's three largest numbers, each with one short line
-        Stat(title: String(localized: "Memory at rest"), symbol: "moon.fill", tint: .indigo, value: "≈ 48 MB",
-             detail: String(localized: "It was about 190 MB.")),
-    ],
-    new: [                      // the "Features" tab, the biggest first; 4, 6, 8, 9, 12 or 15 + manyMore
-        Item(symbol: "square.stack.3d.up.fill", tint: .blue, title: String(localized: "…"),
-             detail: String(localized: "…")),
-    ],
-    performance: [ /* "Performance": cards under the numbers: memory, energy, smoothness */ ],
-    fixed: [ /* "Fixes": what stopped going wrong, said as the problem the reader saw */ ],
-    known: [ /* "Good to Know": what still doesn't work, or a price of a change */ ])
+```sh
+git status --short -- Sources Tests README.md DECISIONS.md Support/Info.plist
+git log -8 --format='%h %s' -- Support/Info.plist
+git diff --stat -- Sources Tests
+git diff --cached --stat -- Sources Tests
+plutil -extract CFBundleShortVersionString raw Support/Info.plist
 ```
 
-The tabs follow the GitHub notes: Features, Performance, Fixes, Good to Know.
+Once the base is verified, use `git log --format='%h %s%n%b' "$base"..HEAD -- Sources Tests DECISIONS.md` and `git diff --stat "$base" -- Sources`. Include relevant untracked sources separately. Do not equate lines changed with importance.
 
-### The highlights
+## 2. Choose the seven stories before drawing
 
-The first thing the reader sees, so it says the release's biggest things in pictures, not words.
+For a redesign, read [Choosing and writing the cards](references/editorial.md). Inspect both reference PNGs with an image viewer. They are real screenshots of the accepted release, preserved for comparison after the Swift source changes.
 
-- **Seven tiles, always** (a test refuses another count), or none: then the page opens on the cards.
-  The wide tile over the title suits a row of symbols; the two under it a number or a small diagram.
-- **Each tile a picture of what it says**, drawn from true data, with a 1–4 word title (about 20 letters):
-  - `.bars` — before and after, from `docs/ENERGY-LOG.md` (memory, energy). The last bar is this version.
-  - `.gauge` — one large measured number in a ring (fps, a percentage), a short `note` such as "was 15–30".
-  - `.bubbles` — glossy symbols in a row: several cards at once (the fixes, with their own symbols and tints).
-  - `.flow` — small symbols going into one: many things kept as one (settings saved in one file).
-  - `.orbit` — one symbol with its parts round it (a page and its topics).
-  - `.iconStyles` — a symbol in Clear, Dark and Tinted: something that follows the Mac's icon style.
-  A new kind of picture is added to `WhatsNewHighlights.swift` when none of these fits. Never a drawn
-  mock-up of the island (`AGENTS.md`): show the island only in a real photograph.
-- **The biggest things in the biggest places** (asked for): the left and right columns and the wide tile
-  get what the reader cares about most, such as a new feature, a page redone, memory or energy measured; the
-  two small tiles under the title the rest. A fix only gets a tile when it was what users ran into most.
-- **Numbers only as measured on this Mac for this release** (asked for): from `docs/ENERGY-LOG.md` or a
-  measurement made now on the release build (Activity Monitor, `footprint`), against the version named
-  under the bar. Nothing estimated, nothing carried over without saying from when.
-- **Say what was redone, not only what was added**: a Settings page or a part of the island made anew
-  belongs among the highlights as much as a new feature (`git diff --stat <last-tag>..HEAD -- Sources/…/Views`).
-- **Use the cards' own symbols and tints**, so a tile and its card are recognisably the same thing.
-- The `summary` is one sentence of plain words, two lines at most under the title.
+- [Approved seven highlights](references/0.9.4-highlights.png)
+- [Approved Features grid](references/0.9.4-features.png)
 
-- **Each card has its own SF Symbol and colour**, chosen for its meaning, as on the info page. A
-  feature that has a card there keeps that symbol and tint.
-- **Between 4 and 15 cards on each tab, always in full rows (approved by the user).** Only 4, 6, 8, 9,
-  12 or 16 cards: 2×2, 3×2, 4×2, 3×3, 4×3 or 4×4. 16 means 15 cards and `ReleaseNotes.manyMore` ("And many
-  more…") last; that card is used nowhere else. Never a short row. Four rows are lower (132 pt instead of
-  160, `ReleaseNotes.rowHeight(rows:)`), so there each card's text is three lines at most (~65 letters). The cards reach the window's sides, bottom and each
-  other evenly, and the window is as high as that tab's rows, unfolding between tabs on Size's spring. All of
-  that comes by itself from the count; a test refuses any other count.
-- **Performance counts its three numbers as cards**, in rows of three: so 3 or 6 cards under them.
-- **A title stays on one line:** in rows of four a card is narrow, so a title there is about 20 letters.
-- Show several things rather than few. More features than fit a smaller grid? Take the next grid up. Short
-  of a card for a full row? Split a merged change, or add a true detail from the log or the app's real limits.
-  Never invent one: a tab with nothing true to say is left empty, and its tab does not appear.
-- **Sort by what the reader cares about**, and merge small related changes into one card. Keep
-  `known` items from earlier releases only while they still hold.
-- An empty section's tab does not appear.
+Make a short working table with one row per candidate. Record the reader’s task, what changed, proof, a picture that would demonstrate it, and proposed placement. Do this internally unless the user requested a plan.
 
-## At each release
+Prioritize explicit user choices, new things people can do, broad changes they see repeatedly, and frustrating problems that disappeared. Give the best space to interactions that benefit from a demonstration. Use smaller spaces for simple changes. Send narrow fixes, icon polish, prerequisites and infrequent edge cases to the appropriate detail tab. A commonly encountered fix or a substantial measured gain can lead a release.
 
-1. List what changed since the last release: `git log <last-tag>..HEAD` (bodies too) and
-   `DECISIONS.md`.
-2. Write `ReleaseNotes.current` with the bump of `Support/Info.plist`.
-3. Write the README's `## What's new in vX` section and the GitHub release notes from the same
-   content and topics: the largest changes at the top, then each topic in detail. Add the link text at the README's
-   download button.
-4. Build (`Scripts/run.sh`), open `notchisland://whatsnew` (the highlights) and
-   `notchisland://whatsnew/details?topic=new|performance|fixed|known`, and look at each with `screencapture`:
-   every tile's picture whole and centred, and on the tabs
-   every row full and even, no title cut off or on two lines, no scrolling, and readable on Liquid
-  Glass and Fade (the page lies on the island's own surface).
-5. Run `Scripts/test.sh --filter ReleaseNotesTests`, then go on with the release (see `AGENTS.md`).
+Ask of every slot: **What would a reader miss if this disappeared?** Replace redundant answers. Two stories about one feature are justified when each teaches a distinct action or result. If there are too few honest changes, investigate real subfeatures, options and limitations. Never invent work to fill a row. A full highlights page always has seven distinct tiles. The model also supports an explicitly intended details-only release with no highlights. Never silently drop the highlights from a requested page.
+
+## 3. Preserve the composition
+
+Use [Visuals, motion and sizing](references/visuals.md) for all picture, layout and interaction work. Inspect `Sources/NotchIslandKit/Views/Expanded/WhatsNewHighlights.swift`, `WhatsNewPage.swift` and the shared `AppInfoPage.swift` before changing the implementation.
+
+The array has a spatial order. **The main story goes in slot 2**, even when it ranks first.
+
+```text
+┌─────────────────┬───────────────────────────────────┬─────────────────┐
+│ 0  large left   │ 2  wide demo  ·  title + caption  │ 5  large right  │
+│                 ├───────────────────────────────────┤                 │
+│                 │        NotchIsland version        │                 │
+├─────────────────┤             What's New            ├─────────────────┤
+│ 1  lower left   │          two-line summary         │ 6  lower right  │
+│                 │             More Details          │                 │
+│                 ├─────────────────┬─────────────────┤                 │
+│                 │ 3  compact      │ 4  compact      │                 │
+└─────────────────┴─────────────────┴─────────────────┴─────────────────┘
+```
+
+Keep the gradient title, version capsule, summary, blue More Details button, top-right Done button, symmetrical spacing, translucent material and colored glow. No title bar redesign, top-level scrolling, eighth tile, visible author credit, model name, watermark or logo. Preserve an existing attribution in a source comment only. Never assign new work to a previous author.
+
+## 4. Write and implement
+
+- Write the center summary, seven title–picture–caption combinations and details as one set. Each caption adds a concrete action, consequence or condition. The picture contributes information beyond the words. A reader should understand each tile without opening the details.
+- In `ReleaseNotes.current` use the actual `Highlight(title:visual:caption:)` initializer and localized text. Confirm each `visual` case renders the matching scene. Replace old artwork when the story changes. An app gallery icon row is wrong for a demonstration of banner animations.
+- Use the existing `InfoCardGrid`, `InfoPageShell`, `InfoStat` and section model. Respect the full-row rules in [the editorial guide](references/editorial.md). Preserve Back, Done, tab selection, opening from Settings and size transitions.
+- Keep changes local. A release’s photos and demos belong to What’s New. Do not change global blur, glow, preferences, real device state or other app behavior to make an illustration work.
+
+## 5. Verify before finishing
+
+Follow [Release and verification](references/verification.md) for the applicable scope. For UI work, build and run the release, inspect the actual highlights and **each populated tab**, watch the motion through a full cycle and test every live demonstration. Compare with the reference images at normal size. Fix problems and retake the affected screenshots. Passing tests alone cannot establish readability.
+
+Report what changed, where it is visible, the checks performed, and any unverified behavior or test failures. Link a safe screenshot when useful. Say explicitly if the app could not be run. Never describe a draft or local build as published.

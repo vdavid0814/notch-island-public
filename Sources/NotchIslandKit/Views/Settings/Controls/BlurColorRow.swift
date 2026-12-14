@@ -30,14 +30,11 @@ struct BlurColorRow: View {
                     Button("Automatic") {
                         withAnimation(Motion.content) { model.preferences.islandBlurColor = nil }
                     }
-                    .controlSize(.small)
+                    .settingsGlassButton()
                 }
-                Button {
+                MixButton(isOpen: isMixing) {
                     withAnimation(Motion.content) { isMixing.toggle() }
-                } label: {
-                    Label(isMixing ? "Done" : "Mix", systemImage: isMixing ? "checkmark" : "paintpalette.fill")
                 }
-                .controlSize(.small)
             }
             .help("The colour laid over what is blurred behind the island. Automatic: a little black, like Control Center.")
             if isMixing {

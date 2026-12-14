@@ -51,6 +51,10 @@ import Observation
         }
     }
 
+    /// `NI_DEMO_LEVELS=1` in the environment (`open --env`): the island's sliders move the reading
+    /// only, never the Mac's volume or brightness — for testing a drag while the user's music plays.
+    static let keepsWritesInApp = ProcessInfo.processInfo.environment["NI_DEMO_LEVELS"] == "1"
+
     /// From the island's Slider. The reading follows immediately so the Slider tracks the pointer.
     func set(_ kind: LevelKind, to value: Double) {
         guard isRunning, reading(kind).isAvailable else { return }
@@ -67,12 +71,17 @@ import Observation
             guard target != brightness.value else { return }
             brightness.value = target
         }
+        if Self.keepsWritesInApp {
+            Log.levels.debug("demo \(kind == .volume ? "volume" : "brightness", privacy: .public) set \(target, privacy: .public)")
+            return
+        }
         enqueue(.set(target), on: kind, source: .island)
     }
 
     func toggleMute() {
         guard isRunning, volumeState.canSetMute else { return }
         volume.isMuted = VolumeSilence.toggled(isMuted: volume.isMuted, value: volume.value)
+        guard !Self.keepsWritesInApp else { return }
         enqueue(.toggleMute, on: .volume, source: .island)
     }
 

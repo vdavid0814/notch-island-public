@@ -58,6 +58,8 @@ struct ExpandedView: View {
                     let offset = isShown || left.contains(kept) || reduceMotion ? 0
                         : Self.side(of: kept, from: page, in: order) * PageSlide.distance * scale
                     pageView(kept, scale: scale)
+                        // Its own stretch of the layers, for a swipe's slide (`PanelPageMotion`).
+                        .layerMarks(.pageBegin(kept), .pageEnd(kept))
                         .environment(\.panelPageShown, visibility.object(for: kept, shown: isShown))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .offset(x: offset)
@@ -177,4 +179,43 @@ enum PageSlide {
     static let animation = Animation.timingCurve(curve.0, curve.1, curve.2, curve.3, duration: duration)
     /// Reduce Motion: a cross-fade, eased out.
     static let reducedDuration: TimeInterval = 0.18
+
+    /// A page turned by two fingers (Dec 14, asked for: a real page turn that clicks over, the
+    /// next page's widgets already seen as the fingers move, as if one row were scrolled): the shown
+    /// page follows the fingers one to one with the neighbour beside it, a page's width away; at
+    /// the turn the trackpad clicks (`Haptics.Event.pageTurn`) and both pages slide the rest of the
+    /// way on a spring that overshoots a little — all on the items' own layers (`PanelPageMotion`),
+    /// both pages seen the whole way, no fade. The page left moving costs its redraws for that
+    /// half second; the picker's switch keeps it still.
+    enum Swipe {
+        /// Quick off the mark, then an overshoot that follows Settings ▸ General ▸ Bounce: at its
+        /// top the one first approved (stiffness 300, damping 24: ~4.9 % of the slide; "this is the
+        /// maximum", Dec 14), less in a straight line below, none at 0.
+        static var spring: PanelPageMotion.Spring { spring(level: Motion.openBounceLevel) }
+
+        static func spring(level: Double) -> PanelPageMotion.Spring {
+            let stiffness: CGFloat = 300
+            let level = min(max(level, Motion.bounceLevelRange.lowerBound), Motion.bounceLevelRange.upperBound)
+            let overshoot = maxOvershoot * level
+            // The damping ratio that overshoots that far: ζ = −ln(o) / √(π² + ln²(o)); none at all, 1.
+            let ratio = overshoot > 0 ? -log(overshoot) / (Double.pi * Double.pi + log(overshoot) * log(overshoot)).squareRoot() : 1
+            return PanelPageMotion.Spring(stiffness: stiffness, damping: 2 * CGFloat(ratio) * stiffness.squareRoot())
+        }
+
+        /// How far past its place the top spring (stiffness 300, damping 24) goes, as a share of the move.
+        static let maxOvershoot = Motion.overshoot(bounce: 1 - 24 / (2 * 300.0.squareRoot()))
+        /// The same feel as a timing curve, for pictures of it (What's New): a little past, then back.
+        static let duration: TimeInterval = 0.42
+        static let curve: (Double, Double, Double, Double) = (0.3, 1.25, 0.5, 1)
+        /// How far the page goes with the fingers where there is no page beyond (rubber-banded),
+        /// at the island's scale 1.
+        static let fingers: CGFloat = 40
+
+        /// The page's offset for `travel` points of the fingers: one to one at first, easing
+        /// towards `fingers`.
+        static func follow(_ travel: CGFloat, scale: CGFloat) -> CGFloat {
+            let reach = fingers * scale
+            return (travel < 0 ? -1 : 1) * reach * (1 - exp(-abs(travel) / reach))
+        }
+    }
 }

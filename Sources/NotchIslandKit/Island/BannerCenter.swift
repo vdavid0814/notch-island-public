@@ -8,6 +8,9 @@ nonisolated struct BannerSchedule: Sendable, Equatable {
     /// Minimum time a banner lingers after the pointer lets go of it, so it
     /// does not vanish the instant the pointer moves off.
     static let releaseGrace: Duration = .seconds(1)
+    /// How much later a volume or brightness card goes once the pointer has been on it (not on its
+    /// slider, which holds it): it still goes by itself (asked for, Dec 14).
+    static let cardLinger: Duration = .seconds(3)
 
     private(set) var current: BannerKind?
     /// When the current banner expires; nil while held or when nothing shows.
@@ -15,6 +18,13 @@ nonisolated struct BannerSchedule: Sendable, Equatable {
     private(set) var isHeld = false
     /// Time left on the clock at the moment the banner was held.
     private var remaining: Duration = .zero
+    /// The pointer has been on this banner: it goes `cardLinger` after `deadline` (`linger`).
+    private(set) var lingers = false
+
+    /// When the banner really goes: its deadline, `cardLinger` later once it lingers.
+    var expiresAt: Instant? {
+        deadline.map { lingers ? $0 + Self.cardLinger : $0 }
+    }
 
     /// A different kind replaces the current banner, unless `preempting` is false: then it shows
     /// only if nothing else is showing (an unrequested notice must not bury the one on screen).
@@ -31,6 +41,7 @@ nonisolated struct BannerSchedule: Sendable, Equatable {
             return
         }
         current = kind
+        lingers = false
         if isHeld {
             remaining = duration
             deadline = nil
@@ -45,6 +56,14 @@ nonisolated struct BannerSchedule: Sendable, Equatable {
         current = nil
         deadline = nil
         remaining = .zero
+        lingers = false
+    }
+
+    /// The pointer came onto the banner (a volume or brightness card, off its slider): it goes
+    /// `cardLinger` later than it would have; once per banner, so moving about on it adds nothing.
+    mutating func linger() {
+        guard current != nil else { return }
+        lingers = true
     }
 
     mutating func setHeld(_ held: Bool, now: Instant) {
@@ -62,9 +81,10 @@ nonisolated struct BannerSchedule: Sendable, Equatable {
 
     /// Clears the banner if its deadline has passed and returns what expired.
     mutating func expire(now: Instant) -> BannerKind? {
-        guard let current, let deadline, deadline <= now else { return nil }
+        guard let current, let expiresAt, expiresAt <= now else { return nil }
         self.current = nil
         self.deadline = nil
+        lingers = false
         return current
     }
 }
@@ -108,6 +128,13 @@ nonisolated struct BannerSchedule: Sendable, Equatable {
         sync(reason: "dismiss")
     }
 
+    /// The pointer is on the banner without holding it: it goes a little later (`BannerSchedule.linger`).
+    func linger() {
+        guard current != nil, !schedule.lingers else { return }
+        schedule.linger()
+        sync(reason: "linger")
+    }
+
     private func sync(reason: String) {
         // Writing an equal value would still notify observers and re-run the island policy.
         if current != schedule.current {
@@ -115,7 +142,7 @@ nonisolated struct BannerSchedule: Sendable, Equatable {
             Log.island.info("banner \(String(describing: self.current), privacy: .public) → \(String(describing: self.schedule.current), privacy: .public) (\(reason, privacy: .public))")
             current = schedule.current
         }
-        if let deadline = schedule.deadline {
+        if let deadline = schedule.expiresAt {
             expiry.schedule(at: deadline) { [weak self] in self?.expire() }
         } else {
             expiry.cancel()
