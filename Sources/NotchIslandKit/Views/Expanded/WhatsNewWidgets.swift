@@ -71,11 +71,12 @@ private struct DemoWidget: View {
 }
 
 private extension View {
-    /// A scene drawn `canvas` large, as large as its tile lets it be.
+    /// A scene drawn `canvas` large, as large as its tile lets it be. Never at nothing: a tile has no room for a moment as
+    /// the page comes and goes, and AppKit ends the app over a scroll view (the gallery's) scaled to zero.
     func scaled(_ canvas: CGSize, most: CGFloat = 1.4) -> some View {
         GeometryReader { proxy in
             frame(width: canvas.width, height: canvas.height)
-                .scaleEffect(min(most, proxy.size.width / canvas.width, proxy.size.height / canvas.height))
+                .scaleEffect(max(0.01, min(most, proxy.size.width / canvas.width, proxy.size.height / canvas.height)))
                 .frame(width: proxy.size.width, height: proxy.size.height)
         }
     }
