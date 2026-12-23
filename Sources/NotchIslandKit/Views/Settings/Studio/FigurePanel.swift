@@ -17,7 +17,7 @@ struct FigurePanel: View {
 
     private enum Grip: Equatable {
         /// From this handle, at this scale and half size on screen when it began.
-        case size(ButtonSymbolPanel.Handle, ElementScale, CGSize)
+        case size(PanelHandles.Handle, ElementScale, CGSize)
         /// From this angle of the pointer about the middle, at this turn when it began.
         case turn(Double, Double)
     }
@@ -66,8 +66,7 @@ struct FigurePanel: View {
                     path.addLine(to: CGPoint(x: proxy.size.width, y: centre.y))
                 }
                 .stroke(Color.red.opacity(0.22), lineWidth: 1)
-                WidgetFigureView(figure: figure, scale: widget.scale(of: figure.id), zoom: zoom)
-                    .frame(width: size.width * zoom, height: size.height * zoom, alignment: .topLeading)
+                WidgetFigureView(figure: figure, size: CGSize(width: half.width * 2, height: half.height * 2), zoom: zoom)
                     .position(centre)
                     .allowsHitTesting(false)
                 // Its frame, turned with it, the handles on it and the knob over it.
@@ -82,7 +81,7 @@ struct FigurePanel: View {
                     path.addLine(to: Self.point(0, -half.height - Self.knobGap, centre, angle))
                 }
                 .stroke(Color.white.opacity(0.7), lineWidth: 1)
-                ForEach(ButtonSymbolPanel.handles, id: \.self) { handle in
+                ForEach(PanelHandles.all, id: \.self) { handle in
                     Rectangle()
                         .fill(.white)
                         .frame(width: PanelHandles.size, height: PanelHandles.size)
@@ -117,7 +116,7 @@ struct FigurePanel: View {
         return CGPoint(x: centre.x + x * cosine - y * sine, y: centre.y + x * sine + y * cosine)
     }
 
-    private func handlePoint(_ handle: ButtonSymbolPanel.Handle, half: CGSize, centre: CGPoint, angle: Double) -> CGPoint {
+    private func handlePoint(_ handle: PanelHandles.Handle, half: CGSize, centre: CGPoint, angle: Double) -> CGPoint {
         Self.point(CGFloat(handle.x) * (half.width + 2), CGFloat(handle.y) * (half.height + 2), centre, angle)
     }
 
@@ -127,7 +126,7 @@ struct FigurePanel: View {
         if hypot(knob.x - point.x, knob.y - point.y) <= Self.reach {
             return .turn(Self.bearing(of: point, from: centre), figure.rotation)
         }
-        let nearest = ButtonSymbolPanel.handles
+        let nearest = PanelHandles.all
             .map { ($0, hypot(handlePoint($0, half: half, centre: centre, angle: angle).x - point.x,
                               handlePoint($0, half: half, centre: centre, angle: angle).y - point.y)) }
             .filter { $0.1 <= Self.reach }
@@ -165,7 +164,7 @@ struct FigurePanel: View {
                         x = both
                         y = both
                     }
-                    resize(to: ElementScale(x: Double(max(x, 0.05)) * from.x, y: Double(max(y, 0.05)) * from.y))
+                    Self.resize(figure, to: ElementScale(x: Double(max(x, 0.05)) * from.x, y: Double(max(y, 0.05)) * from.y), in: widget, model: model)
                 case nil:
                     break
                 }
@@ -203,10 +202,10 @@ struct FigurePanel: View {
                 StepSlider(Binding(get: { figure.rotation }, set: { new in
                     let degrees = new.rounded()
                     if degrees != figure.rotation { setRotation(degrees) }
-                }), in: -180...180, step: 1) { Text("Turn") }
+                }), in: -179...180, step: 1) { Text("Turn") }
                 .labelsHidden()
                 .tint(Color.islandAccent)
-                ReservedWidthText("\(Int(figure.rotation.rounded()))°", fitting: ["-180°"])
+                ReservedWidthText("\(Int(figure.rotation.rounded()))°", fitting: ["-179°"])
                     .foregroundStyle(SettingsPalette.secondary)
                     .monospacedDigit()
             }
@@ -248,18 +247,18 @@ struct FigurePanel: View {
     }
 
     /// At `scale`, its middle where it was: the scale grows it from its corner, the move makes up
-    /// the difference.
-    private func resize(to scale: ElementScale) {
+    /// the difference. In the widget's points, as any part is sized (`AppModel.editInPoints`).
+    static func resize(_ figure: WidgetFigure, to scale: ElementScale, in widget: IslandWidget, model: AppModel) {
         let id = figure.id, base = figure.kind.size
-        let range = ElementScale.range
+        let range = 0.05...20.0
         let new = ElementScale(x: min(max(scale.x, range.lowerBound), range.upperBound),
                                y: min(max(scale.y, range.lowerBound), range.upperBound))
-        let old = widget.scale(of: id)
-        guard new != old else { return }
-        var offset = widget.offset(of: id)
-        offset.x += Double(base.width) * (old.x - new.x) / 2
-        offset.y += Double(base.height) * (old.y - new.y) / 2
-        model.editedWidgets.update(widget.id) { widget in
+        guard new != widget.scale(of: id) else { return }
+        model.editInPoints(widget) { widget in
+            let old = widget.scale(of: id)
+            var offset = widget.offset(of: id)
+            offset.x += Double(base.width) * (old.x - new.x) / 2
+            offset.y += Double(base.height) * (old.y - new.y) / 2
             widget.scales[id] = new == .one ? nil : new
             widget.setOffset(offset, of: id)
         }

@@ -86,10 +86,10 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
 
     func fits(_ size: GridSize, _ kind: IslandWidgetKind) -> Bool { grid.fits(size, kind) }
 
-    /// The first free place, reading order, for the kind's default size, or failing that for any
-    /// smaller size down to its minimum (largest area first).
-    func freeSlot(for kind: IslandWidgetKind) -> GridRect? {
-        for size in sizes(for: kind, upTo: grid.defaultSize(for: kind)) {
+    /// The first free place, reading order, for a widget of `size` (nil: the kind's default one), or failing that for the
+    /// size that fills the most of the room there is (`sizes`).
+    func freeSlot(for kind: IslandWidgetKind, size: GridSize? = nil) -> GridRect? {
+        for size in sizes(for: kind, likest: size ?? grid.defaultSize(for: kind)) {
             for row in 0...(grid.rows - size.height) {
                 for column in 0...(grid.columns - size.width) {
                     let rect = GridRect(column: column, row: row, width: size.width, height: size.height)
@@ -116,25 +116,48 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         return best?.rect
     }
 
-    /// The nearest place to `anchor` at its size, or at the largest smaller size that fits.
-    private func placement(for kind: IslandWidgetKind, shrinkingFrom anchor: GridRect) -> GridRect? {
-        for size in sizes(for: kind, upTo: anchor.size) {
+    /// The nearest place to `anchor` at its size, or at the largest one like it that fits (`sizes`).
+    func nearest(_ kind: IslandWidgetKind, to anchor: GridRect) -> GridRect? {
+        for size in sizes(for: kind, likest: anchor.size) {
             if let rect = placement(for: kind, size: size, near: anchor) { return rect }
         }
         return nil
     }
 
-    /// Every size from `upper` down to the kind's minimum, largest area first.
-    private func sizes(for kind: IslandWidgetKind, upTo upper: GridSize) -> [GridSize] {
-        let lower = grid.minimum(for: kind)
-        guard upper.width >= lower.width, upper.height >= lower.height else { return [] }
-        var sizes: [GridSize] = []
-        for width in lower.width...upper.width {
-            for height in lower.height...upper.height {
-                sizes.append(GridSize(width: width, height: height))
+    /// Where a widget of `kind` lands, let go at `rect` with the pointer over `cell`: there; where that is not free,
+    /// as near it as it fits over that cell — at its size or, where the room round it is too little for that, at the
+    /// one that fills it best (`sizes`). nil: the cell is taken, or too little is free there.
+    func landing(of kind: IslandWidgetKind, at rect: GridRect, over cell: GridRect, excluding id: WidgetID? = nil) -> GridRect? {
+        if isFree(rect, for: kind, excluding: id) { return rect }
+        for size in sizes(for: kind, likest: rect.size) {
+            var best: (rect: GridRect, distance: Int)?
+            for row in max(cell.maxRow - size.height, 0)...max(min(cell.row, grid.rows - size.height), 0) {
+                for column in max(cell.maxColumn - size.width, 0)...max(min(cell.column, grid.columns - size.width), 0) {
+                    let place = GridRect(column: column, row: row, width: size.width, height: size.height)
+                    guard isFree(place, for: kind, excluding: id) else { continue }
+                    // By their middles (in half cells): a smaller one is where the larger was.
+                    let distance = abs(2 * (column - rect.column) + size.width - rect.width) + abs(2 * (row - rect.row) + size.height - rect.height)
+                    if best.map({ distance < $0.distance }) ?? true { best = (place, distance) }
+                }
             }
+            if let best { return best.rect }
         }
-        return sizes.sorted { ($0.width * $0.height, $0.width) > ($1.width * $1.height, $1.width) }
+        return nil
+    }
+
+    /// The sizes to try for a widget meant to be `wanted` large, the best first: that size, then every other the kind may
+    /// have that takes no more of the board, the largest first, of as large ones the nearest to its shape. So where only
+    /// one side of it fits, the other makes up for that: a clock three cells long stands upright in a gap one cell wide.
+    private func sizes(for kind: IslandWidgetKind, likest wanted: GridSize) -> [GridSize] {
+        let lower = grid.minimum(for: kind), upper = grid.maximum(for: kind), most = wanted.width * wanted.height
+        /// How far a size is from the wanted one: in area first, then in shape, a wide one before a tall one.
+        func distance(_ size: GridSize) -> (area: Int, shape: Int, narrowness: Int) {
+            (most - size.width * size.height, abs(size.width - wanted.width) + abs(size.height - wanted.height), -size.width)
+        }
+        return (lower.width...upper.width)
+            .flatMap { width in (lower.height...upper.height).map { GridSize(width: width, height: $0) } }
+            .filter { $0.width * $0.height <= most }
+            .sorted { distance($0) < distance($1) }
     }
 
     // MARK: Changing it
@@ -143,12 +166,13 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
     @discardableResult
     mutating func add(_ kind: IslandWidgetKind) -> WidgetID? { add(kind, near: nil) }
 
-    /// A new widget of `kind`: at its default size where `anchor` is (a widget dropped there), or the
-    /// free place nearest it, smaller if it must; without one, the first free place. It takes the
+    /// A new widget of `kind`: where `anchor` is (a widget dropped there, `landing`), or the free place nearest it,
+    /// in another size if it must; without one, the first free place for `size` or its default one — or, where that is nowhere,
+    /// for the size that fills the room there is: one cell where one is all there is. It takes the
     /// background most of the board's widgets have (`prevailingLook`), so it looks as they do.
     @discardableResult
-    mutating func add(_ kind: IslandWidgetKind, near anchor: GridRect?) -> WidgetID? {
-        let rect = anchor.flatMap { placement(for: kind, shrinkingFrom: $0) } ?? freeSlot(for: kind)
+    mutating func add(_ kind: IslandWidgetKind, size: GridSize? = nil, near anchor: GridRect?) -> WidgetID? {
+        let rect = anchor.flatMap { nearest(kind, to: $0) } ?? freeSlot(for: kind, size: size)
         guard let rect else { return nil }
         var widget = IslandWidget(kind: kind, frame: rect, options: kind.defaultOptions, id: WidgetID())
         if let look = prevailingLook { look.apply(to: &widget) }
@@ -171,9 +195,9 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
     /// if it must); nil when nothing fits.
     @discardableResult
     mutating func duplicate(_ id: WidgetID) -> WidgetID? {
-        guard var copy = widget(id), let rect = placement(for: copy.kind, shrinkingFrom: copy.frame) else { return nil }
+        guard var copy = widget(id), let rect = nearest(copy.kind, to: copy.frame) else { return nil }
+        copy = copy.landed(on: rect)
         copy.id = WidgetID()
-        copy.frame = rect
         widgets.append(copy)
         return copy.id
     }
@@ -193,19 +217,20 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         let size = GridSize(width: min(widget.frame.width, grid.columns), height: min(widget.frame.height, grid.rows))
         let anchor = GridRect(column: min(max(widget.frame.column, 0), grid.columns - size.width),
                               row: min(max(widget.frame.row, 0), grid.rows - size.height), width: size.width, height: size.height)
-        guard let rect = isFree(anchor, for: widget.kind) ? anchor : placement(for: widget.kind, shrinkingFrom: anchor) else { return false }
-        widget.frame = rect
+        guard let rect = isFree(anchor, for: widget.kind) ? anchor : nearest(widget.kind, to: anchor) else { return false }
+        widget = widget.landed(on: rect)
         parked.remove(at: index)
         widgets.append(widget)
         return true
     }
 
-    /// Moves or resizes; refused (false) when the new frame is not free.
+    /// Moves or resizes; refused (false) when the new frame is not free. At a size it was arranged at before, a
+    /// widget is as it was left there (`IslandWidget.landed`).
     @discardableResult
     mutating func setFrame(_ rect: GridRect, for id: WidgetID) -> Bool {
         guard let index = widgets.firstIndex(where: { $0.id == id }),
               isFree(rect, for: widgets[index].kind, excluding: id) else { return false }
-        widgets[index].frame = rect
+        widgets[index] = widgets[index].landed(on: rect)
         return true
     }
 
@@ -218,15 +243,13 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         widget.kind = widgets[index].kind
         widget.frame = widgets[index].frame
         widget.sanitize()
+        widget.noteArrangedSize(from: widgets[index])
         widgets[index] = widget
     }
 
     mutating func setOption(_ option: ElementID, _ on: Bool, for id: WidgetID) {
-        guard let index = widgets.firstIndex(where: { $0.id == id }), widgets[index].kind.options.contains(option) else { return }
-        if on {
-            widgets[index].options.insert(option)
-        } else {
-            widgets[index].options.remove(option)
+        update(id) { widget in
+            if on { widget.options.insert(option) } else { widget.options.remove(option) }
         }
     }
 
@@ -252,7 +275,7 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         var left: [IslandWidget] = []
         for var widget in placedBefore.sorted(by: { ($0.frame.row, $0.frame.column) < ($1.frame.row, $1.frame.column) }) {
             widget.frame = scaled(widget.frame, widget.kind)
-            if let rect = isFree(widget.frame, for: widget.kind) ? widget.frame : placement(for: widget.kind, shrinkingFrom: widget.frame) {
+            if let rect = isFree(widget.frame, for: widget.kind) ? widget.frame : nearest(widget.kind, to: widget.frame) {
                 widget.frame = rect
                 landed[widget.id] = rect
                 widgets.append(widget)
@@ -263,6 +286,8 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         // The board keeps its order (it is the drawing order), only the frames change.
         widgets = placedBefore.compactMap { widget in
             landed[widget.id].map { rect in
+                // (As large as it was, in other cells: nothing set on it, it has no other size to know of.)
+                guard widget.isUnarranged else { return widget.landed(on: rect) }
                 var widget = widget
                 widget.frame = rect
                 return widget
@@ -302,7 +327,7 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
             let size = GridSize(width: min(widget.frame.width, new.columns), height: min(widget.frame.height, new.rows))
             let anchor = GridRect(column: min(max(widget.frame.column, 0), new.columns - size.width),
                                   row: min(max(widget.frame.row, 0), new.rows - size.height), width: size.width, height: size.height)
-            if let rect = isFree(anchor, for: widget.kind) ? anchor : placement(for: widget.kind, shrinkingFrom: anchor) {
+            if let rect = isFree(anchor, for: widget.kind) ? anchor : nearest(widget.kind, to: anchor) {
                 widget.frame = rect
                 landed[widget.id] = rect
                 widgets.append(widget)
@@ -312,11 +337,7 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         }
         // The board keeps its order (it is the drawing order), only the frames change.
         widgets = placedBefore.compactMap { widget in
-            landed[widget.id].map { rect in
-                var widget = widget
-                widget.frame = rect
-                return widget
-            }
+            landed[widget.id].map { widget.landed(on: $0) }
         }
         parked = parked.map { widget in
             var widget = widget

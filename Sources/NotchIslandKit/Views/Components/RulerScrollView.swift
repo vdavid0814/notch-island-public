@@ -19,6 +19,8 @@ struct RulerScale: NSViewRepresentable {
     let first: Int
     let isEditable: Bool
     let showsLabels: Bool
+    /// Its ticks go on, faint, outside its range (`TimerRuler.isEndless`).
+    var isEndless = false
     let tint: Color
     let ends: ButtonLook.Corners
     /// The user moved the ruler onto this value.
@@ -30,7 +32,7 @@ struct RulerScale: NSViewRepresentable {
     func updateNSView(_ view: RulerScrollView, context: Context) {
         view.onValue = onValue
         view.onInteraction = onInteraction
-        view.show(RulerScrollView.Scale(range: range, first: first, isEditable: isEditable, showsLabels: showsLabels,
+        view.show(RulerScrollView.Scale(range: range, first: first, isEditable: isEditable, showsLabels: showsLabels, isEndless: isEndless,
                                         tint: tint.resolve(in: context.environment), ends: ends), value: value)
     }
 }
@@ -41,6 +43,7 @@ final class RulerScrollView: NSScrollView {
         var first: Int
         var isEditable: Bool
         var showsLabels: Bool
+        var isEndless = false
         var tint: Color.Resolved
         var ends: ButtonLook.Corners
 
@@ -347,7 +350,9 @@ final class RulerScaleView: NSView {
         let spacing = TimerRuler.tickSpacing
         let top = scale.showsLabels ? Tick.labelHeight + Tick.labelGap : 0
         let radius = scale.ends.radius(height: Tick.width)
-        for minute in scale.range {
+        // As many as are seen beside its first and last values, and a few more for where it is pulled past those.
+        let more = scale.isEndless ? Int((margin / spacing).rounded(.up)) + 8 : 0
+        for minute in scale.range.lowerBound - more...scale.range.upperBound + more {
             let left = margin + CGFloat(minute - scale.first) * spacing
             let inset = minute % 5 == 0 ? 0 : Tick.minorInset
             let tick = CALayer()
@@ -355,11 +360,11 @@ final class RulerScaleView: NSView {
                                       width: Tick.width, height: max(0, bounds.height - top - 2 * inset)))
             tick.cornerRadius = radius
             tick.cornerCurve = .continuous
-            tick.backgroundColor = tickColor(scale, isPast: minute > value)
+            tick.backgroundColor = tickColor(scale, minute, value: value)
             tick.contentsScale = 1 / pixel
             content.addSublayer(tick)
             ticks[minute] = tick
-            guard scale.showsLabels, minute % 5 == 0, let number = Self.number(minute, tint: scale.tint, isPast: minute > value, pixel: pixel) else { continue }
+            guard scale.showsLabels, minute % 5 == 0, scale.range.contains(minute), let number = Self.number(minute, tint: scale.tint, isPast: minute > value, pixel: pixel) else { continue }
             // Its text centred in its column, over the tick, as the resting picture has it.
             let label = CALayer()
             label.frame = whole(CGRect(x: left + (spacing - number.size.width) / 2, y: (Tick.labelHeight - number.size.height) / 2,
@@ -378,7 +383,7 @@ final class RulerScaleView: NSView {
         defer { CATransaction.commit() }
         // Past the value: dimmed. The ticks in (lower, upper] change sides.
         for minute in (min(old, new) + 1)...max(old, new) where scale.range.contains(minute) {
-            ticks[minute]?.backgroundColor = tickColor(scale, isPast: minute > new)
+            ticks[minute]?.backgroundColor = tickColor(scale, minute, value: new)
             if let label = labels[minute] {
                 label.contents = Self.number(minute, tint: scale.tint, isPast: minute > new, pixel: pixel)?.image
             }
@@ -446,9 +451,9 @@ final class RulerScaleView: NSView {
         content.add(move, forKey: "glide")
     }
 
-    private func tickColor(_ scale: RulerScrollView.Scale, isPast: Bool) -> CGColor {
+    private func tickColor(_ scale: RulerScrollView.Scale, _ minute: Int, value: Int) -> CGColor {
         var color = scale.tint
-        if isPast { color.opacity *= 0.35 }
+        color.opacity *= Float(Tick.opacity(minute, value: value, in: scale.range))
         return color.cgColor
     }
 

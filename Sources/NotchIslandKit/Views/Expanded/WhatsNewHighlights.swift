@@ -155,6 +155,7 @@ private struct HighlightVisual: View {
                 switch visual {
                 case .track(let picture): TrackPictureView(picture: picture)
                 case .island(let picture): IslandPictureView(picture: picture, bounce: $previewBounce)
+                case .widget(let picture): WidgetPictureView(picture: picture)
                 case .bubbles(let bubbles): Bubbles(bubbles: bubbles, size: size)
                 case let .gauge(value, unit, fraction, tint, note):
                     Gauge(value: value, unit: unit, fraction: fraction, tint: tint, note: note,

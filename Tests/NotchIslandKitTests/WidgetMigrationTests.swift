@@ -298,7 +298,7 @@ private func scratchDefaults() -> (UserDefaults, String) {
                 .fanControl, .appUsage])
         // The figures are readouts as World Clock is: its parts, styled as its are.
         for kind in IslandWidgetKind.allCases where kind.isReadout {
-            #expect(kind.spec.texts == [.value, .label] && kind.spec.buttons == [.symbol], "\(kind)")
+            #expect(kind.spec.texts == [.value, .label, .detail] && kind.spec.buttons == [.symbol], "\(kind)")
         }
         #expect(IslandWidgetKind.allCases.compactMap(\.systemControl).sorted { $0.rawValue < $1.rawValue }
             == SystemControl.allCases.sorted { $0.rawValue < $1.rawValue })

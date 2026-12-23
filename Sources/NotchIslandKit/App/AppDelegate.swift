@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        AppModel.shared.studio.putBack()
         // A board change still waiting for its write (`WidgetStore.persistDelay`).
         AppModel.shared.boards.flush()
         AppModel.shared.stop()

@@ -39,6 +39,9 @@ nonisolated struct ReleaseNotes: Sendable {
         /// What an `.island` tile shows (`WhatsNewHighlights`).
         enum IslandPicture: Sendable { case opening, bounce, shelfPreview, swipe, levelCard, animations, buttons }
 
+        /// What a `.widget` tile shows (`WidgetPictureView`).
+        enum WidgetPicture: Sendable { case sizes, gallery, titles, textSize, kept, layouts, labels }
+
         /// What the tile draws. Only from what is true of the version: its numbers measured, its symbols
         /// those of its cards.
         enum Visual: Sendable {
@@ -47,6 +50,8 @@ nonisolated struct ReleaseNotes: Sendable {
             /// 0.9.4's pictures: the island's opening as Settings shows it, the app's own controls, and the
             /// island's real photographs.
             case island(IslandPicture)
+            /// 0.9.5's pictures: the widgets themselves.
+            case widget(WidgetPicture)
             /// Glossy symbols side by side, the middle one largest.
             case bubbles([Bubble])
             /// A large number in a ring filled to `fraction`, a short line under it.
@@ -149,78 +154,71 @@ nonisolated struct ReleaseNotes: Sendable {
     /// The sections with anything in them.
     var sections: [Section] { Section.allCases.filter { !items($0).isEmpty } }
 
-    // What’s New for 0.9.4 edited by ChatGPT.
     static let current = ReleaseNotes(
-        version: "0.9.4",
-        summary: String(localized: "Preview files on the shelf, adjust how the island opens and swipe smoothly between pages."),
+        version: "0.9.5",
+        summary: String(localized: "Widgets fit every size, song titles show in full, and you can preview each size before adding."),
         highlights: [
-            Highlight(title: String(localized: "Preview files on the shelf"), visual: .island(.shelfPreview),
-                      caption: String(localized: "Click a file to preview it on the island. Double-click to open it in its app.")),
-            Highlight(title: String(localized: "Smoother page swipes"), visual: .island(.swipe),
-                      caption: String(localized: "Pages follow your two-finger swipe and spring back if you stop short.")),
-            Highlight(title: String(localized: "New opening animation"), visual: .island(.opening),
-                      caption: String(localized: "Widgets grow with the island as it opens and fold back into the notch as it closes.")),
-            Highlight(title: String(localized: "New animations all around"), visual: .island(.animations),
-                      caption: String(localized: "Volume, brightness and more spring from the notch.")),
-            Highlight(title: String(localized: "Liquid Glass buttons"), visual: .island(.buttons),
-                      caption: String(localized: "The main action in Settings now stands out in color.")),
-            Highlight(title: String(localized: "Adjust the bounce"), visual: .island(.bounce),
-                      caption: String(localized: "Drag to preview the opening. Set your bounce in Settings → General.")),
-            Highlight(title: String(localized: "Controls hide after use"), visual: .island(.levelCard),
-                      caption: String(localized: "Volume and brightness cards stay open while you adjust the slider.")),
+            Highlight(title: String(localized: "Preview every size"), visual: .widget(.gallery),
+                      caption: String(localized: "In Settings → Widgets, swipe a card with two fingers, then add the size you see.")),
+            Highlight(title: String(localized: "One size slider for text"), visual: .widget(.textSize),
+                      caption: String(localized: "Pick a text in Customize and drag Size. The letters always stay inside their box.")),
+            Highlight(title: String(localized: "Widgets that fit every size"), visual: .widget(.sizes),
+                      caption: String(localized: "Drag a corner and the widget rearranges itself. Larger sizes add graphs, names and more detail.")),
+            Highlight(title: String(localized: "New layouts all around"), visual: .widget(.layouts),
+                      caption: String(localized: "Battery, Disk Space, calendars and clocks, made for each size.")),
+            Highlight(title: String(localized: "Names on every graph"), visual: .widget(.labels),
+                      caption: String(localized: "CPU, GPU and RAM stay labeled, even on small widgets.")),
+            Highlight(title: String(localized: "Full song titles"), visual: .widget(.titles),
+                      caption: String(localized: "Long titles get smaller or take another line instead of being cut off.")),
+            Highlight(title: String(localized: "Each size keeps its layout"), visual: .widget(.kept),
+                      caption: String(localized: "Arrange each size your way. Resize back and everything is where you left it.")),
         ],
         new: [
-            Item(symbol: "tray.full.fill", tint: .teal, title: String(localized: "Preview files on the shelf"),
-                 detail: String(localized: "Click a file to see it below the shelf. Click another to switch previews, or double-click to open the file.")),
-            Item(symbol: "person.crop.rectangle", tint: .pink, title: String(localized: "Copy a photo’s subject"),
-                 detail: String(localized: "Right-click a photo in the shelf preview to copy or share just the subject. You can also share the whole image.")),
-            Item(symbol: "arrow.left.and.right", tint: .orange, title: String(localized: "Browse a full shelf"),
-                 detail: String(localized: "New files scroll into view automatically. Drag the bar below the files to see the rest.")),
-            Item(symbol: "rectangle.expand.vertical", tint: .blue, title: String(localized: "Open from the notch"),
-                 detail: String(localized: "Widgets grow and sharpen as the island opens. Settings and banners now expand from the notch too.")),
-            Item(symbol: "slider.horizontal.3", tint: .indigo, title: String(localized: "Adjust the bounce"),
-                 detail: String(localized: "In General → Opening and Animation, drag Bounce to preview the effect. Choose 0% for no bounce or 80% for the default.")),
-            Item(symbol: "hand.draw.fill", tint: .purple, title: String(localized: "Swipe between pages"),
-                 detail: String(localized: "Swipe with two fingers and the page follows your movement. Stop partway and it slides back into place.")),
-            Item(symbol: "speaker.wave.2.fill", tint: .pink, title: String(localized: "Controls hide after use"),
-                 detail: String(localized: "Volume and brightness cards close automatically. Hover over the slider or drag it to keep the controls open.")),
-            Item(symbol: "hand.tap.fill", tint: .cyan, title: String(localized: "Feel each slider step"),
-                 detail: String(localized: "With haptics on, you feel a tap at each step. For example, Hover delay changes in 10 ms increments.")),
-            Item(symbol: "capsule.fill", tint: .blue, title: String(localized: "Liquid Glass buttons"),
-                 detail: String(localized: "Settings, Customize, Size and Top Bar now use macOS Liquid Glass buttons. The main action stands out in color.")),
-        ],
-        performance: [
-            Item(symbol: "square.grid.3x3.fill", tint: .blue, title: String(localized: "Smoother app gallery in Spotlight"),
-                 detail: String(localized: "NotchIsland prepares app icons in the background so Spotlight’s app gallery opens smoothly the first time you use it.")),
-            Item(symbol: "cursorarrow.motionlines", tint: .teal, title: String(localized: "Open the island right after launch"),
-                 detail: String(localized: "Hover over the notch as soon as NotchIsland starts. You no longer have to wait for Settings to finish loading.")),
-            Item(symbol: "keyboard.fill", tint: .gray, title: String(localized: "Fewer delays while typing"),
-                 detail: String(localized: "NotchIsland waits for a pause in typing, pointer movement and media key presses before preparing Settings.")),
-            Item(symbol: "sparkles", tint: .purple, title: String(localized: "Smooth transitions with blur"),
-                 detail: String(localized: "macOS now animates the blur as the island opens and closes, keeping the widgets in step with the edges.")),
+            Item(symbol: "rectangle.expand.diagonal", tint: .blue, title: String(localized: "Widgets that fit every size"),
+                 detail: String(localized: "Drag a corner in Settings → Widgets. Text, buttons and graphs rearrange to fill the space, from a single row to the largest size.")),
+            Item(symbol: "square.grid.2x2.fill", tint: .cyan, title: String(localized: "Preview sizes in the gallery"),
+                 detail: String(localized: "Swipe a widget’s card with two fingers, or use its dots and arrows. Add places the widget at the size you see.")),
+            Item(symbol: "music.note", tint: .pink, title: String(localized: "Full song titles"),
+                 detail: String(localized: "On Now Playing, a long title gets smaller or takes another line. Title and artist now have matching text sizes.")),
+            Item(symbol: "rectangle.3.group.fill", tint: .mint, title: String(localized: "Each size keeps its layout"),
+                 detail: String(localized: "Move parts around at one size without changing the others. When you return to a size, your arrangement is still there.")),
+            Item(symbol: "chart.bar.fill", tint: .green, title: String(localized: "More detail at larger sizes"),
+                 detail: String(localized: "Disk Space, Memory and Battery Health add a bar and a second fact. Clock Face adds the time in digits.")),
+            Item(symbol: "textformat.size", tint: .purple, title: String(localized: "Simpler text settings"),
+                 detail: String(localized: "Each text has one Size and a number of Lines. Choose Shrink to keep long text whole, or Cut to keep its size.")),
+            Item(symbol: "text.magnifyingglass", tint: .indigo, title: String(localized: "Test short and long titles"),
+                 detail: String(localized: "While you customize Now Playing, see a short title, the current one and a long one side by side.")),
+            Item(symbol: "square.dashed", tint: .orange, title: String(localized: "Widgets fit the free space"),
+                 detail: String(localized: "Add or drop a widget where space is tight and it takes the largest size that fits there.")),
+            Item(symbol: "capsule.fill", tint: .teal, title: String(localized: "Glass buttons on widgets"),
+                 detail: String(localized: "Buttons on widgets now use Liquid Glass by default. The main one, such as Play or Start, is tinted.")),
         ],
         fixed: [
-            Item(symbol: "switch.2", tint: .green, title: String(localized: "Switches show their state immediately"),
-                 detail: String(localized: "Enabled switches in Settings now appear in color as soon as the window opens, even before your first click.")),
-            Item(symbol: "align.horizontal.left.fill", tint: .gray, title: String(localized: "Sliders line up in Settings"),
-                 detail: String(localized: "Slider tracks now start and end at the same positions, with their values aligned on the right.")),
-            Item(symbol: "ruler.fill", tint: .orange, title: String(localized: "Less clutter under sliders"),
-                 detail: String(localized: "Sliders in Size and widget settings still move in steps, without the dense row of tick marks underneath.")),
-            Item(symbol: "bolt.fill", tint: .yellow, title: String(localized: "Battery icon shows power status"),
-                 detail: String(localized: "The top bar now matches the macOS battery icon. The lightning bolt stays visible when your Mac is plugged in at its charge limit.")),
+            Item(symbol: "chart.xyaxis.line", tint: .green, title: String(localized: "Graph names stay visible"),
+                 detail: String(localized: "CPU, GPU and RAM no longer disappear from small graphs. The time labels get shorter first to make room.")),
+            Item(symbol: "scissors", tint: .pink, title: String(localized: "Captions show in full"),
+                 detail: String(localized: "When space is tight, widgets use shorter wording or smaller letters instead of ending in the middle of a word.")),
+            Item(symbol: "align.horizontal.center.fill", tint: .indigo, title: String(localized: "Aligned parts line up exactly"),
+                 detail: String(localized: "Parts you center or align in Customize now share the same line. Before, they could be up to a point apart.")),
+            Item(symbol: "bolt.fill", tint: .yellow, title: String(localized: "One unit for app energy"),
+                 detail: String(localized: "Usage by App shows every app’s energy in the same unit, so you can compare the numbers at a glance.")),
+            Item(symbol: "macwindow", tint: .blue, title: String(localized: "Page pop-ups stay in place"),
+                 detail: String(localized: "The pop-ups for adding, editing and removing a page no longer drift from their button when Settings scrolls.")),
+            Item(symbol: "battery.75percent", tint: .teal, title: String(localized: "Steady battery number"),
+                 detail: String(localized: "The battery percentage in the top bar keeps the same digit style when you plug in or unplug your Mac.")),
         ],
         known: [
-            Item(symbol: "escape", tint: .teal, title: String(localized: "Close a shelf preview"),
-                 detail: String(localized: "Click Close on the shelf. With Accessibility access, you can also press Esc while the pointer is over the island.")),
-            Item(symbol: "scissors", tint: .gray, title: String(localized: "Removed shelf tools"),
-                 detail: String(localized: "The shelf menu no longer offers Compress, Convert to JPEG, Convert to PNG or Make Half Size.")),
-            Item(symbol: "hand.tap.fill", tint: .cyan, title: String(localized: "Select multiple files"),
-                 detail: String(localized: "Command-click individual files or Shift-click to select a range. A plain click now opens a preview.")),
-            Item(symbol: "timer", tint: .yellow, title: String(localized: "Extra time for controls"),
-                 detail: String(localized: "Moving the pointer over a volume or brightness card gives you three extra seconds to reach the slider.")),
-            Item(symbol: "arrow.up.right", tint: .indigo, title: String(localized: "Bounce only affects opening"),
-                 detail: String(localized: "Changing Bounce leaves the closing animation unchanged. The slider on the What’s New page is just a preview.")),
-            Item(symbol: "speaker.wave.3.fill", tint: .pink, title: String(localized: "macOS volume overlay"),
-                 detail: String(localized: "When NotchIsland covers the macOS volume display, it follows the system animation without adding a bounce.")),
+            Item(symbol: "hand.draw.fill", tint: .orange, title: String(localized: "Your arrangements stay"),
+                 detail: String(localized: "Widgets you arranged by hand look the same after the update. Widgets you never customized use the new layouts.")),
+            Item(symbol: "arrow.counterclockwise", tint: .blue, title: String(localized: "Try the new layout"),
+                 detail: String(localized: "To give a customized widget the new layout, open it in Customize and click Reset Widget. This clears your changes to it.")),
+            Item(symbol: "paintpalette.fill", tint: .purple, title: String(localized: "Shared by all sizes"),
+                 detail: String(localized: "Colors and fonts apply to every size of a widget. Only positions and sizes of its parts belong to one size.")),
+            Item(symbol: "textformat", tint: .teal, title: String(localized: "One size for each text"),
+                 detail: String(localized: "One Size setting replaces Largest and Smallest. Sizes you set in earlier versions are converted automatically.")),
+            Item(symbol: "play.fill", tint: .pink, title: String(localized: "Now Playing at small sizes"),
+                 detail: String(localized: "The smallest sizes show only the title and Play. Make the widget larger for the cover, artist and other buttons.")),
+            Item(symbol: "scissors", tint: .gray, title: String(localized: "When titles still get cut"),
+                 detail: String(localized: "A text set to Cut keeps its size and ends in “…” when it’s too long. Choose Shrink to see it whole.")),
         ])
 }

@@ -57,7 +57,7 @@ struct BatteryGlyph: View {
                     }
                     .frame(width: width - height * p.sideInsets)
                     .frame(maxWidth: .infinity)
-                    .offset(x: height * p.contentShift)
+                    .offset(x: height * (isCharging || isPluggedIn ? p.contentShift : p.aloneShift))
                     .foregroundStyle(inked ? Color.black : .white)
                     .blendMode(inked ? .normal : .destinationOut)
                 }
@@ -82,18 +82,28 @@ struct BatteryGlyph: View {
     /// The black edge's width on the light island.
     static func edge(_ height: CGFloat) -> CGFloat { max(0.75, height * 0.09) }
 
-    /// The number, and the bolt after it on power.
+    /// The number, and the bolt after it on power. Off power the menu bar's look takes the room of
+    /// both all the same, so the number has the very letters it has on power (without the bolt the
+    /// wide ones would fit, and looked wrong), alone in the middle.
     @ViewBuilder private func label(_ level: Int, width: Font.Width) -> some View {
-        let p = look.proportions
         if isCharging || isPluggedIn {
-            HStack(spacing: height * p.boltGap) {
-                number(level, width: width)
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: height * p.boltSize, weight: p.boltWeight))
-                    .transition(.opacity)
-            }
+            numberAndBolt(level, width: width)
+        } else if look == .menuBar {
+            numberAndBolt(level, width: width)
+                .hidden()
+                .overlay { number(level, width: width).fixedSize() }
         } else {
             number(level, width: width)
+        }
+    }
+
+    private func numberAndBolt(_ level: Int, width: Font.Width) -> some View {
+        let p = look.proportions
+        return HStack(spacing: height * p.boltGap) {
+            number(level, width: width)
+            Image(systemName: "bolt.fill")
+                .font(.system(size: height * p.boltSize, weight: p.boltWeight))
+                .transition(.opacity)
         }
     }
 
@@ -117,8 +127,10 @@ struct BatteryGlyph: View {
             var digitsWeight, boltWeight: Font.Weight
             /// Tried before the standard width (the menu bar's digits are wider than they are high).
             var digitsWidth: Font.Width?
-            /// The number (and bolt) a little to the right of the middle.
+            /// The number and bolt a little to the right of the middle (the number alone is centred).
             var contentShift: CGFloat = 0
+            /// The number alone: half the tracking back, which is taken off after the last digit too.
+            var aloneShift: CGFloat = 0
         }
 
         var proportions: Proportions {
@@ -133,7 +145,7 @@ struct BatteryGlyph: View {
                             // 10; digits 15 high, bolt 16): the bolt's own side bearing takes the gap.
                             sideInsets: 0.25, digits: 0.84, tracking: 0.042, boltSize: 0.62, boltGap: -0.01,
                             digitsWeight: .regular, boltWeight: .light, digitsWidth: .expanded,
-                            contentShift: 0.5 / 12)
+                            contentShift: 0.5 / 12, aloneShift: -0.021)
             }
         }
     }

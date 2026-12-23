@@ -35,7 +35,37 @@ import SwiftUI
     @ObservationIgnored var pageBeforeTopBar: ExpandedPage?
     /// The widget open in Customize, over all of Settings (`WidgetCustomizeView`); nil: none.
     var customizing: WidgetID? {
-        didSet { if customizing != oldValue { onCustomizingChange?(oldValue) } }
+        didSet {
+            guard customizing != oldValue else { return }
+            putBack()
+            onCustomizingChange?(oldValue)
+        }
+    }
+
+    /// What Customize wrote as it opened (`WidgetCustomizeView.anchor`), and the widget before it.
+    struct Anchored {
+        let store: WidgetStore
+        let before: IslandWidget
+        let after: IslandWidget
+    }
+    @ObservationIgnored var anchored: Anchored?
+
+    /// Only looked at in Customize, the widget is what it was: made as large as before, its parts are where they
+    /// were placed there (a size laid out another way has no place for them, and Customize wrote none).
+    func putBack() {
+        defer { anchored = nil }
+        guard let anchored, let now = anchored.store.board.widget(anchored.after.id) else { return }
+        if now == anchored.after {
+            anchored.store.updateOutsideHistory(now.id) { $0 = anchored.before }
+        } else if !anchored.before.isLegacy, now.arrangement == anchored.after.arrangement, now.frame.size == anchored.before.frame.size,
+                  now.options == anchored.after.options, now.figures == anchored.after.figures {
+            // Only its looks were changed: it stays arranged for the size that was done at. (With another part on it, that
+            // one's parts would be taken along another way than they were seen in Customize.)
+            anchored.store.updateOutsideHistory(now.id) {
+                $0.arrangement = anchored.before.arrangement
+                $0.arrangements = anchored.before.arrangements
+            }
+        }
     }
     /// Customize opened or closed (the widget it had open before): Settings' history records it.
     @ObservationIgnored var onCustomizingChange: ((WidgetID?) -> Void)?
@@ -87,6 +117,8 @@ import SwiftUI
     @ObservationIgnored var sizeSeen: SizeSnapshot?
     /// The kind being dragged out of the gallery, for the stage to show where it would land.
     @ObservationIgnored var draggedKind: IslandWidgetKind?
+    /// As large as its card showed it.
+    @ObservationIgnored var draggedSize: GridSize?
 
     /// The stage's height as drawn (it unfolds into Size mode's room and folds back, `StudioStage`),
     /// and the height its place in the page has: the same, but for an unfolding, when the place

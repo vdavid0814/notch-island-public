@@ -22,20 +22,13 @@ import Testing
     /// Every control is built as Wi-Fi is and every level as Volume is: the same parts, each named
     /// and drawn as its own control or level in Customize.
     @MainActor @Test func controlsAndLevelsHaveTheirBasesParts() {
-        let model = AppModel()
         for kind in IslandWidgetKind.allCases {
-            let widget = IslandWidget(kind: kind, frame: GridRect(column: 0, row: 0, width: 2, height: 1), options: kind.defaultOptions)
-            if let control = kind.control {
+            if kind.control != nil {
                 #expect(kind.spec.buttons == [.controlButton], "\(kind)")
                 #expect(kind.spec.texts.first == .controlName, "\(kind)")
-                #expect(WidgetParts.buttonTitle(of: .controlButton, in: widget) == control.title)
-                #expect(WidgetParts.text(of: .controlName, in: widget, model: model) == control.title)
-                // As the editor draws it: a picture, every switch on.
-                #expect(WidgetParts.buttonSymbol(of: .controlButton, in: widget, model: model)
-                        == control.symbol(on: ControlWidget.isOn(control, model: model, picture: true)))
             } else if kind.level != nil {
                 #expect(kind.spec.progressBars == [.levelSlider] && kind.spec.buttons == [.levelIcon], "\(kind)")
-                #expect(kind.spec.texts == [.levelValue], "\(kind)")
+                #expect(kind.spec.texts == [.levelName, .levelValue], "\(kind)")
             }
         }
         // Siri opens: no state to show, so no On or Off.
@@ -45,40 +38,10 @@ import Testing
         #expect(WidgetLevel.keyboard.symbol(LevelReading(value: 0, isMuted: false, isAvailable: true)) == "light.min")
     }
 
-    /// One cell that is its one part (a control's button, the battery's ring) keeps it where the
-    /// widget puts it: what was moved or sized at a larger size is not drawn there.
-    @MainActor @Test func aOneCellWidgetIsItsOnePart() {
-        var battery = IslandWidget(kind: .battery, frame: GridRect(column: 0, row: 0, width: 1, height: 1),
-                                   options: IslandWidgetKind.battery.defaultOptions)
-        battery.offsets[.batteryRing] = ElementOffset(x: 40, y: 0)
-        #expect(battery.isOneElement)
-        #expect(IslandWidgetView.resolved(battery, size: CGSize(width: 44, height: 44)).offsets.isEmpty)
-        battery.frame.width = 2
-        #expect(!battery.isOneElement)
-        #expect(IslandWidget(kind: .wifi, frame: GridRect(column: 0, row: 0, width: 1, height: 1), options: []).isOneElement)
-        #expect(!IslandWidget(kind: .worldClock, frame: GridRect(column: 0, row: 0, width: 1, height: 1), options: []).isOneElement)
-    }
-
-    /// Parts moved at a size laid out one way are not taken to a size laid out another (the
-    /// battery's ring and its row); at a size laid out alike they are.
-    @MainActor @Test func movesStayWithTheirLayout() {
-        var battery = IslandWidget(kind: .battery, frame: GridRect(column: 0, row: 0, width: 4, height: 1),
-                                   options: IslandWidgetKind.battery.defaultOptions)
-        battery.designSize = GridSize(width: 2, height: 2)
-        battery.offsets[.percentage] = ElementOffset(x: 10, y: 4)
-        // Designed as a ring, drawn as a row: the move is the ring's.
-        #expect(IslandWidgetView.adapted(battery, size: CGSize(width: 180, height: 44)).offsets.isEmpty)
-        battery.frame = GridRect(column: 0, row: 0, width: 3, height: 2)
-        battery.designSize = GridSize(width: 4, height: 2)
-        // Both rows two tall and wide: taken along.
-        #expect(!IslandWidgetView.adapted(battery, size: CGSize(width: 130, height: 92)).offsets.isEmpty)
-    }
-
-    /// Clipboard's copies: each text and each symbol a part of its own, the symbols switched as one.
     @MainActor @Test func clipboardRowsArePartsOfTheirOwn() {
         let spec = IslandWidgetKind.clipboard.spec
-        #expect(spec.texts == (1...8).map { ElementID.clipText($0) })
-        #expect(spec.buttons == (1...8).map { ElementID.clipSymbol($0) })
+        #expect(spec.texts == ClipboardLayout.rows.map { ElementID.clipText($0) })
+        #expect(spec.buttons == ClipboardLayout.rows.map { ElementID.clipSymbol($0) })
         #expect(ElementID.clipText(3).clipRow == 3 && ElementID.clipSymbol(8).clipRow == 8 && ElementID.artist.clipRow == nil)
         var widget = IslandWidget(kind: .clipboard, frame: GridRect(column: 0, row: 0, width: 4, height: 2),
                                   options: IslandWidgetKind.clipboard.defaultOptions)
@@ -94,139 +57,31 @@ import Testing
         #expect(widget.textStyle(of: .clipText(2)).box == TextStyle.BoxSize(width: 120, height: 60))
     }
 
-    /// A copy on one line with two set: the editor always offers to try them — in a box one line
-    /// low at its smallest, in one as tall as two lines of its letters at the size they fit.
-    @MainActor @Test func twoLinesNeedTheRoomOfTwo() {
-        var style = TextStyle()
-        style.overflow = .shrink
-        style.maxLines = 2
-        style.minimumSize = 5
-        style.box = TextStyle.BoxSize(width: 150, height: 9)
-        let text = "notchisland://open?page=timer"
-        // One line low: two fit only under the smallest, offered still, at the smallest.
-        #expect(LabelFit.preview(text, style: style, size: 12, weight: .medium)?.font.pointSize == 5)
-        let font = LabelFit.fitted(text, style: style, size: 12, weight: .medium).font
-        style.box?.height = Double((2 * font.lineHeight).rounded(.up))
-        #expect(LabelFit.preview(text, style: style, size: 12, weight: .medium)?.lines == 2)
-    }
-
-    /// The user's case: "Meeting moved to 3 pm" on one line of a one-line box, two lines set, a
-    /// smallest of 6: the try is offered at once (it came only once the smallest was lowered).
-    @MainActor @Test func tryingMoreLinesIsOfferedWhateverTheSmallest() {
-        var style = TextStyle()
-        style.overflow = .shrink
-        style.maxLines = 2
-        style.box = TextStyle.BoxSize(width: 80.18, height: 12.14)
-        for smallest in [4.0, 5, 6, 7, 8] {
-            style.minimumSize = smallest
-            let fitted = LabelFit.fitted("Meeting moved to 3 pm", style: style, size: 10.8, weight: .medium)
-            let used = LabelFit.lineCount(of: "Meeting moved to 3 pm", font: fitted.font, width: 80.18)
-            let preview = LabelFit.preview("Meeting moved to 3 pm", style: style, size: 10.8, weight: .medium)
-            #expect(used >= 2 || preview?.lines == 2)
-            #expect((preview?.font.pointSize ?? 99) + 0.01 >= CGFloat(min(smallest, Double(fitted.font.pointSize))))
-        }
-    }
-
-    /// Every Clipboard copy's sliders against the letters drawn, at several sizes and row counts:
-    /// the inspector measures the text the editor draws; Largest goes as high as one line fits the
-    /// box (whatever the text), the letters never past it, never smaller for a higher one; never
-    /// under a Smallest the box can hold.
-    @MainActor @Test func clipboardSlidersMatchTheLettersDrawn() {
-        let model = AppModel()
-        let geometry = WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(IslandLayout(notch: CGSize(width: 185, height: 32), scale: .compact)),
-                                           grid: .standard)
-        for (width, height) in [(3, 1), (4, 2), (6, 3)] {
-            for count in [1, 4, 8] {
-                var widget = IslandWidget(kind: .clipboard, frame: GridRect(column: 0, row: 0, width: width, height: height),
-                                          options: IslandWidgetKind.clipboard.defaultOptions)
-                widget.config.count = count
-                let natural = geometry.frame(for: widget.frame).size
-                let padding = WidgetMetrics.padding(for: widget)
-                let inner = CGSize(width: natural.width - 2 * padding, height: natural.height - 2 * padding)
-                let size = WidgetParts.textSize(of: .clipText(1), in: widget, inner: inner)
-                for row in 1...count {
-                    let text = WidgetParts.text(of: .clipText(row), in: widget, model: model)
-                    #expect(text == ClipboardWidget.text(row: row, items: []))
-                    for (lines, boxLines) in [(1, 1), (2, 2), (2, 1)] {
-                        var style = TextStyle()
-                        style.overflow = .shrink
-                        style.maxLines = lines == 1 ? nil : lines
-                        let line = NSFont.systemFont(ofSize: size, weight: .medium).lineHeight
-                        style.box = TextStyle.BoxSize(width: Double(inner.width * 0.8), height: Double((CGFloat(boxLines) * line).rounded(.up)))
-                        let top = CGFloat(LabelFit.boxLimit(style, size: size, weight: .medium) ?? 48)
-                        var last: CGFloat = 0
-                        for largest in stride(from: CGFloat(4), through: top, by: 1) {
-                            var set = style
-                            set.maximumSize = largest >= top - 0.25 ? nil : Double(largest)
-                            let drawn = LabelFit.fitted(text, style: set, size: size, weight: .medium).font.pointSize
-                            #expect(drawn <= largest + 0.51)
-                            #expect(drawn + 0.01 >= last)
-                            last = drawn
-                        }
-                        for smallest in stride(from: CGFloat(4), through: top, by: 1) {
-                            var set = style
-                            set.minimumSize = Double(smallest)
-                            #expect(LabelFit.fitted(text, style: set, size: size, weight: .medium).font.pointSize + 0.01 >= smallest)
-                        }
-                    }
+    /// Every widget's every text, sized by the inspector's slider: the letters are never larger than the size set and
+    /// as large as set up to the slider's end. In a box, whatever that was.
+    @MainActor @Test(arguments: IslandWidgetKind.allCases) func everyTextsSliderIsItsSize(_ kind: IslandWidgetKind) throws {
+        let widget = WidgetPlacementTests.widget(kind)
+        let room = WidgetLayoutTests.room(widget)
+        for part in WidgetPlacement.parts(of: widget, in: room) where part.text != nil {
+            for isBoxed in [false, true] {
+                var start = widget
+                if isBoxed {
+                    let box = CGSize(width: max(part.frame.width * 0.7, 20), height: LayoutKit.band(part.text?.size ?? 12))
+                    WidgetPlacement.set(part.id, to: CGRect(origin: part.frame.origin, size: box), boxed: true, in: &start, room: room)
+                }
+                let edited = EditedPartsTests.edited(start, texts: [part.id: "88"]), sizes = edited.sizes(of: part.id)
+                var last: CGFloat = 0
+                for size in Array(stride(from: sizes.lowerBound, to: sizes.upperBound, by: 2)) + [sizes.upperBound] {
+                    let fitted = try #require(edited.styling(part.id) { $0.size = size }.fitted(part.id)), what = "\(kind) \(part.id.rawValue) \(isBoxed): \(size)"
+                    #expect(fitted.points <= size + 0.01 && fitted.points >= last - 0.26, "\(what): \(fitted.points) after \(last)")
+                    #expect(!fitted.isCut && fitted.points > size - 0.26, "\(what): \(fitted.points)")
+                    last = fitted.points
                 }
             }
         }
     }
 
-    /// Every widget's every text, as the editor sets it in a box of its own: Largest goes as high
-    /// as one line fits the box, the letters never past it and never smaller for a higher one, never
-    /// under a smallest the box holds; on fewer lines than set, a try of more is always offered.
-    @MainActor @Test func everyTextsSlidersAreItsBoxs() {
-        let model = AppModel()
-        let geometry = WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(IslandLayout(notch: CGSize(width: 185, height: 32), scale: .compact)),
-                                           grid: .standard)
-        // Control Center's controls share one layout: three of them stand for the rest (the sweep
-        // runs on the main actor, and a long one delays the suites that time things).
-        let controls = IslandWidgetKind.allCases.filter { $0.control != nil }
-        for kind in IslandWidgetKind.allCases where !kind.spec.texts.isEmpty && (kind.control == nil || controls.prefix(3).contains(kind)) {
-            let cells = BoardGrid.standard.defaultSize(for: kind)
-            let widget = IslandWidget(kind: kind, frame: GridRect(column: 0, row: 0, width: cells.width, height: cells.height),
-                                      options: kind.defaultOptions)
-            let natural = geometry.frame(for: widget.frame).size
-            let padding = WidgetMetrics.padding(for: widget)
-            let inner = CGSize(width: natural.width - 2 * padding, height: natural.height - 2 * padding)
-            for id in kind.spec.texts {
-                let text = WidgetParts.text(of: id, in: widget, model: model)
-                let size = WidgetParts.textSize(of: id, in: widget, inner: inner)
-                let weight = WidgetParts.weight(of: id, in: widget)
-                for (lines, boxLines) in [(1, 1), (2, 2), (2, 1)] {
-                    var style = TextStyle()
-                    style.overflow = .shrink
-                    style.maxLines = lines == 1 ? nil : lines
-                    let line = NSFont.systemFont(ofSize: size, weight: weight).lineHeight
-                    style.box = TextStyle.BoxSize(width: Double(max(inner.width * 0.6, 20)), height: Double((CGFloat(boxLines) * line).rounded(.up)))
-                    let top = CGFloat(LabelFit.boxLimit(style, size: size, weight: weight) ?? 48)
-                    var last: CGFloat = 0
-                    for largest in Array(stride(from: CGFloat(4), to: top, by: 2)) + [top] {
-                        var set = style
-                        set.maximumSize = largest >= top - 0.25 ? nil : Double(largest)
-                        let fitted = LabelFit.fitted(text, style: set, size: size, weight: weight)
-                        #expect(fitted.font.pointSize <= largest + 0.51, "\(kind) \(id.rawValue): Largest \(largest)")
-                        #expect(fitted.font.pointSize + 0.01 >= last, "\(kind) \(id.rawValue): Largest \(largest)")
-                        last = fitted.font.pointSize
-                        let used = LabelFit.lineCount(of: text, font: fitted.font, width: CGFloat(style.box!.width))
-                        if used < lines {
-                            #expect(LabelFit.preview(text, style: set, size: size, weight: weight)?.lines == lines, "\(kind) \(id.rawValue)")
-                        }
-                    }
-                    for smallest in stride(from: CGFloat(4), through: top, by: 3) {
-                        var set = style
-                        set.minimumSize = Double(smallest)
-                        #expect(LabelFit.fitted(text, style: set, size: size, weight: weight).font.pointSize + 0.01 >= smallest,
-                                "\(kind) \(id.rawValue): Smallest \(smallest)")
-                    }
-                }
-            }
-        }
-    }
-
-    /// Clipboard's symbols one by one: the first row alone until set; one deleted goes alone (the
+    /// Clipboard's symbols one by one: on every row until set; one deleted goes alone (the
     /// others stay where they are), the last one switches Symbols off; ⌘C ⌘V adds one on the next
     /// row without one, styled, moved and sized as the one copied; no more than there are rows;
     /// kept only where the kind offers it, and saved.
@@ -234,7 +89,8 @@ import Testing
         var widget = IslandWidget(kind: .clipboard, frame: GridRect(column: 0, row: 0, width: 4, height: 2),
                                   options: IslandWidgetKind.clipboard.defaultOptions)
         widget.config.count = 4
-        #expect(widget.clipSymbolRows == [1])
+        #expect(widget.clipSymbolRows == [1, 2, 3, 4])
+        widget.config.symbolRows = [1]
         var look = ButtonLook(); look.material = .glass
         widget.buttonLooks[.clipSymbol(1)] = look
         widget.offsets[.clipSymbol(1)] = ElementOffset(x: 3, y: -2)
@@ -261,7 +117,7 @@ import Testing
         widget.config.symbolRows = [1, 3, 7]
         widget.config.count = 3
         #expect(widget.clipSymbolRows == [1, 3])
-        widget.config.symbolRows = [9, 3, 3, 0]
+        widget.config.symbolRows = [19, 3, 3, 0]
         widget.sanitize()
         #expect(widget.config.symbolRows == [3])
         var clock = IslandWidget(kind: .worldClock, frame: GridRect(column: 0, row: 0, width: 3, height: 1), options: [])
@@ -343,17 +199,16 @@ import Testing
     }
 
     /// A clock restyled with its typeface left at Default keeps its own rounded figures.
-    @Test func aRestyledClockKeepsItsRoundedFigures() {
-        var widget = IslandWidget(kind: .dateTime, frame: GridRect(column: 0, row: 0, width: 3, height: 1),
-                                  options: IslandWidgetKind.dateTime.defaultOptions)
-        var style = TextStyle()
-        style.isBold = true
-        widget.setTextStyle(style, of: .readout)
-        #expect(widget.withOwnDesign(.rounded, for: .readout).textStyle(of: .readout).design == .rounded)
-        style.design = .serif
-        widget.setTextStyle(style, of: .readout)
-        #expect(widget.withOwnDesign(.rounded, for: .readout).textStyle(of: .readout).design == .serif)
-        #expect(widget.withOwnDesign(.rounded, for: .dateLine).textStyles[.dateLine] == nil)
+    @MainActor @Test func aRestyledClockKeepsItsRoundedFigures() throws {
+        var widget = WidgetPlacementTests.widget(.dateTime)
+        widget.textStyles[.readout, default: .plain].isBold = true
+        func font() throws -> NSFont {
+            let part = try #require(WidgetPlacement.parts(of: widget, in: WidgetLayoutTests.room(widget)).first { $0.id == .readout })
+            return TextFit.font(part.style, slot: try #require(part.text), points: 20)
+        }
+        #expect(try font().fontName.contains("Rounded"))
+        widget.textStyles[.readout]?.design = .serif
+        #expect(try font().fontName.contains("NewYork"))
     }
 }
 
@@ -377,22 +232,26 @@ import Testing
         held.isPluggedIn = true
         held.minutesRemaining = nil
         #expect(Self.reading(.batteryTime, held).value == "On Hold")
-        #expect(Self.reading(.charger, onBattery).caption == "Not Connected")
+        #expect(Self.reading(.charger, onBattery).detail == ["Not Connected"])
         // Nothing read yet: a dash, never a made-up figure.
-        #expect(Self.reading(.batteryHealth, onBattery).value == "—")
-        #expect(Self.reading(.batteryCycles, onBattery, details: BatteryReadings.sampleDetails).caption == "of 1000 Cycles")
+        #expect(Self.reading(.batteryHealth, onBattery).value == Readouts.nothing)
+        let cycles = Self.reading(.batteryCycles, onBattery, details: BatteryReadings.sampleDetails)
+        #expect(cycles.caption == "Battery Cycles" && cycles.following == ["of 1000"] && cycles.share != nil)
         var draw = BatteryReadings.sampleDetails
         draw.chargeWatts = nil
-        #expect(Self.reading(.batteryPower, onBattery, details: draw).caption == "From the Battery")
+        #expect(Self.reading(.batteryPower, onBattery, details: draw).detail.first == "From the Battery")
         // Charged at 18:30 the day before.
         let charge = BatteryReadings.sampleLastCharge(now: Self.now, timeZone: Self.zone)
-        #expect(Self.reading(.batteryLastCharge, onBattery, lastCharge: charge).caption == "Last Charged · Yesterday, 18:30")
+        let last = Self.reading(.batteryLastCharge, onBattery, lastCharge: charge)
+        #expect(last.caption == "Last Charged" && last.value == "18:30" && last.detail.first == "Yesterday, to 100%")
     }
 
     @Test func theMacsFigures() {
         #expect(SystemReadings.uptime(90 * 60, thermal: .nominal, locale: Self.locale).value == "1h 30m")
-        #expect(SystemReadings.uptime(SystemReadings.sampleUptime, thermal: .serious, locale: Self.locale).caption == "Hot")
-        #expect(SystemReadings.disk(nil, locale: Self.locale).value == "—")
+        // Hot, it is said where there is no room for a second fact too.
+        let hot = SystemReadings.uptime(SystemReadings.sampleUptime, thermal: .serious, locale: Self.locale)
+        #expect(hot.caption == "Uptime" && hot.detail.first == "Running Hot" && hot.fuller?.first == "Running Hot")
+        #expect(SystemReadings.disk(nil, locale: Self.locale).value == Readouts.nothing)
         #expect(SystemReadings.disk() != nil)
     }
 }
@@ -422,18 +281,6 @@ import Testing
         #expect(IslandWidgetKind.timer.spec.rulers == [.ruler])
     }
 
-    /// Italic where the typeface has no italic of its own (SF Rounded): slanted, at its size.
-    @Test func roundedItalicIsSlanted() {
-        var style = TextStyle()
-        style.design = .rounded
-        style.isItalic = true
-        let font = style.font(size: 20, weight: .medium)
-        #expect(abs(font.pointSize - 20) < 0.5)
-        #expect(font.textTransform.m21 > 0 || font.fontDescriptor.symbolicTraits.contains(.italic))
-        style.isItalic = false
-        #expect(style.font(size: 20, weight: .medium).textTransform.m21 == 0)
-    }
-
     /// The unit's name beside the marker: a switch of its own, moved with the ruler's look, set as
     /// a text of the ruler's (kept with the widget, its move kept within reach).
     @Test func theUnitsNameIsSetAndMoved() throws {
@@ -452,9 +299,10 @@ import Testing
         let again = try JSONDecoder().decode(IslandWidget.self, from: JSONEncoder().encode(widget))
         #expect(again.rulerLook(of: .ruler).unitOffset == ElementOffset(x: -40, y: 3))
         #expect(again.textStyle(of: .rulerUnit) == style)
-        #expect(TimerWidget.unitName(again)?.style == style)
+        let ruler = try #require(WidgetPlacement.parts(of: again, in: WidgetLayoutTests.room(again)).first { $0.id == .ruler })
+        #expect(TimerWidget.unitName(again, ruler)?.style == style)
         widget.options.remove(.rulerUnit)
-        #expect(TimerWidget.unitName(widget) == nil)
+        #expect(TimerWidget.unitName(widget, ruler) == nil)
         look.unitOffset = ElementOffset(x: 900, y: .nan)
         look.sanitize()
         #expect(look.unitOffset == .zero)
@@ -474,13 +322,6 @@ import Testing
         #expect(TimerWidget.draftText(120 * 60 + 16, units: TimerDraftUnits(seconds: true)) == "120:16")
         #expect(TimerWidget.countdownText(119 * 60 + 59, units: minutes) == "119:59")
         #expect(TimerWidget.countdownText(3600 + 59, units: TimerDraftUnits(hours: true)) == "1:00:59")
-        // The time's room is its widest, whatever it reads: it never moves as its digits grow.
-        #expect(TimerWidget.widest(minutes) == "000:00" && TimerWidget.widest(all) == "00:00:00")
-        let timer = IslandWidget(kind: .timer, frame: GridRect(column: 0, row: 0, width: 5, height: 2),
-                                 options: [.ruler, .readout, .timerSeconds])
-        let inner = CGSize(width: 220, height: 80)
-        #expect(TimerWidget.readoutWidth(timer, inner: inner)
-                >= TimerWidget.textWidth("120:16", points: TimerWidget.readoutPoints(timer, inner: inner)))
         // The parts not being set faded: seconds picked, the minutes and the colon.
         #expect(TimerWidget.draftSegments(120 * 60 + 16, units: TimerDraftUnits(seconds: true), current: .seconds)
                 == [LabelSegment(text: "120", isFaded: true), LabelSegment(text: ":", isFaded: true), LabelSegment(text: "16")])

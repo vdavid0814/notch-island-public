@@ -3,18 +3,19 @@ import SwiftUI
 /// System's graph, made as Fan Control's is (`FanHeatGraph`): each load the widget shows — the
 /// processor, the graphics processor, memory — a line of its own colour over a soft fill, from 0 to
 /// 100 %, its newest reading a dot at the right edge; the percentages the look sets (as the battery
-/// chart's: 0, 50 and 100 % unless set) dotted across it and written at its left. Under it, its key:
-/// how far back it reaches (a button: the timer's ruler to set that), the lines' names in their
-/// colours, now.
+/// chart's: 0, 50 and 100 % unless set) dotted across it and written at its left. Under it or over it
+/// its key (`GraphKey`): how far back it reaches (a button: the timer's ruler to set that) and the
+/// lines' names.
 ///
 /// Live, it slides as Fan Control's does: each new reading is drawn once and Core Animation carries
 /// the drawing left in a short soft glide on the render server (`FanGraphLayers`).
 ///
-/// Lower than 56 pt, the lines and the dotted percentages alone.
+/// Lower than 56 pt, the lines, the dotted percentages and, where there are two lines or more, their names
+/// one under another beside them.
 ///
 /// Set in Customize as a chart is (`ChartLook`): its corners are the lines' joins and the dots, its
 /// low, middle and high colours the processor's, the graphics processor's and memory's, its
-/// percentages its dotted lines; its texts in one style.
+/// percentages its dotted lines, what its key says and where; its texts in one style.
 struct LoadGraph: View {
     /// One load's line: its readings (0…1, oldest first), its name in the key, its colour.
     struct Series: Equatable {
@@ -29,24 +30,23 @@ struct LoadGraph: View {
     let now: Date
     /// How far back it reaches, in seconds.
     let window: TimeInterval
-    /// The dotted lines, in percent (`ChartLook.percentages`); empty: none, nothing written.
-    let percentages: [Int]
-    var corners: ChartLook.Corners = .rounded
+    var look: ChartLook = .plain
+    /// The loads beside it, in the lines' colours, say which is which: its key does only where it has the room.
+    var isNamed = false
     let size: CGSize
     /// The texts' type and colour; nil: the graph's own.
     var textStyle: TextStyle?
     /// A click on its time: the ruler setting how far back it reaches; nil: a picture (drawn still).
     var setHistory: (() -> Void)?
 
-    @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
 
-    /// The lines' own colours: the processor blue, the graphics processor violet, memory orange.
+    /// The loads' own colours: the processor blue, the graphics processor violet, memory orange.
     static let cpuTint = FanTint(red: 0.35, green: 0.72, blue: 1.0)
     static let gpuTint = FanTint(red: 0.76, green: 0.52, blue: 1.0)
     static let memoryTint = FanTint(red: 1.0, green: 0.62, blue: 0.28)
 
-    /// A load's line colour: the look's where it picked one, else its own.
+    /// A load's colour, its line's and its bar's, ring's or dial's: the look's where it picked one, else its own.
     @MainActor static func tint(of load: ElementID, look: ChartLook, model: AppModel) -> FanTint {
         let (color, own) = switch load {
         case .gpuLoad: (look.mediumColor, gpuTint)
@@ -61,14 +61,13 @@ struct LoadGraph: View {
     }
 
     /// Where its parts are, at a size: the percentages' column at the left, 100 % and 0 % (the
-    /// plot's top and floor), the key under it.
+    /// plot's top and floor).
     nonisolated struct Layout: Equatable, Sendable {
         var showsTexts: Bool
         /// The percentages' column, left of the plot (0 where none are written).
         var column: CGFloat
         var top: CGFloat
         var floor: CGFloat
-        var key: CGFloat
         var line: CGFloat
         /// The plot's width, right of the column.
         var plot: CGFloat
@@ -76,38 +75,35 @@ struct LoadGraph: View {
         var right: CGFloat
     }
 
-    static func layout(_ size: CGSize, caption: CGFloat, column: CGFloat) -> Layout {
-        let h = size.height
-        let line = max(1.25, h * 0.0125)
-        if h >= 56 {
-            // 100 % and 0 % centred on their lines, the key under the 0 %.
-            let plot = max(size.width - column, 1)
-            return Layout(showsTexts: true, column: column, top: caption / 2, floor: h - caption - 3 - caption / 2, key: h - caption,
-                          line: line, plot: plot, right: max(plot - line * 3 - 1, 1))
+    /// `rows`: what its key leaves (nil: no room for texts); `caption`: the height its captions' letters stand
+    /// in; `column`: the percentages'.
+    nonisolated static func layout(_ size: CGSize, rows: GraphRows?, caption: CGFloat, column: CGFloat) -> Layout {
+        let line = max(1.25, size.height * 0.0125)
+        if let rows {
+            // 100 % and 0 % centred on their lines.
+            let plot = max(size.width - column, 1), top = rows.plot.lowerBound + caption / 2
+            return Layout(showsTexts: true, column: column, top: top, floor: max(rows.plot.upperBound - caption / 2, top), line: line, plot: plot,
+                          right: max(plot - line * 3, 1))
         }
-        return Layout(showsTexts: false, column: 0, top: line * 3, floor: h - line * 3, key: h, line: line, plot: size.width,
-                      right: max(size.width - line * 3 - 1, 1))
-    }
-
-    /// The percentages' column: "100 %" in the texts' type, and a gap.
-    static func column(points: CGFloat, style: TextStyle?) -> CGFloat {
-        let font = FanHeatGraph.nsFont(points, weight: .medium, style: style, digits: true)
-        return (IslandFormat.percent(1) as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 5
+        return Layout(showsTexts: false, column: 0, top: line * 3, floor: size.height - line * 3, line: line, plot: size.width,
+                      right: max(size.width - line * 3, 1))
     }
 
     var body: some View {
-        let points = CGFloat(min(textStyle?.size ?? Double(FanHeatGraph.textPoints(height: size.height)), FanHeatGraph.textSizes.upperBound))
-        let caption = (points * 1.25).rounded(.up)
-        let column = size.height >= 56 && !percentages.isEmpty ? Self.column(points: points, style: textStyle) : 0
-        let layout = Self.layout(size, caption: caption, column: column)
+        let captions = GraphCaptions(.statsGraphText, size: size, style: textStyle, look: look, window: window,
+                                     names: .lines(series.map { GraphNames.Line(name: $0.name, tint: $0.tint) }, areKnown: isNamed))
+        let type = captions.type
+        // Narrow, the lines have the percentages' room: how the loads went is seen without them.
+        let column = look.percentages.isEmpty || size.width < FanHeatGraph.leastWritten ? 0 : type.width(of: IslandFormat.percent(1)) + FanHeatGraph.columnGap
+        let layout = Self.layout(CGSize(width: size.width - captions.side, height: size.height), rows: captions.rows, caption: type.band,
+                                 column: column)
         // Drawn from the newest reading (at the right edge), not from the moment the body is made.
         let newest = series.compactMap { $0.samples.last?.date }.max() ?? now
         // Live, a slide's length further left, under the edge (as Fan Control's).
         let lead = setHistory == nil ? 0 : min(FanHeatGraph.leadSeconds, window)
         let drawing = drawing(layout: layout, newest: newest, lead: lead)
-        let ink = inkColor
         ZStack(alignment: .topLeading) {
-            percentLines(layout: layout, points: points, caption: caption, ink: ink)
+            percentLines(layout: layout, type: type)
             Group {
                 if setHistory == nil {
                     // A picture: drawn still, its newest dots with it.
@@ -122,16 +118,10 @@ struct LoadGraph: View {
             }
             .frame(width: layout.plot, height: size.height)
             .offset(x: layout.column)
-            if layout.showsTexts {
-                fillsIn(layout: layout, points: points, caption: caption, drawing: drawing, ink: ink)
-                LoadGraphKey(graph: self, points: points, ink: ink)
-                    .frame(width: size.width, height: caption)
-                    .offset(y: layout.key)
-            }
+            if layout.showsTexts { fillsIn(layout: layout, type: type, drawing: drawing) }
+            GraphKey(captions: captions, size: size, setHistory: setHistory)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .underline(textStyle?.isUnderlined ?? false)
-        .strikethrough(textStyle?.isStruckThrough ?? false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(series.map { "\($0.name) \($0.samples.last.map { IslandFormat.percent($0.value) } ?? "—")" }
             .joined(separator: ", ")))
@@ -159,7 +149,7 @@ struct LoadGraph: View {
                                          breaks: FanHeatGraph.breaks(shown), tint: line.tint)
         }
         return LoadGraphDrawing(size: CGSize(width: layout.right + room, height: size.height), lead: room, right: layout.right,
-                                line: layout.line, top: layout.top, floor: layout.floor, lines: lines, corners: corners)
+                                line: layout.line, top: layout.top, floor: layout.floor, lines: lines, corners: look.corners)
     }
 
     func y(_ value: Double, layout: Layout) -> CGFloat {
@@ -170,90 +160,35 @@ struct LoadGraph: View {
 
     /// Each percentage dotted across the plot; those that fit written at its left (as the battery
     /// chart leaves out ones too close to the next).
-    @ViewBuilder private func percentLines(layout: Layout, points: CGFloat, caption: CGFloat, ink: Color) -> some View {
-        ForEach(percentages, id: \.self) { percent in
-            FanDottedLine()
-                .stroke(FanDialGeometry.ink(scheme).opacity(0.22), style: StrokeStyle(lineWidth: 0.75, dash: [1.5, 3.5]))
+    @ViewBuilder private func percentLines(layout: Layout, type: GraphType) -> some View {
+        ForEach(look.percentages, id: \.self) { percent in
+            FanDottedLine.view(scheme)
                 .frame(width: layout.plot, height: 1)
                 .offset(x: layout.column, y: y(Double(percent) / 100, layout: layout) - 0.5)
         }
         if layout.showsTexts, layout.column > 0 {
-            ForEach(BatteryChartPlot.written(percentages, height: layout.floor - layout.top, line: caption), id: \.self) { percent in
-                Text(verbatim: IslandFormat.percent(Double(percent) / 100))
-                    .font(FanHeatGraph.font(points, weight: .medium, style: textStyle).monospacedDigit())
-                    .foregroundStyle(ink.opacity(0.45))
-                    .lineLimit(1)
-                    .frame(width: layout.column - 5, height: caption, alignment: .trailing)
-                    .offset(y: y(Double(percent) / 100, layout: layout) - caption / 2)
+            ForEach(BatteryChartPlot.written(look.percentages, height: layout.floor - layout.top, line: type.band + 3), id: \.self) { percent in
+                type.text(IslandFormat.percent(Double(percent) / 100),
+                          in: CGRect(x: 0, y: y(Double(percent) / 100, layout: layout) - type.band / 2, width: layout.column - FanHeatGraph.columnGap,
+                                     height: type.band),
+                          alignment: .trailing, opacity: 0.55)
             }
         }
     }
 
     /// A past shorter than the graph: what is missing says it fills in.
-    @ViewBuilder private func fillsIn(layout: Layout, points: CGFloat, caption: CGFloat, drawing: LoadGraphDrawing, ink: Color) -> some View {
+    @ViewBuilder private func fillsIn(layout: Layout, type: GraphType, drawing: LoadGraphDrawing) -> some View {
         let samples = series.max { $0.samples.count < $1.samples.count }?.samples ?? []
         if let first = samples.first, let last = samples.last {
             let reach = last.date.timeIntervalSince(first.date)
             let left = drawing.lines.compactMap { $0.points.first.map { $0.x - drawing.lead } }.min() ?? layout.right
-            if reach < window * 0.6, left > layout.plot * 0.3 {
-                Text("Fills in over \(FanControlWidget.span(Int(window.rounded())))")
-                    .font(FanHeatGraph.font(points, weight: .medium, style: textStyle))
-                    .foregroundStyle(ink.opacity(0.34))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: max(left - 8, 0), height: caption)
-                    .offset(x: layout.column, y: (layout.top + layout.floor - caption) / 2)
+            if reach < window * 0.6, left > layout.plot * 0.3,
+               let middle = FanHeatGraph.clear(of: look.percentages.map { y(Double($0) / 100, layout: layout) }, from: layout.top, to: layout.floor,
+                                               band: type.band) {
+                type.text(FanHeatGraph.fillsIn(window), in: CGRect(x: layout.column, y: middle - type.band / 2, width: left - 8, height: type.band),
+                          alignment: .center, opacity: 0.4)
             }
         }
-    }
-
-    /// The texts' colour at full strength: the style's, else white.
-    private var inkColor: Color {
-        switch textStyle?.color ?? .automatic {
-        case .automatic: FanDialGeometry.ink(scheme)
-        case .custom(let rgb): rgb.color
-        case .artwork: model.media.artworkColor.map { Color($0) } ?? .islandAccent
-        }
-    }
-}
-
-/// Under the graph: how far back it reaches (a glass button: the ruler), the lines' names in their
-/// colours, now — as Fan Control's key.
-private struct LoadGraphKey: View {
-    let graph: LoadGraph
-    let points: CGFloat
-    let ink: Color
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Button(action: graph.setHistory ?? {}) {
-                Text(FanHeatGraph.reach(graph.window))
-                    .font(FanHeatGraph.font(points, weight: .semibold, style: graph.textStyle))
-                    .foregroundStyle(ink.opacity(0.85))
-            }
-            .islandButton(.capsule)
-            .controlSize(.mini)
-            .help("How far back the graph reaches: click to set it")
-            Spacer(minLength: 4)
-            if graph.size.width >= 190 {
-                HStack(spacing: points * 0.8) {
-                    ForEach(graph.series, id: \.id) { line in
-                        HStack(spacing: points * 0.3) {
-                            Capsule()
-                                .fill(line.tint.color)
-                                .frame(width: points * 0.9, height: max(points * 0.22, 1.5))
-                            Text(line.name).foregroundStyle(ink.opacity(0.6))
-                        }
-                    }
-                }
-                Spacer(minLength: 4)
-            }
-            if graph.size.width >= 120 {
-                Text("now").foregroundStyle(ink.opacity(0.45))
-            }
-        }
-        .font(FanHeatGraph.font(points, weight: .medium, style: graph.textStyle))
-        .lineLimit(1)
     }
 }
 
@@ -332,7 +267,7 @@ nonisolated struct LoadGraphDrawing: SlidingGraphDrawing {
             cg.setBlendMode(.destinationOut)
             if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                                          colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)] as CFArray, locations: [0, 1]) {
-                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width * 0.12, y: 0), options: [])
+                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width * 0.12, y: 0), options: .drawsBeforeStartLocation)
             }
             cg.endTransparencyLayer()
         }

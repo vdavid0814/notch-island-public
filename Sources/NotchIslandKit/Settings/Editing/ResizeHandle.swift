@@ -17,6 +17,13 @@ enum ResizeHandle: CaseIterable {
         return allCases.filter { !corners.contains($0) }
     }
 
+    /// Where the handles of a part on `rect` sit: on it, or round it where it is so small that they would cover
+    /// each other, and all of it (a thin line, a dot).
+    static func outline(round rect: CGRect, size: CGFloat) -> CGRect {
+        let least = 2 * size + 2
+        return rect.insetBy(dx: min((rect.width - least) / 2, 0), dy: min((rect.height - least) / 2, 0))
+    }
+
     /// The vertical edge it drags: -1 the leading one, 1 the trailing one, 0 neither.
     var horizontal: Int {
         switch self {

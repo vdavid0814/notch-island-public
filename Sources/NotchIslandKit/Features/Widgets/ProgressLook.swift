@@ -112,6 +112,8 @@ nonisolated struct ProgressLook: Sendable, Codable, Hashable {
 
     init() {}
 
+    init(fillColor: TextStyle.TextColor) { self.fillColor = fillColor }
+
     nonisolated enum Ends: String, Sendable, Codable, CaseIterable, Identifiable {
         case round, rounded, sharp
 

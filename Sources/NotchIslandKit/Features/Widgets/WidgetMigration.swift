@@ -49,6 +49,21 @@ nonisolated enum WidgetMigration {
         }
     }
 
+    /// Parts new in version 6, for a widget saved before that shows today's layout because nothing on it was placed: a
+    /// level's name, the loads beside System's graph, a readout's second fact and its bar, the time in figures beside a
+    /// clock's face, today beside the calendar. `options`: what it shows; one stripped to its slider or its figure stays that.
+    static func elementsAddedInVersion6(_ kind: IslandWidgetKind, showing options: Set<ElementID>) -> Set<ElementID> {
+        if kind.isReadout { return options.contains(.label) ? kind.defaultOptions.intersection([.detail, .levelSlider]) : [] }
+        if kind.level != nil { return options.contains(.levelValue) ? [.levelName] : [] }
+        return switch kind {
+        case .systemStats: [.statsValues]
+        case .analogClock: [.readout]
+        case .monthCalendar: [.todayWeekday, .todayNumber]
+        case .batteryChart: [.chartTitle]
+        default: []
+        }
+    }
+
     /// Parts always drawn before version 4, a switch of their own since: switched on in a widget saved
     /// before, so it keeps them (the calendar's days and weekdays).
     static func elementsSwitchableInVersion4(_ kind: IslandWidgetKind) -> Set<ElementID> {

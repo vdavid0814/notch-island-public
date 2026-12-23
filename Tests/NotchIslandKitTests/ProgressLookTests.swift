@@ -30,14 +30,14 @@ import Testing
         #expect(decoded == widget)
     }
 
-    /// The plain look is no look; a look on a part that is not a line is dropped, and so is a
+    /// The widget's own look is no look; a look on a part that is not a line is dropped, and so is a
     /// style for a text the kind does not have.
     @Test func onlyLinesKeepALook() {
         var widget = widget()
         var look = ProgressLook()
         look.knob = .circle
         widget.progressLooks[.artist] = look
-        widget.progressLooks[.progress] = .plain
+        widget.progressLooks[.progress] = widget.kind.spec.standardLine(of: .progress)
         var style = TextStyle()
         style.isItalic = true
         widget.textStyles[.readout] = style

@@ -52,7 +52,7 @@ import Foundation
     var needsLevels: Bool { board.contains(.volume) }
 
     @discardableResult
-    func add(_ kind: IslandWidgetKind) -> WidgetID? { board.add(kind) }
+    func add(_ kind: IslandWidgetKind, size: GridSize? = nil) -> WidgetID? { board.add(kind, size: size, near: nil) }
 
     /// A widget dropped on the board at `anchor` (or as near as there is room).
     @discardableResult

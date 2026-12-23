@@ -10,7 +10,7 @@ nonisolated struct WidgetConfig: Codable, Hashable, Sendable {
     var label: String?
     /// How many things it lists (clipboard entries).
     var count: Int?
-    /// The rows that have a symbol, from 1, in order (clipboard's; nil: the first alone).
+    /// The rows that have a symbol, from 1, in order (clipboard's; nil: all of them).
     var symbolRows: [Int]?
     /// How far back a graph reaches, in seconds (Fan Control's; nil: its longest).
     var seconds: Int?
@@ -19,15 +19,19 @@ nonisolated struct WidgetConfig: Codable, Hashable, Sendable {
     var energy: Bool?
     /// The camera turns on by itself as the island opens (Camera's); nil: it waits for On.
     var autoStart: Bool?
+    /// While parts are placed on it by hand, its loads (System's), its files (the shelf's) and the units of its figures
+    /// are drawn as version 5 drew them, which today's layouts do another way (`LegacyPlacement`); nil: as today.
+    var drawsAsBefore: Bool?
 
-    static let countRange = 1...8
+    /// As many files as the shelf shows at its largest; each kind lists no more than it has room for.
+    static let countRange = 1...18
     /// A graph's reach: ten seconds to ten minutes (the history kept, `ThermalMonitor.window`).
     static let secondsRange = 10...600
     static let labelLimit = 40
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case timeZone, label, count, symbolRows, seconds, energy, autoStart }
+    private enum CodingKeys: String, CodingKey { case timeZone, label, count, symbolRows, seconds, energy, autoStart, drawsAsBefore }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -38,6 +42,7 @@ nonisolated struct WidgetConfig: Codable, Hashable, Sendable {
         seconds = (try? c.decodeIfPresent(Int.self, forKey: .seconds)).flatMap { $0 }
         energy = (try? c.decodeIfPresent(Bool.self, forKey: .energy)).flatMap { $0 }
         autoStart = (try? c.decodeIfPresent(Bool.self, forKey: .autoStart)).flatMap { $0 }
+        drawsAsBefore = (try? c.decodeIfPresent(Bool.self, forKey: .drawsAsBefore)).flatMap { $0 }
     }
 
     /// An unknown time zone, an empty caption and an out-of-range count are left out.

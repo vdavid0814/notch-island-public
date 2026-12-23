@@ -83,7 +83,6 @@ import Testing
         let now = Date(timeIntervalSince1970: 1_790_235_660)
         let pictured = FanControlWidget.sampleHistory(now: now)
         #expect(pictured.temperatures.first?.date == now.addingTimeInterval(-600) && pictured.temperatures.last?.date == now)
-        #expect(FanHeatGraph.reach(600) == "10 min ago" && FanHeatGraph.reach(150) == "2 min 30 s ago")
         // The ruler: no 0 to 9 seconds while the minutes are 0; from 0 once a minute is set.
         #expect(FanHistorySetter.range(of: .seconds, at: 10) == 10...59 && FanHistorySetter.range(of: .seconds, at: 45) == 10...59)
         #expect(FanHistorySetter.range(of: .seconds, at: 60) == 0...59 && FanHistorySetter.range(of: .seconds, at: 125) == 0...59)
@@ -197,20 +196,98 @@ import Testing
         #expect(use(manual: false, from: point, to: point).automatic == 0)
     }
 
-    /// The row: the fan's dial, the temperature's, then the graph where it has room.
-    @Test func theRowFillsAsTheWidgetWidens() {
-        let widget = IslandWidget(kind: .fanControl, frame: GridRect(column: 0, row: 0, width: 7, height: 2),
-                                  options: IslandWidgetKind.fanControl.defaultOptions)
-        let narrow = FanControlWidget.layout(widget, inner: CGSize(width: 80, height: 80))
-        #expect(!narrow.showsTempDial && narrow.graphs.isEmpty)
-        let standard = FanControlWidget.layout(widget, inner: CGSize(width: 320, height: 80))
-        #expect(standard.showsTempDial && standard.graphs == [.tempGraph] && standard.graphWidth >= FanControlWidget.Layout.minimumGraph)
-        // Small: the fan alone, without its texts.
-        #expect(!FanControlWidget.hasRoom(for: .value, in: widget, inner: CGSize(width: 80, height: 36)))
-        // The graph's texts from 56 pt; under 22, no strokes.
-        #expect(FanHeatGraph.layout(CGSize(width: 200, height: 80), caption: 10).showsTexts)
-        #expect(!FanHeatGraph.layout(CGSize(width: 200, height: 32), caption: 10).showsTexts)
-        #expect(FanHeatGraph.layout(CGSize(width: 200, height: 18), caption: 10).row == nil)
+    /// The fan's dial, the temperature's, then the graph where it has room: beside them, or under them.
+    @Test func theRowFillsAsTheWidgetWidens() throws {
+        func laid(_ width: Int, _ height: Int) -> WidgetLayout {
+            let widget = WidgetPlacementTests.widget(.fanControl, GridSize(width: width, height: height))
+            return FanControlLayout.layout(widget, WidgetLayoutTests.room(widget))
+        }
+        #expect(laid(2, 2)[.fanDial] != nil && laid(2, 2)[.tempDial] == nil && laid(2, 2)[.tempGraph] == nil)
+        #expect(laid(4, 2)[.tempDial] != nil && laid(4, 2)[.tempGraph] == nil)
+        let wide = laid(7, 2)
+        let fan = try #require(wide[.fanDial]?.frame), chip = try #require(wide[.tempDial]?.frame), graph = try #require(wide[.tempGraph]?.frame)
+        #expect(fan.size == chip.size && fan.maxX < chip.minX && chip.maxX < graph.minX && graph.width >= FanControlLayout.leastGraph)
+        let tall = laid(4, 4)
+        #expect(try #require(tall[.tempGraph]).frame.minY > #require(tall[.fanDial]).frame.maxY)
+        // Too low for texts, the line and the strokes; under 22, no strokes.
+        #expect(FanHeatGraph.layout(CGSize(width: 200, height: 32), rows: nil, caption: 10, column: 30).row != nil)
+        #expect(FanHeatGraph.layout(CGSize(width: 200, height: 18), rows: nil, caption: 10, column: 30).row == nil)
+    }
+
+    /// A dial's texts are inside its arc, clear of each other, at every size a dial is drawn.
+    @Test func aDialsTextsKeepClear() {
+        for step in 0...80 {
+            let diameter = 48 + CGFloat(step) * 2, texts = DialTexts(diameter: diameter), middle = diameter / 2
+            let inside = middle - DialTexts.line(diameter)
+            for room in [texts.value, texts.alone, texts.word] + [texts.detail].compactMap({ $0 }) {
+                let band = min(room.height, LayoutKit.band(texts.valueSize)) / 2
+                let reach = hypot(room.width / 2, abs(room.midY - middle) + band)
+                #expect(reach <= inside, "\(diameter): \(room)")
+            }
+            let value = texts.value.midY, band = LayoutKit.band(texts.valueSize) / 2
+            #expect(texts.word.maxY <= value - band && (texts.detail ?? texts.name).minY >= value + band, "\(diameter)")
+        }
+    }
+
+    /// In the smallest dial too the fans say how they run, whole: a click on "Manual" gives them back to macOS, and what is
+    /// missing has to be read.
+    @Test func everyDialSaysHowTheFansRun() {
+        let missing = [FanCenter.Access.needsApproval, .installing, .failed("no")].compactMap { FanControlWidget.modeText(manual: false, access: $0) }
+        #expect(missing.count == 3)
+        // (The smallest it is drawn at is 54.)
+        for diameter in stride(from: CGFloat(52), through: 130, by: 2) {
+            let texts = DialTexts(diameter: diameter)
+            for word in FanControlWidget.modes + FanControlWidget.warmths + missing {
+                let part = PlacedPart.innerText(.fanName, texts.word, .caption(texts.captionSize, alignment: .center), style: nil)
+                let (_, shown) = WidgetText.shown(part, word, shorter: FanControlWidget.shorterMode(word)), fitted = WidgetText.fitted(part, text: shown)
+                #expect(!fitted.isCut && fitted.points >= 7, "\(word) in \(diameter): \(fitted.points)")
+            }
+        }
+    }
+
+    /// Two dials side by side read at one size, whatever they read.
+    @Test func bothDialsReadAtOneSize() {
+        for locale in ["en_US", "de_DE", "hu_HU"].map(Locale.init(identifier:)) {
+            for diameter in stride(from: CGFloat(48), through: 130, by: 2) {
+                let size = FanControlWidget.valueSize(diameter: diameter, locale: locale), texts = DialTexts(diameter: diameter)
+                #expect(size > texts.captionSize && size <= texts.valueSize)
+                for reading in [DialReading(number: FanControlWidget.rpm(8880, locale: locale)), DialReading.degrees("100", locale: Locale(identifier: "en_US")), DialReading.degrees("71", locale: Locale(identifier: "hu_HU"))] {
+                    let part = PlacedPart.innerText(.value, texts.value, reading.slot(size, alignment: .center), style: nil)
+                    #expect(WidgetText.fitted(part, text: reading.text).points == size, "\(reading.text) in \(diameter)")
+                }
+            }
+        }
+    }
+
+    /// Beside small dials their words are after their names from where all of the widget's parts have room, and stay.
+    @Test func aWiderRowSaysMore() {
+        for scale in [IslandScale.extraSmall, .compact, .standard, .large] {
+            for options in [IslandWidgetKind.fanControl.defaultOptions, [.fanDial, .value, .label, .tempDial]] {
+                var saidWords = false, graph: CGFloat = 0
+                for width in 2...12 {
+                    var widget = WidgetPlacementTests.widget(.fanControl, GridSize(width: width, height: 1))
+                    widget.options = options
+                    let room = WidgetLayoutTests.room(widget, scale: scale), says = FanControlLayout.beside(widget, room)?.showsWords == true
+                    #expect(says || !saidWords, "\(scale) \(width)×1")
+                    saidWords = says
+                    let own = FanControlLayout.layout(widget, room)[.tempGraph]?.frame.width ?? 0
+                    #expect(own >= graph, "\(scale) \(width)×1")
+                    graph = own
+                }
+                #expect(saidWords, "\(scale)")
+            }
+        }
+    }
+
+    /// The unit goes before the number gets smaller.
+    @Test func aReadingDropsItsUnitFirst() {
+        let reading = DialReading(number: "2,450", unit: "rpm", widest: "5,800")
+        #expect(reading.fitted(20, in: CGRect(x: 0, y: 0, width: 120, height: 30), style: nil) == reading)
+        #expect(reading.fitted(20, in: CGRect(x: 0, y: 0, width: 66, height: 30), style: nil).unit.isEmpty)
+        // Degrees as the readouts say them, their sign with the letter; alone, the sign stays. Fahrenheit has no letter.
+        let celsius = DialReading.degrees("52", locale: Locale(identifier: "de_DE"))
+        #expect(celsius.text == "52\u{202F}°C" && celsius.bare.text == "52°")
+        #expect(DialReading.degrees("126", locale: Locale(identifier: "en_US")).text == "126°")
     }
 
     @Test func fanControlIsOfferedOnlyWithAFan() {

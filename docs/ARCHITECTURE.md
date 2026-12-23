@@ -34,6 +34,7 @@ DesignSystem/   IslandGlass (the material), IslandGlassButtonStyle, IslandLiquid
                 IslandShape, Metrics, Motion
 Views/          IslandRootView + Compact/, Banner/, Expanded/, Components/
 Features/       Media/, Levels/, Power/, Shelf/, Timers/ — each an @Observable store + services
+                Widgets/ — what a widget is, its layouts, how Customize changes it: WIDGET-SYSTEM.md
 System/         Permissions, SystemActivity, Haptics, LaunchAtLogin, Log
 Settings/       Preferences (UserDefaults, "ni2." keys), SettingsWindowController, SettingsView
 ```
@@ -165,6 +166,14 @@ view itself once it stops (`ScrollCoalescer`): scrolled by AppKit at every event
 in the page was told its place changed and SwiftUI updated the whole page, hover included. The pages
 are built whole for it (no lazy grids: `GalleryGrid`, `SwatchGrid`). The ends stretch and spring
 back on the layer too, with AppKit's rubber-band curves (measured).
+
+**A gallery card shows its widget at each of its sizes** (`GalleryPages`, `IslandWidgetKind.gallerySizes(on:)`: its
+smallest, its own, and the steps up to 6 × 3 that fit the board; eight at most), its own to begin with. Dots under the picture say how many there are; two
+fingers sideways, the arrows under the pointer or a click on a dot turn them, and Add or a drag takes the one shown. Only that
+one is built; under the pointer the row it is scrolled in, with its two neighbours (all 57 rows at once took 46 MB more, this
+8 MB). A scroll goes the way it set out until the fingers lift (`ScrollAxis`): down the page over a card, a few steps sideways
+do not turn its picture. In these pictures a widget shows made-up content where this Mac may have none (`isWidgetSample`: a
+song with its cover, a level).
 
 ## Window Anchor's stage
 

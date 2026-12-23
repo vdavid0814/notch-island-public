@@ -78,6 +78,7 @@ struct StudioPageBar: View {
                                 withAnimation(Motion.content) { model.removePage(buttons) }
                                 changed()
                             }
+                            .holdsPage()
                         } else {
                             OwnPageRemoval(page: buttons) {
                                 isActing = false
@@ -89,6 +90,7 @@ struct StudioPageBar: View {
                                     NSSound.beep()
                                 }
                             }
+                            .holdsPage()
                         }
                     }
                 }
@@ -117,6 +119,7 @@ struct StudioPageBar: View {
                             withAnimation(Motion.content) { model.preferences.header = layout }
                             select(page)
                         }
+                        .holdsPage()
                     }
             }
         }

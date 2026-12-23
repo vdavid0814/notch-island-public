@@ -110,7 +110,7 @@ struct WidgetSettingsSection: View {
     private var count: some View {
         let value = widget.kind == .appUsage ? AppUsageWidget.count(widget) : ClipboardWidget.count(widget)
         return Stepper(value: Binding(get: { value }, set: { new in withAnimation(Motion.content) { update { $0.count = new } } }),
-                       in: WidgetConfig.countRange) {
+                       in: widget.kind == .appUsage ? 1...AppUsageLayout.most : ClipboardLayout.rows) {
             HStack {
                 Text("Rows")
                 Spacer(minLength: 8)

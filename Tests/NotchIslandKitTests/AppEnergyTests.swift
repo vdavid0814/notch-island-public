@@ -77,6 +77,24 @@ import Testing
         #expect(AppUsageWidget.energyText(36_000 * 1.24, locale: locale) == "12 Wh")
         #expect(AppUsageWidget.energyText(60, locale: locale) == "17 mWh")
         #expect(AppUsageWidget.energyText(1, locale: locale) == "<1 mWh")
+        // One unit in a list, the largest's.
+        #expect(AppUsageWidget.energyText(355 * 3.6, most: 21_960, locale: locale) == "0.4 Wh")
+        #expect(AppUsageWidget.energyText(60, most: 21_960, locale: locale) == "<0.1 Wh")
+        #expect(AppUsageWidget.energyText(355 * 3.6, most: 818 * 3.6, locale: locale) == "355 mWh")
+        #expect(AppUsageWidget.energyText(9.97 * 3600, locale: locale) == "10 Wh")
+    }
+
+    /// A name with no room for all of it is said in fewer words, its maker's first to go, never with dots; one word too long
+    /// for the row fades at its end.
+    @Test func aLongNameIsSaidShorter() {
+        func name(_ name: String, _ letters: Int) -> AppUsageName { AppUsageName(name, in: CGFloat(letters)) { CGFloat($0.count) } }
+        #expect(name("Safari", 6) == AppUsageName(text: "Safari"))
+        #expect(name("Google Chrome", 13).text == "Google Chrome" && name("Google Chrome", 12).text == "Chrome")
+        #expect(name("Microsoft Teams (work or school)", 20).text == "Teams")
+        #expect(name("Visual Studio Code", 17).text == "Visual Studio" && name("Visual Studio Code", 12).text == "Visual")
+        #expect(name("Black & White", 8).text == "Black")
+        let cut = name("Transmission", 8)
+        #expect(cut.text == "Transmission" && cut.isCut)
     }
 
     @Test func outsideTheAppNothingReachesTheUsersFile() {

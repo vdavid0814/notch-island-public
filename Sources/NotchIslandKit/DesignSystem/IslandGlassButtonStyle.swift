@@ -113,8 +113,8 @@ extension View {
     /// its segments' own widths while the bar spreads them equally, and it widened on the first
     /// click (every bar in Settings, seen on video).
     ///
-    /// `width`: the bar made that wide, its segments spread equally across it (never narrower than
-    /// 90 % of its own width).
+    /// `width`: the bar made that wide, its segments spread equally across it (narrower than its own
+    /// width only as far as its names stay whole).
     func choiceBar(width: CGFloat? = nil) -> some View {
         modifier(ChoiceBar(width: width))
     }
@@ -145,8 +145,8 @@ private struct ChoiceBar: ViewModifier {
 /// after a click did SwiftUI ask it again. Asked here a turn after it appears — outside any layout
 /// pass (resizing it inside one stopped the app) — and only when it is short.
 ///
-/// Given a width, it sets the segments' widths so the bar is that wide (down to 90 % of its own
-/// width): the bar reports it as its own, and SwiftUI lays it out so.
+/// Given a width, it sets the segments' widths so the bar is that wide (down to `spare` less a
+/// segment): the bar reports it as its own, and SwiftUI lays it out so.
 private struct SegmentedControlRemeasure: NSViewRepresentable {
     var width: CGFloat?
     /// The bar's width once measured and spread, for SwiftUI's frame.
@@ -225,8 +225,8 @@ private struct SegmentedControlRemeasure: NSViewRepresentable {
         /// What `spread` last left the bar at: its segments' width for `width`.
         private var applied: [ObjectIdentifier: (width: CGFloat?, count: Int, each: CGFloat)] = [:]
 
-        /// The narrowest a bar is made, of its own width.
-        static let squeeze: CGFloat = 0.9
+        /// The most a segment gives up of the room round its name: the bar leaves it ~25 points.
+        static let spare: CGFloat = 15
 
         /// The segments spread across `width` (0 each: their own widths again).
         ///
@@ -249,8 +249,8 @@ private struct SegmentedControlRemeasure: NSViewRepresentable {
                 natural = control.intrinsicContentSize.width
             }
             // A little narrower than its own width too: the room the bar leaves around each label
-            // takes it, rather than the bar hanging past its pane (four labels in the inspector).
-            guard let width, let natural, abs(width - natural) > 0.5, width >= natural * Self.squeeze else {
+            // takes it, rather than the bar hanging past its pane (a button's five fills in the inspector).
+            guard let width, let natural, abs(width - natural) > 0.5, width >= natural - Self.spare * CGFloat(count) else {
                 for index in 0..<count { control.setWidth(0, forSegment: index) }
                 control.invalidateIntrinsicContentSize()
                 return

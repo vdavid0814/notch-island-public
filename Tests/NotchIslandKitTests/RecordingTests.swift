@@ -38,10 +38,10 @@ import Testing
     @Test @MainActor func megabytesUnderAGigabyteGigabytesAbove() {
         let locale = Locale(identifier: "en_US")
         let total: UInt64 = 16 << 30
-        #expect(SystemReadings.memory(512 << 20, of: total, locale: locale).value == "512 MB")
+        #expect(SystemReadings.memory(512 << 20, of: total, locale: locale).value == "512\u{a0}MB")
         #expect(SystemReadings.memory(UInt64(9.6 * Double(1 << 30)), of: total, locale: locale).value.hasSuffix("GB"))
-        #expect(SystemReadings.memory(nil, of: total, locale: locale).value == "—")
-        #expect(SystemReadings.memory(1 << 30, of: total, locale: locale).caption == "Used of 16 GB")
+        #expect(SystemReadings.memory(nil, of: total, locale: locale).value == Readouts.nothing)
+        #expect(SystemReadings.memory(1 << 30, of: total, locale: locale).detail == ["16\u{a0}GB Total", "of 16\u{a0}GB"])
     }
 }
 

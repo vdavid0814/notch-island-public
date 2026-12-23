@@ -22,6 +22,16 @@ nonisolated struct RulerLook: Sendable, Codable, Hashable {
     /// are its text style.
     var unitOffset: ElementOffset = .zero
 
+    /// What is behind it, as a day's background is set.
+    var surface: SurfaceLook {
+        get {
+            var surface = SurfaceLook()
+            (surface.material, surface.corners, surface.fill, surface.fillColor) = (material, corners, fill, fillColor)
+            return surface
+        }
+        set { (material, corners, fill, fillColor) = (newValue.material, newValue.corners, newValue.fill, newValue.fillColor) }
+    }
+
     static let plain = RulerLook()
     /// The farthest the unit's name is moved, either way.
     static let unitReach = 200.0
@@ -51,7 +61,7 @@ nonisolated struct RulerLook: Sendable, Codable, Hashable {
     mutating func sanitize() {
         let reach = Self.unitReach
         unitOffset = unitOffset.isFinite
-            ? ElementOffset(x: min(max(unitOffset.x, -reach), reach).rounded(), y: min(max(unitOffset.y, -reach), reach).rounded())
+            ? ElementOffset(x: min(max(unitOffset.x, -reach), reach), y: min(max(unitOffset.y, -reach), reach))
             : .zero
     }
 }

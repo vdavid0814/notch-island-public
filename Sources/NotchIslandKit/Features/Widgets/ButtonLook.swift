@@ -3,8 +3,8 @@ import Foundation
 
 /// How a button of a widget (Now Playing's play, previous and next) is drawn, from Customize: what
 /// it is made of, its shape and corners, what fills it, and its symbol inside — how large, where,
-/// with what edges and in what colour. Every field left at its default is the button as the widget
-/// draws it on its own: the symbol alone.
+/// with what edges and in what colour. A button not set in Customize is drawn as its widget draws it
+/// (`WidgetKindSpec.standardLook`): on Liquid Glass (`glass`), or, a mere symbol, alone (`plain`).
 nonisolated struct ButtonLook: Sendable, Codable, Hashable {
     var material: Material = .regular
     var shape: Shape = .circle
@@ -23,7 +23,17 @@ nonisolated struct ButtonLook: Sendable, Codable, Hashable {
     /// The Colour symbol's colour; nil: the theme's.
     var iconColor: IslandTheme.RGB?
 
+    /// The symbol alone.
     static let plain = ButtonLook()
+
+    /// How a widget's buttons are drawn on their own: a circle of Liquid Glass, coloured by what the
+    /// button is for (`Fill.automatic`).
+    static let glass = ButtonLook(material: .glass, fill: .automatic)
+    /// The main button of a widget with room for it: wider.
+    static let wideGlass = ButtonLook(material: .glass, shape: .capsule, fill: .automatic)
+
+    /// The buttons on both sides of a main one: lower and wider, on its middle.
+    static let sideGlass = ButtonLook(material: .glass, shape: .capsule, fill: .automatic, size: 0.74)
 
     /// Drawn on Liquid Glass: a shape of glass with a fill.
     static func isGlass(_ look: ButtonLook) -> Bool {
@@ -31,6 +41,13 @@ nonisolated struct ButtonLook: Sendable, Codable, Hashable {
     }
 
     init() {}
+
+    init(material: Material, shape: Shape = .circle, fill: Fill = .plate, size: Double = 1) {
+        self.material = material
+        self.shape = shape
+        self.fill = fill
+        self.size = size
+    }
 
     static let iconScales = 0.4...2.0
 
@@ -45,7 +62,7 @@ nonisolated struct ButtonLook: Sendable, Codable, Hashable {
 
     /// What the button is made of.
     nonisolated enum Material: String, Sendable, Codable, CaseIterable, Identifiable {
-        /// The symbol alone, as the widget draws it.
+        /// The symbol alone.
         case regular
         /// An opaque shape behind the symbol.
         case solid
@@ -56,7 +73,7 @@ nonisolated struct ButtonLook: Sendable, Codable, Hashable {
 
         var title: String {
             switch self {
-            case .regular: "Regular"
+            case .regular: "Symbol"
             case .solid: "Solid"
             case .glass: "Glass"
             }
@@ -106,6 +123,9 @@ nonisolated struct ButtonLook: Sendable, Codable, Hashable {
     }
 
     nonisolated enum Fill: String, Sendable, Codable, CaseIterable, Identifiable {
+        /// As the button's meaning colours it: a switch in its colour while it is on, a widget's main
+        /// button in the widget's colour, any other clear.
+        case automatic
         /// The widget's own plate: light, see-through.
         case plate
         case colour
@@ -118,10 +138,11 @@ nonisolated struct ButtonLook: Sendable, Codable, Hashable {
 
         var title: String {
             switch self {
+            case .automatic: "Auto"
             case .plate: "Plate"
             case .colour: "Colour"
             case .none: "None"
-            // Short: four in the inspector's width.
+            // Short: five in the inspector's width.
             case .artwork: "Cover"
             }
         }

@@ -1,26 +1,21 @@
 import SwiftUI
 
-/// Processor, graphics and memory load (the graphics switched on by hand), as lines (a row tall),
-/// rings (two rows) or — two rows tall and wide enough, as large as the timer — a graph of them made
-/// as Fan Control's (`LoadGraph`): as far back as its ruler (or Settings) sets it, the percentages
-/// the look sets dotted across it. Switched on, Dials draws the loads as Fan Control's dials beside
-/// it (`ReadingDial`): the processor's and the graphics processor's in percent, memory's in
-/// gigabytes. Sampled only while the widget is shown (`SystemStatsMonitor`). A picture in Settings
-/// shows sample values and reads nothing.
+/// Processor, graphics and memory load (the graphics switched on by hand), as lines, as rings or — two
+/// rows tall and wide enough (`SystemStatsLayout`) — with a graph of them made as Fan Control's (`LoadGraph`):
+/// as far back as its ruler (or Settings) sets it, the percentages the look sets dotted across it. Each load is
+/// drawn in its line's colour there. Switched on, Dials draws the loads as Fan Control's dials (`ReadingDial`): the
+/// processor's and the graphics processor's in percent, memory's in gigabytes. Sampled only while the widget is shown
+/// (`SystemStatsMonitor`). A picture in Settings shows sample values and reads nothing.
 struct SystemStatsWidget: View {
     let widget: IslandWidget
-    let size: CGSize
+    let room: WidgetRoom
 
     @Environment(AppModel.self) private var model
     @Environment(\.isWidgetPreview) private var isPreview
     @Environment(\.widgetRenderMode) private var renderMode
-    @Environment(\.reportsProgressParts) private var reportsParts
 
     /// What the monitor was asked for while shown: given back the same.
     @State private var observed: SystemStatsMonitor.Needs?
-
-    /// The loads, in the order they are drawn.
-    static let loads: [ElementID] = [.cpuLoad, .gpuLoad, .memoryLoad]
 
     /// The pictures' loads.
     static func sample(_ load: ElementID) -> Double {
@@ -32,11 +27,20 @@ struct SystemStatsWidget: View {
     }
 
     /// A load's name in a line, a ring, a dial and the graph's key.
-    static func title(_ load: ElementID, narrow: Bool = true) -> String {
+    nonisolated static func title(_ load: ElementID) -> String {
         switch load {
         case .gpuLoad: "GPU"
-        case .memoryLoad: narrow ? "RAM" : "Memory"
+        case .memoryLoad: "RAM"
         default: "CPU"
+        }
+    }
+
+    /// Its symbol, in a dial with its texts beside it.
+    static func symbol(_ load: ElementID) -> String {
+        switch load {
+        case .gpuLoad: "display"
+        case .memoryLoad: "memorychip"
+        default: "cpu"
         }
     }
 
@@ -57,107 +61,21 @@ struct SystemStatsWidget: View {
         }
     }
 
-    // MARK: Layout
-
-    /// What it draws at a size: lines, rings, or the large view — the dials' row (with their
-    /// diameter) and the graph (with its width) after it.
-    struct Layout: Equatable {
-        enum Style: Equatable { case bars, rings, large }
-
-        var style: Style
-        var dial: CGFloat = 0
-        var gap: CGFloat = 0
-        var dials: [ElementID] = []
-        var graphWidth: CGFloat = 0
-
-        var showsGraph: Bool { graphWidth > 0 }
-
-        /// From this tall, rings or the large view; lines under it.
-        static let tallHeight: CGFloat = 56
-        /// A graph narrower than this is not drawn (four columns have room for it, three not).
-        static let minimumGraph: CGFloat = 150
-    }
-
-    static func layout(_ widget: IslandWidget, inner: CGSize) -> Layout {
-        let loads = Self.loads.filter(widget.shows)
-        guard inner.height >= Layout.tallHeight else { return Layout(style: .bars) }
-        guard !loads.isEmpty else { return Layout(style: .rings) }
-        // The dials as Fan Control's: a little inside the height, all of them in the width.
-        let gap = min(max(inner.height * 0.12, 6), 14)
-        var dial: CGFloat = 0, used: CGFloat = 0
-        let dials = widget.shows(.statsDials) ? loads : []
-        if !dials.isEmpty {
-            let count = CGFloat(dials.count)
-            dial = max(min(inner.height * 0.94, (inner.width - gap * (count - 1)) / count), 16)
-            used = dial * count + gap * (count - 1) + gap
-        }
-        let room = inner.width - used
-        let graph = widget.shows(.statsGraph) && room >= Layout.minimumGraph ? room : 0
-        guard !dials.isEmpty || graph > 0 else { return Layout(style: .rings) }
-        return Layout(style: .large, dial: dial, gap: gap, dials: dials, graphWidth: graph)
-    }
-
-    /// Which of its layouts it uses (`IslandWidgetView.layout(of:inner:)`): parts moved at one are
-    /// not taken along to another.
-    static func layoutIndex(_ widget: IslandWidget, inner: CGSize) -> Int {
-        let layout = layout(widget, inner: inner)
-        return switch layout.style {
-        case .rings: 0
-        case .bars: barsSide(widget, inner: inner) ? 1 : 2
-        case .large: 3 + (layout.dials.isEmpty ? 0 : 1) + (layout.showsGraph ? 2 : 0)
-        }
-    }
-
-    /// Whether `element` has room at this size (one switched on that has none is not drawn).
-    static func hasRoom(for element: ElementID, in widget: IslandWidget, inner: CGSize) -> Bool {
-        switch element {
-        case .statsGraph:
-            var shown = widget
-            shown.options.insert(.statsGraph)
-            return layout(shown, inner: inner).showsGraph
-        case .statsDials: return inner.height >= Layout.tallHeight
-        default: return true
-        }
-    }
-
-    /// `load` is drawn as a dial where the widget is tall enough for rings (Dials switched on).
-    static func drawsDials(_ load: ElementID, in widget: IslandWidget) -> Bool {
-        loads.contains(load) && widget.kind == .systemStats && widget.shows(.statsDials)
-    }
-
-    /// The lines side by side (a row, wide enough for each) rather than one over another.
-    static func barsSide(_ widget: IslandWidget, inner: CGSize) -> Bool {
-        inner.width >= 100 * CGFloat(max(loads.filter(widget.shows).count, 2))
-    }
-
-    /// The rows' type size, as the widget sets it inside `inner`.
-    static func barTextSize(_ widget: IslandWidget, inner: CGSize) -> CGFloat {
-        let count = loads.filter { widget.shows($0) }.count
-        let spacing = barSpacing(count: count)
-        let rowHeight = barsSide(widget, inner: inner) || count < 2 ? inner.height : (inner.height - spacing * CGFloat(count - 1)) / CGFloat(count)
-        // Three rows in one a row tall: smaller still, so they fit inside it.
-        return WidgetMetrics.points(rowHeight, ratio: count > 2 ? 0.8 : 0.42, min: count > 2 ? 7 : 8, max: 13)
-    }
-
-    /// Between rows one over another: three closer together than two.
-    static func barSpacing(count: Int) -> CGFloat { count > 2 ? 1 : 3 }
-
     // MARK: Body
 
     var body: some View {
         let picture = isPreview || renderMode == .canvas
-        let layout = Self.layout(widget, inner: size)
-        let needs: SystemStatsMonitor.Needs = [widget.shows(.gpuLoad) ? .gpu : [], layout.showsGraph ? .graph : []]
-        Group {
-            switch layout.style {
-            case .large: large(layout, picture: picture)
-            case .rings: rings
-            case .bars: bars
-            }
-        }
+        let parts = SystemStatsLayout.layout(widget, room)
+        let needs: SystemStatsMonitor.Needs = [widget.shows(.gpuLoad) ? .gpu : [], parts[.statsGraph] != nil ? .graph : []]
         // No animation on the readings: an ease to every two-second sample kept the open panel
         // redrawing ~50 frames out of every 100 (measured, ~5% CPU). A step is one frame.
-        .frame(width: size.width, height: size.height, alignment: layout.showsGraph ? .leading : .center)
+        WidgetCanvas(widget: widget, room: room) { part in
+            if part.id == .statsGraph {
+                LoadGraphPart(widget: widget, room: room, part: part, picture: picture)
+            } else {
+                LoadPart(widget: widget, room: room, part: part, picture: picture)
+            }
+        }
         .whileShown { if !picture { withoutAnimation { observe(needs) } } } stop: { if !picture { unobserve() } }
         .onChange(of: needs) { _, needs in
             guard observed != nil else { return }
@@ -176,70 +94,6 @@ struct SystemStatsWidget: View {
         guard let observed else { return }
         model.stats.stopObserving(observed)
         self.observed = nil
-    }
-
-    private func value(_ load: ElementID) -> Double {
-        if isPreview { return Self.sample(load) }
-        return switch load {
-        case .gpuLoad: model.stats.gpu ?? 0
-        case .memoryLoad: model.stats.memory
-        default: model.stats.cpu
-        }
-    }
-
-    /// The dials' row and the graph after it.
-    private func large(_ layout: Layout, picture: Bool) -> some View {
-        HStack(spacing: layout.gap) {
-            ForEach(layout.dials, id: \.self) { load in
-                LoadDialPart(widget: widget, load: load, diameter: layout.dial, picture: picture)
-                    .frame(width: layout.dial, height: layout.dial)
-                    .movableElement(load, of: widget)
-            }
-            if layout.showsGraph {
-                // The graph, as large as Customize resized it (from its top-leading corner), its lines as thin.
-                let scale = widget.scale(of: .statsGraph)
-                let drawn = CGSize(width: layout.graphWidth * scale.x, height: size.height * scale.y)
-                LoadGraphPart(widget: widget, picture: picture, size: drawn)
-                    .frame(width: drawn.width, height: drawn.height)
-                    .frame(width: layout.graphWidth, height: size.height, alignment: .topLeading)
-                    .movableElement(.statsGraph, of: widget, drawsScale: false)
-            }
-        }
-    }
-
-    private var rings: some View {
-        let items = Self.loads.filter(widget.shows)
-        return HStack(spacing: 10) {
-            ForEach(items, id: \.self) { load in
-                StatRing(title: Self.title(load), value: value(load),
-                         diameter: min(size.height - 4, size.width / CGFloat(max(items.count, 1)) - 10) * 0.86,
-                         look: widget.progressLook(of: load), reportsFrame: reportsParts,
-                         titleStyle: widget.textStyles[Self.titleID(load)], valueStyle: widget.textStyles[Self.valueID(load)])
-                    .movableElement(load, of: widget)
-            }
-        }
-    }
-
-    private var bars: some View {
-        let items = Self.loads.filter(widget.shows)
-        // Side by side when wide: each bar gets its share.
-        let side = Self.barsSide(widget, inner: size)
-        // "RAM" where "Memory" would not fit beside its bar.
-        let narrow = (side ? size.width / CGFloat(max(items.count, 1)) : size.width) < 170
-        let textSize = Self.barTextSize(widget, inner: size)
-        // As wide as the widest title, so the lines start under one another.
-        let titleWidth = items.map { ((Self.title($0, narrow: narrow) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: textSize, weight: .medium)])).width.rounded(.up) }
-            .max() ?? 0
-        let layout = side ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: Self.barSpacing(count: items.count)))
-        return layout {
-            ForEach(items, id: \.self) { load in
-                StatBar(line: load, title: Self.title(load, narrow: narrow), value: value(load), textSize: textSize, titleWidth: titleWidth,
-                        look: widget.progressLook(of: load), reportsFrame: reportsParts,
-                        titleStyle: widget.textStyles[Self.titleID(load)], valueStyle: widget.textStyles[Self.valueID(load)])
-                    .movableElement(load, of: widget)
-            }
-        }
-        .padding(.horizontal, 4)
     }
 
     // MARK: Pictures
@@ -271,8 +125,8 @@ struct SystemStatsWidget: View {
     static func percentNumber(_ fraction: Double) -> String { "\(Int((min(max(fraction, 0), 1) * 100).rounded()))" }
 
     /// "16.12": gigabytes (as Activity Monitor counts them) to two decimals, in the locale's way.
-    static func gigabytes(_ bytes: UInt64, locale: Locale = .current) -> String {
-        (Double(bytes) / 1_073_741_824).formatted(.number.precision(.fractionLength(2)).locale(locale))
+    static func gigabytes(_ bytes: UInt64, digits: Int = 2, locale: Locale = .current) -> String {
+        (Double(bytes) / 1_073_741_824).formatted(.number.precision(.fractionLength(digits)).locale(locale))
     }
 
     /// A load's word over its dial: idle, light, busy, heavy.
@@ -281,16 +135,24 @@ struct SystemStatsWidget: View {
             : fraction < 0.85 ? String(localized: "Busy") : String(localized: "Heavy")
     }
 
-    /// Memory's word: of how much there is ("of 16 GB").
-    static func memoryWord(physical: UInt64) -> String {
-        String(localized: "of \(Int((Double(physical) / 1_073_741_824).rounded())) GB")
+    /// Under memory's value: of how much there is ("of 16 GB"; `short`: without the unit).
+    static func memoryWord(physical: UInt64, short: Bool = false) -> String {
+        let gigabytes = Int((Double(physical) / 1_073_741_824).rounded())
+        return short ? String(localized: "of \(gigabytes)") : String(localized: "of \(gigabytes) GB")
     }
 
-    /// Under memory's value: the swap in use ("2.41 GB swap") whenever there is any, else — memory
+    /// Over memory's value: the swap in use ("2.41 GB swap") whenever there is any, else — memory
     /// short with nothing swapped yet — that it is under pressure; nil while neither.
     static func memoryDetail(swap: UInt64?, pressure: MemoryPressure, locale: Locale = .current) -> String? {
         if let swap, swap > 0 { return String(localized: "\(gigabytes(swap, locale: locale)) GB swap") }
         return pressure == .normal ? nil : String(localized: "Memory pressure")
+    }
+
+    /// It said shorter, where the whole does not fit over the value: "2.4 GB swap", "Pressure".
+    static func memoryDetailShort(swap: UInt64?, pressure: MemoryPressure, locale: Locale = .current) -> [String] {
+        guard let swap, swap > 0 else { return pressure == .normal ? [] : [String(localized: "Pressure")] }
+        let gigabytes = gigabytes(swap, digits: 1, locale: locale)
+        return [String(localized: "\(gigabytes) GB swap"), String(localized: "\(gigabytes) GB")]
     }
 
     /// The swap line's colour: macOS's own for the pressure (Activity Monitor's graph) — yellow at
@@ -305,8 +167,9 @@ struct SystemStatsWidget: View {
 }
 
 /// One load as a dial, made as Fan Control's chip dial is (`ReadingDial`): the processor's and the
-/// graphics processor's in percent under their word, memory's in gigabytes under how much there
-/// is; each tinted by its load (green, yellow, red).
+/// graphics processor's in percent under their word, memory's in gigabytes over how much there
+/// is ("of 16 GB") and under what is swapped; each in its own colour (`LoadGraph.tint`). A small one, and one beside its
+/// texts (`DialBeside`), reads in percent like the others.
 struct LoadDial: View {
     let load: ElementID
     /// 0…1; nil before the first reading.
@@ -314,44 +177,109 @@ struct LoadDial: View {
     /// Memory's in bytes (nil: not read yet).
     var bytes: UInt64?
     var physical: UInt64 = ProcessInfo.processInfo.physicalMemory
-    /// Memory's only: swap in use and macOS's memory pressure, for the line under its value.
+    /// Memory's only: swap in use and macOS's memory pressure, for the line over its value.
     var swap: UInt64?
     var pressure: MemoryPressure = .normal
+    let tint: FanTint
     let diameter: CGFloat
+    /// Its texts are beside it: its symbol in their place.
+    var showsTexts = true
+    /// The value's size, shared with the dials beside it (`memorySize`); nil: its own.
+    var valueSize: CGFloat?
     var look: ProgressLook = .plain
-    var nameStyle: TextStyle?
-    var valueStyle: TextStyle?
-    var reportsFrame = false
+    /// The styles Customize set for its texts (`PlacedPart.texts`).
+    var styles: [ElementID: TextStyle] = [:]
     var isLive = false
 
     @Environment(\.locale) private var locale
 
+    /// Whether memory reads in gigabytes: where there is a line for how much there is of it.
+    private static func saysGigabytes(_ diameter: CGFloat) -> Bool { diameter >= DialTexts.full }
+
+    /// How large memory's value is set, the widest the dials have: the others beside it too, so all
+    /// stand on one line in one size.
+    static func memorySize(diameter: CGFloat, physical: UInt64, locale: Locale) -> CGFloat {
+        guard saysGigabytes(diameter) else { return DialReading(number: "100", unit: "%").points(inDial: diameter) }
+        return DialReading(number: SystemStatsWidget.gigabytes(physical, locale: locale)).points(inDial: diameter)
+    }
+
     var body: some View {
-        let memory = load == .memoryLoad
-        let number = memory ? bytes.map { SystemStatsWidget.gigabytes($0, locale: locale) } : fraction.map(SystemStatsWidget.percentNumber)
-        let unit = memory ? " GB" : "%"
-        let name = SystemStatsWidget.title(load)
-        let detail = memory ? SystemStatsWidget.memoryDetail(swap: swap, pressure: pressure, locale: locale) : nil
-        ReadingDial(fraction: fraction, diameter: diameter, number: number, unit: unit, unitScale: memory ? 0.45 : 0.5,
-                    word: memory ? SystemStatsWidget.memoryWord(physical: physical) : fraction.map(SystemStatsWidget.word),
-                    name: name, detail: detail, detailColor: memory ? SystemStatsWidget.memoryDetailColor(pressure) : nil,
-                    look: look, nameStyle: nameStyle, valueStyle: valueStyle, reportsFrame: reportsFrame, isLive: isLive,
-                    accessibilityLabel: "\(name) \(number ?? "—")\(unit)" + (detail.map { ", \($0)" } ?? ""))
+        let memory = load == .memoryLoad, name = SystemStatsWidget.title(load), percent = fraction.map(SystemStatsWidget.percentNumber)
+        let used = memory ? bytes.map { SystemStatsWidget.gigabytes($0, locale: locale) } : nil
+        let swapped = memory ? SystemStatsWidget.memoryDetail(swap: swap, pressure: pressure, locale: locale) : nil
+        let color = SystemStatsWidget.memoryDetailColor(pressure), isLarge = memory && Self.saysGigabytes(diameter)
+        ReadingDial(fraction: fraction, diameter: diameter, ids: (SystemStatsWidget.titleID(load), SystemStatsWidget.valueID(load)),
+                    reading: isLarge ? used.map { DialReading(number: $0, widest: SystemStatsWidget.gigabytes(physical, locale: locale)) }
+                        : percent.map { DialReading(number: $0, unit: "%", widest: "100") },
+                    word: !memory ? DialWord(fraction.map(SystemStatsWidget.word))
+                        : isLarge ? DialWord(swapped, shorter: SystemStatsWidget.memoryDetailShort(swap: swap, pressure: pressure, locale: locale), tint: color)
+                        : DialWord(bytes.map { String(localized: "\(SystemStatsWidget.gigabytes($0, digits: 1, locale: locale)) GB") }, tint: color),
+                    name: name,
+                    detail: !isLarge ? nil : DialWord(SystemStatsWidget.memoryWord(physical: physical),
+                                                      shorter: [SystemStatsWidget.memoryWord(physical: physical, short: true)]),
+                    valueSize: valueSize, symbol: showsTexts ? nil : SystemStatsWidget.symbol(load), tint: tint, look: look, styles: styles, isLive: isLive,
+                    accessibilityLabel: memory ? "\(name) \(used ?? "—") GB" + (swapped.map { ", \($0)" } ?? "") : "\(name) \(percent ?? "—") %")
+    }
+}
+
+/// One load as this size draws it: a dial, a ring, or a line with its name and value. In a view of its own: a
+/// reading goes over the loads it changed, not the whole widget.
+private struct LoadPart: View {
+    let widget: IslandWidget
+    let room: WidgetRoom
+    let part: PlacedPart
+    let picture: Bool
+
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let style = SystemStatsLayout.style(widget, room), size = part.frame.size
+        let tint = LoadGraph.tint(of: part.id, look: widget.chartLook(of: .statsGraph), model: model)
+        switch style {
+        case .dial, .dialBeside:
+            LoadDialPart(widget: widget, part: part, tint: tint, isBeside: style == .dialBeside, picture: picture)
+        case .ring, .namedRing:
+            StatRing(load: part.id, value: value, size: size, tint: tint, isNamedUnder: style == .namedRing, look: part.line, styles: part.texts)
+        case .line, .meter, .block:
+            let texts = SystemStatsLayout.texts(widget, room), scale = min(part.scale.x, part.scale.y)
+            StatBar(line: part.id, value: value, size: size, tint: tint, style: style,
+                    textSize: texts.name * scale, valueSize: texts.value * scale, barHeight: texts.bar * scale,
+                    gap: widget.drawsAsBefore ? max(texts.name * scale * 0.65, 5) : nil,
+                    titleWidth: titleWidth(texts.name * scale), look: part.line, styles: part.texts)
+        }
+    }
+
+    /// As wide as the widest of the names, so the lines start under one another.
+    private func titleWidth(_ size: CGFloat) -> CGFloat {
+        SystemStatsLayout.shown(widget).map { load in
+            StatBar.titleWidth(SystemStatsWidget.title(load), size: size, style: widget.textStyles[SystemStatsWidget.titleID(load)])
+        }.max() ?? 0
+    }
+
+    private var value: Double {
+        if picture { return SystemStatsWidget.sample(part.id) }
+        return switch part.id {
+        case .gpuLoad: model.stats.gpu ?? 0
+        case .memoryLoad: model.stats.memory
+        default: model.stats.cpu
+        }
     }
 }
 
 /// A load's dial with the load as it is now (or a picture's).
 private struct LoadDialPart: View {
     let widget: IslandWidget
-    let load: ElementID
-    let diameter: CGFloat
+    let part: PlacedPart
+    let tint: FanTint
+    /// Its texts are beside it, not in it.
+    let isBeside: Bool
     let picture: Bool
 
     @Environment(AppModel.self) private var model
-    @Environment(\.reportsProgressParts) private var reportsParts
+    @Environment(\.locale) private var locale
 
     var body: some View {
-        let stats = model.stats
+        let stats = model.stats, load = part.id
         let live: Double? = switch load {
         case .gpuLoad: stats.gpu
         case .memoryLoad: stats.memoryBytes == nil ? nil : stats.memory
@@ -359,185 +287,264 @@ private struct LoadDialPart: View {
         }
         let fraction = picture ? SystemStatsWidget.sample(load) : live
         let bytes = picture ? UInt64(Double(stats.physicalMemory) * SystemStatsWidget.sample(.memoryLoad)) : stats.memoryBytes
-        LoadDial(load: load, fraction: fraction, bytes: bytes, physical: stats.physicalMemory,
-                 swap: picture ? nil : stats.swapBytes, pressure: picture ? .normal : stats.memoryPressure, diameter: diameter,
-                 look: widget.progressLook(of: load), nameStyle: widget.textStyles[SystemStatsWidget.titleID(load)],
-                 valueStyle: widget.textStyles[SystemStatsWidget.valueID(load)], reportsFrame: reportsParts, isLive: !picture)
+        let size = part.frame.size
+        let dial = { (diameter: CGFloat) in
+            LoadDial(load: load, fraction: fraction, bytes: bytes, physical: stats.physicalMemory,
+                     swap: picture ? nil : stats.swapBytes, pressure: picture ? .normal : stats.memoryPressure, tint: tint, diameter: diameter,
+                     showsTexts: !isBeside,
+                     valueSize: widget.shows(.memoryLoad) ? LoadDial.memorySize(diameter: diameter, physical: stats.physicalMemory, locale: locale) : nil,
+                     look: part.line, styles: part.texts, isLive: !picture)
+        }
+        if isBeside {
+            DialBeside(size: size, texts: besideTexts,
+                       nameID: SystemStatsWidget.titleID(load), valueID: SystemStatsWidget.valueID(load), name: SystemStatsWidget.title(load),
+                       reading: DialReading(number: fraction.map(SystemStatsWidget.percentNumber) ?? "—", unit: "%", widest: "100"),
+                       look: part.line, styles: part.texts, dial: dial)
+        } else {
+            dial(DialRow.diameter(in: size)).frame(width: size.width, height: size.height, alignment: .top)
+        }
+    }
+
+    /// Its name and its percent as large as Fan Control's are beside their dials.
+    private var besideTexts: DialBesideTexts {
+        let size = part.slot.frame.size, side = min(size.width, size.height), scale = min(part.scale.x, part.scale.y)
+        var texts = DialBesideTexts(in: size, whole: DialBesideTexts.percent, bare: DialBesideTexts.percent)
+        texts.name = FanControlLayout.name(side) * scale
+        texts.number = min(FanControlLayout.number(side), max(size.width - side - DialBesideTexts.gap(side), 1) / DialBesideTexts.percent) * scale
+        return texts
     }
 }
 
-/// The loads' graph, as far back as the widget is set to — or, unfolded by a click on its time, the
-/// timer's ruler setting that (`FanHistorySetter`, as Fan Control's graph).
+/// The loads' graph, as far back as the widget is set to (`HistoryGraph`).
 private struct LoadGraphPart: View {
     let widget: IslandWidget
+    let room: WidgetRoom
+    let part: PlacedPart
     let picture: Bool
-    let size: CGSize
 
     @Environment(AppModel.self) private var model
     @Environment(\.widgetDate) private var fixedDate
 
-    @State private var isSetting = false
-    @State private var draft = WidgetConfig.secondsRange.upperBound
-
     var body: some View {
-        ZStack(alignment: .top) {
-            if isSetting {
-                FanHistorySetter(seconds: $draft, size: size, done: fold)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else {
-                graph
-                    .transition(.opacity)
-            }
+        HistoryGraph(widget: widget, picture: picture, size: part.frame.size) { setHistory in
+            let look = widget.chartLook(of: .statsGraph), now = fixedDate ?? .now
+            LoadGraph(series: series(look, now: now), now: now, window: TimeInterval(FanControlWidget.seconds(widget)),
+                      look: look, isNamed: SystemStatsLayout.namesLines(widget, room), size: part.frame.size, textStyle: part.texts[.statsGraphText], setHistory: setHistory)
         }
-        .frame(width: size.width, height: size.height, alignment: .top)
-        .clipped()
-        // Away before Done (the island closed): what was set stays.
-        .onDisappear { if isSetting { commit() } }
     }
 
-    private var graph: some View {
-        let now = fixedDate ?? .now
-        let look = widget.chartLook(of: .statsGraph)
+    private func series(_ look: ChartLook, now: Date) -> [LoadGraph.Series] {
         let stats = model.stats
         let history = picture ? SystemStatsWidget.sampleHistory(now: now)
             : [.cpuLoad: stats.cpuHistory, .gpuLoad: stats.gpuHistory, .memoryLoad: stats.memoryHistory]
-        let series = SystemStatsWidget.loads.filter(widget.shows).map { load in
+        return SystemStatsLayout.shown(widget).map { load in
             LoadGraph.Series(id: load, name: SystemStatsWidget.title(load), samples: history[load] ?? [],
                              tint: LoadGraph.tint(of: load, look: look, model: model))
         }
-        return LoadGraph(series: series, now: now, window: TimeInterval(FanControlWidget.seconds(widget)), percentages: look.percentages,
-                         corners: look.corners, size: size, textStyle: widget.textStyles[.statsGraphText],
-                         setHistory: picture ? nil : { unfold() })
-    }
-
-    private func unfold() {
-        draft = FanControlWidget.seconds(widget)
-        withAnimation(Motion.content) { isSetting = true }
-    }
-
-    private func fold() {
-        commit()
-        withAnimation(Motion.content) { isSetting = false }
-    }
-
-    private func commit() {
-        let seconds = FanControlWidget.stored(draft)
-        guard widget.config.seconds != seconds else { return }
-        model.boards.store(containing: widget.id)?.update(widget.id) { $0.config.seconds = seconds }
     }
 }
 
-/// One load as a ring with its value and name inside: the ring drawn as the load's line is
-/// (`ProgressLook`, in the load's colour unless set), the two texts moved and set as its look and
-/// their styles say — the same as beside the line (`StatBar`).
+/// One load as a ring with its value inside, its name under the value or — several side by side —
+/// under the ring: the ring drawn as the load's line is (`ProgressLook`, in the load's colour unless
+/// set), the two texts moved and set as its look and their styles say, the same as beside the line
+/// (`StatBar`).
 struct StatRing: View {
-    let title: String
+    let load: ElementID
     let value: Double
-    let diameter: CGFloat
+    let size: CGSize
+    let tint: FanTint
+    var isNamedUnder = false
     var look: ProgressLook = .plain
-    var reportsFrame = false
-    var titleStyle: TextStyle?
-    var valueStyle: TextStyle?
+    /// The styles Customize set for its texts (`PlacedPart.texts`).
+    var styles: [ElementID: TextStyle] = [:]
 
     @Environment(\.colorScheme) private var scheme
 
-    /// The value's and the name's own sizes in a ring `diameter` wide.
-    static func valuePoints(diameter: CGFloat) -> CGFloat { diameter * 0.22 }
-    static func titlePoints(diameter: CGFloat) -> CGFloat { diameter * 0.14 }
+    /// The ring and the rooms of its two texts in `size`, with their own sizes.
+    struct Places: Equatable {
+        var ring: CGRect
+        var value: CGRect
+        var title: CGRect
+        var valueSize: CGFloat
+        var titleSize: CGFloat
+    }
+
+    static func line(_ diameter: CGFloat) -> CGFloat { max(3, diameter * 0.09) }
+
+    static func places(_ size: CGSize, isNamedUnder: Bool) -> Places {
+        if isNamedUnder {
+            // As laid out: the ring as wide as its frame, the name's letters at its bottom.
+            let side = min(size.width, size.height - SystemStatsLayout.nameHeight(size.width))
+            let titleSize = SystemStatsLayout.ringNameSize(side), band = LayoutKit.band(titleSize)
+            let inside = side - 2 * line(side), valueSize = LayoutKit.points(inside, 0.36, 10...30)
+            let ring = CGRect(x: (size.width - side) / 2, y: 0, width: side, height: side)
+            return Places(ring: ring, value: middle(of: ring, line: line(side), band: LayoutKit.band(valueSize), at: 0),
+                          title: CGRect(x: 0, y: size.height - band, width: size.width, height: band), valueSize: valueSize, titleSize: titleSize)
+        }
+        let side = min(size.width, size.height)
+        let ring = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
+        let inside = side - 2 * line(side)
+        let valueSize = LayoutKit.points(inside, 0.34, 9...44), titleSize = LayoutKit.points(inside, 0.17, 7.5...16)
+        let valueBand = LayoutKit.band(valueSize), titleBand = LayoutKit.band(titleSize), gap = inside * 0.1
+        // The two together in the ring's middle.
+        let top = -(valueBand + gap + titleBand) / 2
+        return Places(ring: ring, value: middle(of: ring, line: line(side), band: valueBand, at: top + valueBand / 2),
+                      title: middle(of: ring, line: line(side), band: titleBand, at: top + valueBand + gap + titleBand / 2),
+                      valueSize: valueSize, titleSize: titleSize)
+    }
+
+    /// A line of letters `band` tall, its middle `y` under the ring's, as wide as the ring is there.
+    private static func middle(of ring: CGRect, line: CGFloat, band: CGFloat, at y: CGFloat) -> CGRect {
+        let inner = ring.width / 2 - line - max(ring.width * 0.03, 1.5), reach = abs(y) + band / 2
+        let width = 2 * max(inner * inner - reach * reach, 1).squareRoot()
+        return CGRect(x: ring.midX - width / 2, y: ring.midY + y - band / 2, width: width, height: band)
+    }
 
     var body: some View {
-        let line = max(3, diameter * 0.1)
-        ZStack {
-            // Its line's middle on the ring's edge, as these rings have always been drawn.
-            ProgressRing(fraction: value, diameter: max(diameter, 10) + line, line: line, look: look,
+        let places = Self.places(size, isNamedUnder: isNamedUnder)
+        let title = SystemStatsWidget.title(load), side = places.ring.width, widest = side - 2 * Self.line(side) - 4
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ProgressRing(fraction: value, diameter: side, line: Self.line(side), look: look,
                          automaticTrack: scheme == .light ? .black.opacity(0.14) : .white.opacity(0.14),
-                         automaticFill: AnyShapeStyle(StatTint.color(value)),
-                         reportsFrame: reportsFrame)
-                .frame(width: max(diameter, 10), height: max(diameter, 10))
-            VStack(spacing: 0) {
-                RingText(text: Text(IslandFormat.percent(value)), style: valueStyle, size: Self.valuePoints(diameter: diameter),
-                         weight: .semibold, design: .rounded, automatic: AnyShapeStyle(.primary), part: .remaining, look: look,
-                         reportsFrame: reportsFrame, limit: RingText.valueLimit(diameter: diameter, line: line))
-                    .transaction { $0.animation = nil }
-                RingText(text: Text(title), style: titleStyle, size: Self.titlePoints(diameter: diameter), part: .elapsed, look: look,
-                         reportsFrame: reportsFrame, limit: RingText.valueLimit(diameter: diameter, line: line))
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .padding(line * 1.5)
+                         automaticFill: AnyShapeStyle(tint.color))
+                .offset(x: places.ring.minX, y: places.ring.minY)
+            InnerText(part: .innerText(SystemStatsWidget.valueID(load), places.value, .value(places.valueSize, alignment: .center, widest: "100%"),
+                                       style: styles[SystemStatsWidget.valueID(load)], offset: look.remainingOffset, widest: widest),
+                      text: IslandFormat.percent(value))
+                .transaction { $0.animation = nil }
+            InnerText(part: .innerText(SystemStatsWidget.titleID(load), places.title, .caption(places.titleSize, alignment: .center),
+                                       style: styles[SystemStatsWidget.titleID(load)], offset: look.elapsedOffset, widest: isNamedUnder ? size.width : widest),
+                      text: title)
         }
-        .frame(width: max(diameter, 10), height: max(diameter, 10))
+        .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(title) \(IslandFormat.percent(value))"))
     }
 }
 
-/// One load as a line between its name and its value; the line drawn as Now Playing's is
-/// (`ProgressLook`, in the load's colour unless set), the name and value moved and set as its look
-/// and their text styles say.
+/// One load as a line: between its name and its value, under them, or under the value under the name
+/// (`SystemStatsLayout.Style`); the line drawn as Now Playing's is (`ProgressLook`, in the load's colour
+/// unless set), the name and value moved and set as its look and their text styles say.
 struct StatBar: View {
     let line: ElementID
-    let title: String
     let value: Double
+    let size: CGSize
+    let tint: FanTint
+    var style = SystemStatsLayout.Style.line
+    /// The name's type, and the value's.
     let textSize: CGFloat
-    let titleWidth: CGFloat
+    let valueSize: CGFloat
+    /// The bar's thickness.
+    let barHeight: CGFloat
+    /// Between the name and the line after it, where that is another than this size's own.
+    var gap: CGFloat?
+    /// The room the name has beside the line: as wide as the widest of the loads'.
+    var titleWidth: CGFloat = 0
     let look: ProgressLook
-    let reportsFrame: Bool
-    var titleStyle: TextStyle?
-    var valueStyle: TextStyle?
+    /// The styles Customize set for its texts (`PlacedPart.texts`).
+    var styles: [ElementID: TextStyle] = [:]
 
-    @Environment(AppModel.self) private var model
+    private var title: String { SystemStatsWidget.title(line) }
+    private var titleStyle: TextStyle? { styles[SystemStatsWidget.titleID(line)] }
+    private var valueStyle: TextStyle? { styles[SystemStatsWidget.valueID(line)] }
+
+    /// The rooms of its texts and its line, and the value's own size.
+    struct Places {
+        var title: CGRect
+        var value: CGRect
+        var bar: CGRect
+        var valueSlot: TextSlot
+    }
+
+    static func titleWidth(_ title: String, size: CGFloat, style: TextStyle?) -> CGFloat {
+        width(title, .caption(size), style)
+    }
+
+    private static func width(_ text: String, _ slot: TextSlot, _ style: TextStyle?) -> CGFloat {
+        let points = style?.size.map { CGFloat($0) } ?? slot.size
+        return TextFit.width(of: text, font: TextFit.font(style ?? .plain, slot: slot, points: points)).rounded(.up) + 0.5
+    }
+
+    /// The value's room is what its name leaves: no figure is made smaller for the rare "100%", which is, on the same line.
+    var places: Places {
+        let band = LayoutKit.band(textSize), bar = barHeight, tall = LayoutKit.band(valueSize)
+        let under = CGRect(x: 0, y: size.height - bar, width: size.width, height: bar)
+        if style == .block {
+            // The value half way between the name and the bar; where that is far from both, by the bar.
+            let y = size.height - bar - tall - min((size.height - band - bar - tall) / 2, valueSize * 0.45)
+            return Places(title: CGRect(x: 0, y: 0, width: size.width, height: band), value: CGRect(x: 0, y: y, width: size.width, height: tall),
+                          bar: under, valueSlot: valueSlot(.leading))
+        }
+        let slot = valueSlot(.trailing), start = max(titleWidth, Self.titleWidth(title, size: textSize, style: titleStyle))
+        // Beside a line, room for 100 %: the few figures it nearly always has leave the gap there.
+        let gap = gap ?? textSize * 0.45, percent = Self.width(IslandFormat.percent(1), slot, valueStyle), x = start + gap
+        var line = style == .meter ? 0 : size.width - percent - gap * 0.3 - x, end = percent
+        if line < Self.leastLine {
+            line = style == .line && isLineStyled ? Self.leastLine : 0
+            end = max(size.width - x - (line > 0 ? line + gap * 0.3 : 0), 1)
+        }
+        // The letters' middle: the line's own, or over it, both on the value's baseline.
+        let top = style == .meter ? 0 : (size.height - tall) / 2
+        return Places(title: CGRect(x: 0, y: top + tall - band, width: start, height: band), value: CGRect(x: size.width - end, y: top, width: end, height: tall),
+                      bar: style == .meter ? under : CGRect(x: x, y: (size.height - bar) / 2, width: line, height: bar), valueSlot: slot)
+    }
+
+    private func titleSlot(_ places: Places) -> TextSlot {
+        var slot = TextSlot.caption(textSize)
+        if style == .meter { slot.vertical = .bottom }
+        if places.bar.width < Self.leastLine { slot.tone = .accent }
+        return slot
+    }
+
+    private func valueSlot(_ alignment: TextStyle.Alignment) -> TextSlot {
+        var slot = TextSlot.value(valueSize, alignment: alignment)
+        // In any size Customize sets, the name and the value are on one baseline over their bar; beside it, in its middle.
+        if style != .line { slot.vertical = .bottom }
+        return slot
+    }
+
+    /// Shorter than this a line says nothing: it is left out, and the name has its colour — but not one that Customize gave
+    /// a look of its own.
+    private static let leastLine: CGFloat = 10
+
+    private var isLineStyled: Bool {
+        var look = look
+        (look.barOffset, look.elapsedOffset, look.remainingOffset) = (.zero, .zero, .zero)
+        return look != .plain
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
-            styled(Text(title), titleStyle, weight: .medium, part: .elapsed)
-                .frame(width: max(titleWidth, textSize * 2.2), alignment: .leading)
-            ScrubTrack(position: value, duration: 1, look: look, reportsFrame: reportsFrame, drawsOnLayer: false,
-                       automaticFill: StatTint.color(value), isAdjustable: false) { _ in } commit: {}
-            styled(Text(IslandFormat.percent(value)).monospacedDigit(), valueStyle, weight: .semibold, part: .remaining)
-                .frame(minWidth: textSize * 2.6, alignment: .trailing)
+        let places = places
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if places.bar.width >= Self.leastLine {
+                ScrubTrack(position: value, duration: 1, look: drawn(places.bar.height), drawsOnLayer: false,
+                           automaticFill: tint.color, isAdjustable: false) { _ in } commit: {}
+                    .controlSize(.small)
+                    .frame(width: places.bar.width, height: Self.trackRoom)
+                    .offset(x: places.bar.minX, y: places.bar.midY - Self.trackRoom / 2)
+            }
+            InnerText(part: .innerText(SystemStatsWidget.titleID(line), places.title, titleSlot(places), style: titleStyle, offset: look.elapsedOffset),
+                      text: title, tint: tint.color)
+            InnerText(part: .innerText(SystemStatsWidget.valueID(line), places.value, places.valueSlot, style: valueStyle, offset: look.remainingOffset),
+                      text: IslandFormat.percent(value))
                 .transaction { $0.animation = nil }
         }
-        .lineLimit(1)
+        // From its top: the line's room is taller than a small line's frame, and would push its texts up.
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(title) \(IslandFormat.percent(value))"))
     }
 
-    /// A text in its style (or as the row sets it), moved as the look says.
-    @ViewBuilder private func styled(_ text: some View, _ style: TextStyle?, weight: NSFont.Weight,
-                                     part: ProgressLook.Part) -> some View {
-        let offset = look.offset(of: part)
-        Group {
-            if let style {
-                text
-                    .font(Font(style.font(size: textSize, weight: weight)))
-                    .underline(style.isUnderlined)
-                    .strikethrough(style.isStruckThrough)
-                    .foregroundStyle(color(style.color, part: part))
-            } else {
-                text
-                    .font(.system(size: textSize, weight: weight == .medium ? .medium : .semibold))
-                    .foregroundStyle(color(.automatic, part: part))
-            }
-        }
-        .fixedSize()
-        .reportsProgressPart(part, if: reportsFrame)
-        .offset(x: offset.x, y: offset.y)
-    }
+    /// What a line takes up and down, and how thick it is there of its own (`ScrubTrack`).
+    private static let trackRoom: CGFloat = 14
+    private static let trackHeight: CGFloat = 6
 
-    /// Automatic: the name dimmer, the value bright. Artwork: the cover's, as on every other text.
-    private func color(_ color: TextStyle.TextColor, part: ProgressLook.Part) -> AnyShapeStyle {
-        switch color {
-        case .automatic: part == .elapsed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
-        case .custom(let rgb): AnyShapeStyle(rgb.color)
-        case .artwork: AnyShapeStyle(model.media.artworkColor.map { Color($0) } ?? .islandAccent)
-        }
-    }
-}
-
-/// Green while there is headroom, yellow when busy, red when nearly full.
-private enum StatTint {
-    static func color(_ value: Double) -> Color {
-        value < 0.6 ? .green : value < 0.85 ? .yellow : .red
+    /// The look, its line as thick as this size's.
+    private func drawn(_ bar: CGFloat) -> ProgressLook {
+        var look = look
+        look.barThickness *= Double(bar / Self.trackHeight)
+        return look
     }
 }

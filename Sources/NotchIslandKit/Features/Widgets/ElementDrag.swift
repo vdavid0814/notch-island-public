@@ -2,9 +2,10 @@ import CoreGraphics
 
 /// A part of a widget being dragged in Customize's editor, in the widget's own points.
 ///
-/// It moves a whole point at a time, its leading and top edges always on whole points. Its edges
-/// stick to the other parts' edges, and its centre to
-/// their centres and to the widget's: a line is caught when the part reaches it (or jumps over it),
+/// It moves a whole point at a time, its leading and top edges on whole points. Its edges
+/// stick to the other parts' edges and to the widget's margins, and its centre to
+/// their centres and to the widget's — exactly, half points and all: a round button beside a lower one
+/// was a point off its middle otherwise, and that is seen. A line is caught when the part reaches it (or jumps over it),
 /// and let go only once the pointer is `release` points past it — so it is a little harder to drag
 /// away from a line than to drag along. Pure geometry; the editor draws the lines and plays the
 /// clicks.
@@ -21,8 +22,16 @@ nonisolated struct ElementDrag: Equatable, Sendable {
     let start: ElementOffset
     /// The other parts where they are drawn.
     let others: [CGRect]
+    /// The middles centres hold to: the other parts' to the last fraction (`others` are on whole points).
+    let centres: [CGPoint]
+    /// From the part's leading and top edge to its own middle, to the last fraction.
+    let middle: CGSize
     /// The whole widget: the part stays inside it.
     let bounds: CGSize
+    /// Where the widget's own letters start and end: its texts' distance from its edges, kept by hand too.
+    let margins: CGRect?
+    /// How far the widget keeps its parts from each other, held to beside each of them; nil: only their edges are.
+    let gap: CGFloat?
     /// How far past a line the pointer goes before the part lets go of it.
     let release: CGFloat
 
@@ -32,12 +41,18 @@ nonisolated struct ElementDrag: Equatable, Sendable {
     private(set) var stuckY: Stick?
     private var previous: CGPoint
 
-    init(id: ElementID, base: CGRect, start: ElementOffset, others: [CGRect], bounds: CGSize, release: CGFloat = 4) {
+    /// `size`: the part's own, where `base` is rounded; `centres`: the others' middles, where they are.
+    init(id: ElementID, base: CGRect, start: ElementOffset, others: [CGRect], size: CGSize? = nil, centres: [CGPoint]? = nil,
+         bounds: CGSize, margins: CGRect? = nil, gap: CGFloat? = nil, release: CGFloat = 4) {
         self.id = id
         self.base = base
         self.start = start
         self.others = others
+        self.centres = centres ?? others.map { CGPoint(x: $0.midX, y: $0.midY) }
+        middle = CGSize(width: (size ?? base.size).width / 2, height: (size ?? base.size).height / 2)
         self.bounds = bounds
+        self.margins = margins
+        self.gap = gap
         self.release = release
         offset = start
         previous = CGPoint(x: start.x, y: start.y)
@@ -55,20 +70,24 @@ nonisolated struct ElementDrag: Equatable, Sendable {
 
     /// The part where it is drawn now.
     var frame: CGRect { base.offsetBy(dx: offset.x, dy: offset.y) }
+    /// Its own middle there, to the last fraction.
+    var centre: CGPoint { CGPoint(x: frame.minX + middle.width, y: frame.minY + middle.height) }
 
     /// To where the pointer has taken it: `translation` in the widget's points since the drag began.
     @discardableResult
     mutating func move(by translation: CGSize) -> Step {
         let raw = CGPoint(x: start.x + translation.width, y: start.y + translation.height)
         let wasStuck = (stuckX, stuckY)
-        let even = evenLines(at: raw)
-        let x = Self.resolve(raw: raw.x, previous: previous.x, baseMin: base.minX, length: base.width,
-                             edges: others.flatMap { [$0.minX, $0.maxX] },
-                             centres: others.map(\.midX) + [bounds.width / 2] + even.x,
+        let even = evenLines(at: raw), edges = others + [margins].compactMap { $0 }
+        let x = Self.resolve(raw: raw.x, previous: previous.x, start: start.x, baseMin: base.minX, length: base.width, middle: middle.width,
+                             edges: edges.flatMap { [$0.minX, $0.maxX] }, starts: gap.map { gap in others.map { $0.maxX + gap } } ?? [],
+                             ends: gap.map { gap in others.map { $0.minX - gap } } ?? [],
+                             centres: centres.map(\.x) + [bounds.width / 2] + even.x,
                              limit: bounds.width, release: release, stuck: &stuckX)
-        let y = Self.resolve(raw: raw.y, previous: previous.y, baseMin: base.minY, length: base.height,
-                             edges: others.flatMap { [$0.minY, $0.maxY] },
-                             centres: others.map(\.midY) + [bounds.height / 2] + even.y,
+        let y = Self.resolve(raw: raw.y, previous: previous.y, start: start.y, baseMin: base.minY, length: base.height, middle: middle.height,
+                             edges: edges.flatMap { [$0.minY, $0.maxY] }, starts: gap.map { gap in others.map { $0.maxY + gap } } ?? [],
+                             ends: gap.map { gap in others.map { $0.minY - gap } } ?? [],
+                             centres: centres.map(\.y) + [bounds.height / 2] + even.y,
                              limit: bounds.height, release: release, stuck: &stuckY)
         previous = raw
         let next = ElementOffset(x: x, y: y)
@@ -92,14 +111,16 @@ nonisolated struct ElementDrag: Equatable, Sendable {
 
     /// One axis: held on its line while the pointer stays within `release` of it; otherwise caught
     /// by the nearest line it reached or jumped over since the last move; otherwise free, on a whole
-    /// point. Always inside `0…limit`.
-    static func resolve(raw: CGFloat, previous: CGFloat, baseMin: CGFloat, length: CGFloat,
-                                edges: [CGFloat], centres: [CGFloat], limit: CGFloat, release: CGFloat,
+    /// point. Always inside `0…limit`, or no further out than it was at `start`.
+    /// `middle`: from its leading edge to its centre; nil: half its length. `starts`, `ends`: lines for its leading edge
+    /// alone, and for its trailing one.
+    static func resolve(raw: CGFloat, previous: CGFloat, start: CGFloat = 0, baseMin: CGFloat, length: CGFloat, middle: CGFloat? = nil,
+                                edges: [CGFloat], starts: [CGFloat] = [], ends: [CGFloat] = [], centres: [CGFloat], limit: CGFloat, release: CGFloat,
                                 stuck: inout Stick?) -> CGFloat {
         func position(_ feature: Feature, at offset: CGFloat) -> CGFloat {
             switch feature {
             case .min: baseMin + offset
-            case .centre: baseMin + length / 2 + offset
+            case .centre: baseMin + (middle ?? length / 2) + offset
             case .max: baseMin + length + offset
             }
         }
@@ -107,14 +128,20 @@ nonisolated struct ElementDrag: Equatable, Sendable {
 
         // Every position on a whole point: the part's leading (top) edge where it lands.
         func whole(_ offset: CGFloat) -> CGFloat { (baseMin + offset).rounded() - baseMin }
+        // On a line: an edge as whole as any other; a centre exactly. A press that slips by a pixel moves nothing.
+        func on(_ stick: Stick) -> CGFloat {
+            guard abs(raw - start) >= 0.5 else { return start }
+            let there = offset(putting: stick.feature, on: stick.line)
+            return stick.feature == .centre ? there : whole(there)
+        }
         if let held = stuck {
             if abs(position(held.feature, at: raw) - held.line) <= release {
-                return clamp(whole(offset(putting: held.feature, on: held.line)), baseMin: baseMin, length: length, limit: limit)
+                return clamp(on(held), start: start, baseMin: baseMin, length: length, limit: limit)
             }
             stuck = nil
         }
         var best: (distance: CGFloat, stick: Stick)?
-        let candidates = [(Feature.min, edges), (.max, edges), (.centre, centres)]
+        let candidates = [(Feature.min, edges + starts), (.max, edges + ends), (.centre, centres)]
         for (feature, lines) in candidates {
             let now = position(feature, at: raw), before = position(feature, at: previous)
             for line in lines {
@@ -127,33 +154,32 @@ nonisolated struct ElementDrag: Equatable, Sendable {
             }
         }
         if let best {
-            let snapped = whole(offset(putting: best.stick.feature, on: best.stick.line))
+            let snapped = on(best.stick)
             // A line the part cannot reach inside the widget is not held.
-            if clamp(snapped, baseMin: baseMin, length: length, limit: limit) == snapped {
+            if clamp(snapped, start: start, baseMin: baseMin, length: length, limit: limit) == snapped {
                 stuck = best.stick
                 return snapped
             }
         }
-        return clamp(whole(raw), baseMin: baseMin, length: length, limit: limit)
+        return clamp(whole(raw), start: start, baseMin: baseMin, length: length, limit: limit)
     }
 
-    /// Inside `0…limit`, on whole points.
-    private static func clamp(_ offset: CGFloat, baseMin: CGFloat, length: CGFloat, limit: CGFloat) -> CGFloat {
+    /// Inside `0…limit`, on whole points — a part that reaches past an edge as far as it did at `start`: picking it
+    /// with a click moves nothing.
+    private static func clamp(_ offset: CGFloat, start: CGFloat, baseMin: CGFloat, length: CGFloat, limit: CGFloat) -> CGFloat {
         // The leading edge from 0 to the last whole point the part still fits by.
         let lower = -baseMin, upper = (limit - length).rounded(.down) - baseMin
         guard lower <= upper else { return offset }
-        return min(max(offset, lower), upper)
+        return min(max(offset, min(lower, start)), max(upper, start))
     }
 
-    /// The other parts' centre lines the dragged part's centre is on (within `near` points: on
-    /// whole points, centres of sizes odd and even are half a point apart at best, and rounding may
-    /// leave it under a point): vertical ones (x) and horizontal ones (y). Only when on it, so the
-    /// line is never there to drag along. The widget's own centre is not among them (it is always
-    /// drawn).
+    /// The other parts' centre lines the dragged part's centre is on (within `near` points: caught
+    /// it is on it exactly, passing it by on whole points under one): vertical ones (x) and horizontal ones (y).
+    /// Only when on it, so the line is never there to drag along. The widget's own centre is not among
+    /// them (it is always drawn).
     func nearCentres(within near: CGFloat = 0.99) -> (x: [CGFloat], y: [CGFloat]) {
-        let frame = frame
-        let x = others.map(\.midX).filter { abs($0 - frame.midX) <= near }
-        let y = others.map(\.midY).filter { abs($0 - frame.midY) <= near }
+        let x = centres.map(\.x).filter { abs($0 - centre.x) <= near }
+        let y = centres.map(\.y).filter { abs($0 - centre.y) <= near }
         return (Array(Set(x)).sorted(), Array(Set(y)).sorted())
     }
 }

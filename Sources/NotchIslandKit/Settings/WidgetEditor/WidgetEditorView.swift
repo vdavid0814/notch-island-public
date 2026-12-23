@@ -34,7 +34,7 @@ struct BoardEditor: View {
     /// A drag in progress: where the widget is under the pointer, and the cells it will land on.
     @State private var interaction: DragSession<WidgetID, GridRect>?
     /// A widget dragged in from the gallery: where it would land, and whether it fits there as it is.
-    @State private var dropCandidate: (rect: GridRect, isExact: Bool)?
+    @State private var dropCandidate: GridRect?
     /// True for as long as a move or resize drag is really in progress (`tracking`).
     @GestureState private var isDragging = false
     @FocusState private var isFocused: Bool
@@ -75,7 +75,7 @@ struct BoardEditor: View {
                         .opacity(showsGrid ? 0.55 : 1)
                 }
                 if let dropCandidate {
-                    Ghost(frame: geometry.frame(for: dropCandidate.rect), rect: dropCandidate.rect, isValid: true)
+                    Ghost(frame: geometry.frame(for: dropCandidate), rect: dropCandidate, isValid: true)
                         .zIndex(3)
                 }
                 // The tour's stage step: where its widget should go, or how large (the page it built).
@@ -126,8 +126,11 @@ struct BoardEditor: View {
         let isSelected = selection == widget.id || isGrouped
         let showsHandles = selection == widget.id && group.wrappedValue.count < 2
 
+        // At the size it is being given it is what it will be there: as it was left at that size, if it had it before.
+        let drawn = if let active, isResizing { model.resized(widget).landed(on: active.candidate) } else { widget }
+
         ZStack(alignment: .topLeading) {
-            ZoomedWidgetView(widget: widget, size: contentFrame.size)
+            ZoomedWidgetView(widget: drawn, size: contentFrame.size)
                 // A picture: no live glass, nothing ticking.
                 .environment(\.widgetRenderMode, .canvas)
                 .allowsHitTesting(false)
@@ -190,8 +193,10 @@ struct BoardEditor: View {
             .onChanged { value in
                 var current = interaction ?? begin(widget, handle: nil, geometry: geometry)
                 current.live = current.start.offsetBy(dx: value.translation.width, dy: value.translation.height)
-                update(&current, candidate: BoardSnapper(geometry: geometry).move(current.live, size: widget.frame.size),
-                       kind: widget.kind)
+                let place = BoardSnapper(geometry: geometry).move(current.live, size: widget.frame.size)
+                // Where it does not fit it takes the room there is under the pointer, smaller where that is little.
+                let fitted = geometry.cell(at: value.location).flatMap { edited.board.landing(of: widget.kind, at: place, over: $0, excluding: widget.id) }
+                update(&current, candidate: fitted ?? place, kind: widget.kind)
                 interaction = current
             }
             .onEnded { _ in finish() }
@@ -237,7 +242,13 @@ struct BoardEditor: View {
     private func finish() {
         guard let current = interaction else { return }
         withAnimation(Self.settle) {
-            if current.isValid { edited.setFrame(current.candidate, for: current.id) }
+            if current.isValid {
+                if let widget = edited.board.widget(current.id), widget.isLegacy, widget.frame.size != current.candidate.size {
+                    let now = model.resized(widget)
+                    edited.updateOutsideHistory(widget.id) { $0 = now }
+                }
+                edited.setFrame(current.candidate, for: current.id)
+            }
             interaction = nil
         }
     }
@@ -359,13 +370,13 @@ extension IslandWidgetKind {
 }
 
 /// A widget dragged from Settings' gallery onto the stage's board: while it is over the board, the
-/// place it would take (its default size, centred under the pointer, snapped to the cells — or the
-/// free place nearest that); let go, it is added there and picked, looking as the board's other
+/// place it would take (the size its card showed, centred under the pointer, snapped to the cells — or as large
+/// as the free room there is, `WidgetBoard.landing`); let go, it is added there and picked, looking as the board's other
 /// widgets do (`WidgetBoard.add(_:near:)`).
 struct GalleryDrop: DropDelegate {
     let model: AppModel
     let geometry: WidgetBoardGeometry
-    @Binding var candidate: (rect: GridRect, isExact: Bool)?
+    @Binding var candidate: GridRect?
     let added: (WidgetID) -> Void
 
     static let prefix = "notchisland-widget:"
@@ -390,9 +401,11 @@ struct GalleryDrop: DropDelegate {
             candidate = nil
             model.studio.draggedKind = nil
         }
-        guard let kind, let anchor = anchor(for: kind, at: info.location) else { return false }
+        guard let kind else { return false }
         var id: WidgetID?
-        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { id = model.editedWidgets.add(kind, near: anchor) }
+        if let place = place(for: kind, at: info.location) {
+            withAnimation(.spring(duration: 0.35, bounce: 0.2)) { id = model.editedWidgets.add(kind, near: place) }
+        }
         guard let id else {
             NSSound.beep()
             return false
@@ -402,21 +415,21 @@ struct GalleryDrop: DropDelegate {
     }
 
     private func update(_ info: DropInfo) {
-        guard let kind, let anchor = anchor(for: kind, at: info.location) else { return candidate = nil }
-        let board = model.editedWidgets.board
-        if board.isFree(anchor, for: kind) {
-            candidate = (anchor, true)
-        } else if let near = board.placement(for: kind, size: anchor.size, near: anchor) {
-            candidate = (near, false)
-        } else {
-            candidate = nil
-        }
+        candidate = kind.flatMap { place(for: $0, at: info.location) }
     }
 
-    /// Its default size with its middle under the pointer, on whole cells inside the board.
+    /// Under the pointer at the size its card showed, or as large as the free room there is; over another widget, the nearest
+    /// place it fits.
+    private func place(for kind: IslandWidgetKind, at point: CGPoint) -> GridRect? {
+        guard let anchor = anchor(for: kind, at: point) else { return nil }
+        let board = model.editedWidgets.board
+        return geometry.cell(at: point).flatMap { board.landing(of: kind, at: anchor, over: $0) } ?? board.nearest(kind, to: anchor)
+    }
+
+    /// That size with its middle under the pointer, on whole cells inside the board.
     private func anchor(for kind: IslandWidgetKind, at point: CGPoint) -> GridRect? {
         let grid = model.editedWidgets.board.grid
-        let size = grid.defaultSize(for: kind)
+        let size = model.studio.draggedSize.flatMap { grid.fits($0, kind) ? $0 : nil } ?? grid.defaultSize(for: kind)
         guard size.width <= grid.columns, size.height <= grid.rows else { return nil }
         let frame = geometry.frame(for: GridRect(column: 0, row: 0, width: size.width, height: size.height))
         return geometry.snappedMove(origin: CGPoint(x: point.x - frame.width / 2, y: point.y - frame.height / 2), size: size)

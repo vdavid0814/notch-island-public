@@ -11,7 +11,7 @@ import Testing
         return widget
     }
 
-    /// A look is stored with the widget and read back; the plain one, or one on a part that is not
+    /// A look is stored with the widget and read back; the widget's own one, or one on a part that is not
     /// a picture, is not stored at all.
     @Test func aLookIsStoredAndReadBack() throws {
         var stored = widget(ImageLook(keepsShape: true, fit: .fill))
@@ -20,48 +20,31 @@ import Testing
         let read = try JSONDecoder().decode(IslandWidget.self, from: data)
         #expect(read.imageLook(of: .artwork) == ImageLook(keepsShape: true, fit: .fill))
         #expect(read.imageLooks[.trackInfo] == nil)
-        let plain = try JSONDecoder().decode(IslandWidget.self, from: JSONEncoder().encode(widget(.plain)))
+        let plain = try JSONDecoder().decode(IslandWidget.self, from: JSONEncoder().encode(widget(IslandWidgetKind.nowPlaying.spec.standardImage(of: .artwork))))
         #expect(plain.imageLooks.isEmpty)
     }
 
-    /// To Edges: as tall as the widget, from its leading edge; Fill: as wide as the widget, centred
-    /// on it. The cover is laid out as tall as the inside, `padding` in from the widget's corner.
-    @Test func theCoverGrowsToTheEdgesOrOverTheWidget() {
-        let inner = CGSize(width: 300, height: 80), padding: CGFloat = 10
-        let edges = NowPlayingWidget.placingArtwork(widget(ImageLook(fit: .edges)), inner: inner, padding: padding)
-        #expect(edges.scale(of: .artwork) == ElementScale(x: 100.0 / 80, y: 100.0 / 80))
-        #expect(edges.offset(of: .artwork) == ElementOffset(x: -10, y: -10))
-        let fill = NowPlayingWidget.placingArtwork(widget(ImageLook(fit: .fill)), inner: inner, padding: padding)
-        #expect(fill.scale(of: .artwork) == ElementScale(x: 320.0 / 80, y: 320.0 / 80))
-        #expect(fill.offset(of: .artwork) == ElementOffset(x: -10, y: -10 + (100 - 320) / 2))
-        let own = NowPlayingWidget.placingArtwork(widget(ImageLook(keepsShape: true)), inner: inner, padding: padding)
-        #expect(own.scales[.artwork] == nil && own.offsets[.artwork] == nil)
+    @MainActor private func cover(_ widget: IslandWidget) -> CGRect? { WidgetPlacementTests.frames(widget)[.artwork] }
+
+    /// To Edges: as tall as the widget, from its leading edge; Fill: as wide as the widget, centred on it.
+    @MainActor @Test func theCoverGrowsToTheEdgesOrOverTheWidget() throws {
+        let room = WidgetLayoutTests.room(widget(.plain)), whole = room.outer
+        let edges = try #require(cover(widget(ImageLook(fit: .edges))))
+        #expect(edges == CGRect(x: -room.padding, y: -room.padding, width: whole.height, height: whole.height))
+        let fill = try #require(cover(widget(ImageLook(fit: .fill))))
+        #expect(fill.width == whole.width && fill.height == whole.width)
+        #expect(fill.minX == -room.padding && abs(fill.midY - room.height / 2) < 0.01)
+        #expect(cover(widget(ImageLook(keepsShape: true, fit: .own))) == WidgetLayouts.layout(widget(.plain), room)[.artwork]?.frame)
     }
 
-    /// Moved or resized by hand, a grown cover stays where it was drawn, at its own size from then on.
-    @Test func aGrownCoverMovedByHandKeepsWhereItWasDrawn() {
+    /// Moved or resized by hand, a grown cover stays as it was drawn, at its own size from then on.
+    @MainActor @Test func aGrownCoverMovedByHandKeepsWhereItWasDrawn() throws {
         var stored = widget(ImageLook(keepsShape: true, fit: .edges))
-        let drawn = NowPlayingWidget.placingArtwork(stored, inner: CGSize(width: 300, height: 80), padding: 10)
-        stored.adoptDrawn(.artwork, from: drawn)
+        let drawn = try #require(cover(stored)), moved = drawn.offsetBy(dx: 12, dy: 0)
+        WidgetPlacement.set(.artwork, to: moved, in: &stored, room: WidgetLayoutTests.room(stored))
         #expect(stored.imageLook(of: .artwork) == ImageLook(keepsShape: true, fit: .own))
-        #expect(stored.scales[.artwork] == drawn.scales[.artwork])
-        #expect(stored.offsets[.artwork] == drawn.offsets[.artwork])
-    }
-
-    /// A cover is cut to the widget only where it reaches past its edges: one grown over it and then
-    /// moved by hand (at its own size since) is, one inside the widget is not.
-    @Test func aCoverIsCutOnlyWhereItReachesPastTheWidget() {
-        let inner = CGSize(width: 300, height: 80), padding: CGFloat = 10
-        var stored = widget(ImageLook(fit: .fill))
-        stored.adoptDrawn(.artwork, from: NowPlayingWidget.placingArtwork(stored, inner: inner, padding: padding))
-        stored.offsets[.artwork]?.x += 40
-        #expect(NowPlayingWidget.artworkReachesPast(stored, inner: inner, padding: padding))
-        #expect(!NowPlayingWidget.artworkReachesPast(widget(.plain), inner: inner, padding: padding))
-        var moved = widget(.plain)
-        moved.offsets[.artwork] = ElementOffset(x: 200, y: 0)
-        #expect(!NowPlayingWidget.artworkReachesPast(moved, inner: inner, padding: padding))
-        moved.offsets[.artwork] = ElementOffset(x: 240, y: 0)
-        #expect(NowPlayingWidget.artworkReachesPast(moved, inner: inner, padding: padding))
+        let now = try #require(cover(stored))
+        #expect(abs(now.minX - moved.minX) < 0.1 && abs(now.width - moved.width) < 0.1 && abs(now.height - moved.height) < 0.1)
     }
 
     /// Keeping its shape, a part resized by a side grows on the other axis too, about its middle.

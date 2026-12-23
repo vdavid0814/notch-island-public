@@ -13,34 +13,31 @@ extension EnvironmentValues {
     /// Drawn as a picture (the gallery, the stage): nothing is read from the system that could ask
     /// for a permission, and switches show as on.
     @Entry var isWidgetPreview = false
+    /// Shown to be chosen (the gallery): what goes by the moment — the song that plays, how loud it is — is made up, so
+    /// each picture shows its widget at its best.
+    @Entry var isWidgetSample = false
+    /// The song such a picture shows; nil: `SampleSong.item`.
+    @Entry var widgetSampleSong: NowPlayingItem?
+    /// The gallery's pictures drawn in the graph they are in, outside Settings too (What's New), not each in one that waits
+    /// with Settings (`WidgetPreview`).
+    @Entry var sharesWidgetPictures = false
     /// A moment the widgets show in place of their ticking clock (the snapshots); nil is now.
     @Entry var widgetDate: Date?
     @Entry var widgetBoard: WidgetBoardShape?
-    /// In Customize's editor: every part that can be moved reports where the layout puts it
-    /// (`ElementFramesKey`), and Now Playing shows a track while none plays, so all its parts are
-    /// there to move.
+    /// In Customize's editor: every part tells what it shows and where (`ShownWidgetKey`), and Now
+    /// Playing shows a track while none plays, so all its parts are there to move.
     @Entry var isElementEditing = false
-    /// How far the part drawn here is moved from where its layout puts it (`movableElement`):
-    /// what keeps itself inside its widget measures from its own place, so a move still moves it.
-    @Entry var elementMove: CGSize = .zero
-    /// False: the widget without its background, only its parts (`ElementInk` reads where they
-    /// are drawn).
+    /// False: the widget without its background, only its parts; and glass drawn, not Liquid Glass
+    /// (`LookSurface`), in a picture that could not show it.
     @Entry var drawsWidgetSurface = true
-    /// Where the editor reads one text part's ink: the others drawn unseen (taking their room), so
-    /// a text reaching over another's box is not read as part of it.
-    @Entry var inkText: ElementID?
-    /// Where the editor reads one part's ink alone: every other movable part drawn unseen (taking
-    /// its room), so a symbol grown over a neighbour's text is not read with that text.
-    @Entry var inkPart: ElementID?
-    /// In Customize's editor: the text shown as it would be set on more lines (`LabelFit.preview`) —
-    /// its letters at the size such a text gets, the room left in stronger dots.
-    @Entry var linePreview: ElementID?
+    /// The one part drawn, the others unseen: a picked button enlarged under Customize's editor.
+    @Entry var onlyPart: ElementID?
     /// In Customize's editor, where parts overlap: which are on top, and what of the others is
     /// under them.
     @Entry var elementOverlaps = ElementOverlaps()
     /// The widget a part is drawn in: its size and its corners, in the coordinate space
     /// `WidgetShape.space` (from its top-leading corner). A part's own background that reaches the
-    /// widget's edges takes its corners there (`WidgetLabel`).
+    /// widget's edges takes its corners there (`ElementPlate`).
     @Entry var widgetShape: WidgetShape?
     /// Which of a widget's layers is drawn here (`SharpZoom`).
     @Entry var widgetLayerPass = WidgetLayerPass.all
@@ -135,7 +132,7 @@ struct WidgetShape: Equatable {
 struct ElementOverlaps: Equatable {
     /// The parts drawn over another.
     var lifted: Set<ElementID> = []
-    /// For each part under another, the rectangles covered, in its own layout box's points.
+    /// For each part under another, the rectangles covered, in its own frame's points.
     var covered: [ElementID: [CGRect]] = [:]
 }
 

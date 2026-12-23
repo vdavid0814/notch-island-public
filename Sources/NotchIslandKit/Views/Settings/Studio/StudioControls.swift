@@ -34,24 +34,6 @@ struct StudioCard<Content: View>: View {
     }
 }
 
-/// A caption over a control.
-struct LabeledSetting<Content: View>: View {
-    let title: String
-    @ViewBuilder var content: Content
-
-    init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(SettingsPalette.secondary)
-            content
-        }
-    }
-}
-
 /// The faint line between the Customize panels' categories, and the room on either side of it.
 struct StudioDivider: View {
     static let opacity = 0.55

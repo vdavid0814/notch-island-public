@@ -46,8 +46,8 @@ nonisolated struct WidgetID: RawRepresentable, Hashable, Codable, Sendable, Cust
 
 nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
     /// 1: elements only. 2: element sizes, layouts and backgrounds. 3: ids, style and settings.
-    /// 4: the calendar's parts switchable. 5: System's graph.
-    static let version = 5
+    /// 4: the calendar's parts switchable. 5: System's graph. 6: the layouts of `WidgetLayout`.
+    static let version = 6
 
     var id: WidgetID
     var kind: IslandWidgetKind
@@ -72,6 +72,8 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
     /// How each text part is set (`WidgetKindSpec.texts`); a part not in it is set as the widget
     /// sets it.
     var textStyles: [ElementID: TextStyle] = [:]
+    /// What of a text's place and lines the editor wrote itself, to keep it where it was seen (`SharedTexts`).
+    var held: Set<ElementID> = []
     /// How each button is drawn (`WidgetKindSpec.buttons`); a button not in it is drawn as the
     /// widget draws it.
     var buttonLooks: [ElementID: ButtonLook] = [:]
@@ -87,8 +89,20 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
     /// How each grid of days is drawn (`WidgetKindSpec.dayGrids`), from Customize.
     var dayGridLooks: [ElementID: DayGridLook] = [:]
     /// The size its parts were placed and sized at in Customize (`offsets`, the texts' boxes and
-    /// sizes); at any other it is drawn adapted (`adapted(keepsPlacement:)`). nil: the kind's own.
+    /// sizes); at any other they are taken along (`WidgetPlacement`). nil: the kind's own.
     var designSize: GridSize?
+    /// The same in points, the whole widget's: a larger island has larger cells. nil: as large as
+    /// `designSize` is on the board it is drawn on.
+    var designPoints: CGSize?
+    /// What was on it as the texts that share a room were placed (`SharedTexts`); nil: none of them is, or it is not known.
+    var arrangedLook: WidgetArrangement.Look?
+    /// How it is arranged at the other sizes Customize arranged it at, the last one first (`WidgetArrangement`).
+    var arrangements: [WidgetArrangement] = []
+    /// Elements off at the size it was arranged at alone: version 5 had no room for them there, and had them at others.
+    var leftOut: Set<ElementID> = []
+    /// Its parts were placed in the layouts of version 5: where they stood in those is worked out as it is
+    /// drawn (`LegacyPlacement`), until Customize writes it down in today's (`WidgetPlacement.rebased`).
+    var isLegacy = false
     /// Shapes added in Customize, drawn over the parts in this order (`WidgetFigure`).
     var figures: [WidgetFigure] = []
     /// How far Now Playing's back and forward buttons jump, in seconds; nil: 15.
@@ -120,13 +134,32 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
 
     func scale(of element: ElementID) -> ElementScale { scales[element] ?? .one }
 
-    func textStyle(of element: ElementID) -> TextStyle { textStyles[element] ?? .plain }
+    func textStyle(of element: ElementID) -> TextStyle { textStyles[element] ?? kind.spec.standardText(of: element) }
 
-    func buttonLook(of element: ElementID) -> ButtonLook { buttonLooks[element] ?? .plain }
+    /// As Customize set it, or as the widget draws it on its own.
+    func buttonLook(of element: ElementID) -> ButtonLook {
+        guard var look = buttonLooks[element] else { return standardLook(of: element) }
+        // In the shape it has of its own at the size it was set at, it has the one of this size.
+        if lookWidth != frame.width, look.shape == standardLook(of: element, at: lookWidth).shape { look.shape = standardLook(of: element).shape }
+        return look
+    }
 
-    func progressLook(of element: ElementID) -> ProgressLook { progressLooks[element] ?? .plain }
+    /// How the widget draws `element` on its own at its size.
+    func standardLook(of element: ElementID) -> ButtonLook { standardLook(of: element, at: frame.width) }
 
-    func imageLook(of element: ElementID) -> ImageLook { imageLooks[element] ?? .plain }
+    /// The one it has of its own `width` cells wide: its main button is a capsule only where there is room for one.
+    func standardLook(of element: ElementID, at width: Int) -> ButtonLook {
+        var look = kind.spec.standardLook(of: element)
+        if look == .wideGlass, width < 5 { look = .glass }
+        return look
+    }
+
+    /// How wide it was as its buttons' looks were set.
+    var lookWidth: Int { designSize?.width ?? frame.width }
+
+    func progressLook(of element: ElementID) -> ProgressLook { progressLooks[element] ?? kind.spec.standardLine(of: element) }
+
+    func imageLook(of element: ElementID) -> ImageLook { imageLooks[element] ?? kind.spec.standardImage(of: element) }
 
     func chartLook(of element: ElementID) -> ChartLook { chartLooks[element] ?? .plain }
 
@@ -150,14 +183,7 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
     /// (previous and next, back and forward); nil where it has none.
     func switchElement(for part: ElementID) -> ElementID? {
         if kind.options.contains(part) { return part }
-        let pair: ElementID? = switch part {
-        case .previousButton, .nextButton: .skipButtons
-        case .seekBackButton, .seekForwardButton: .seekButtons
-        case .shelfTray: .shelfCount
-        case .shelfAirDrop, .shelfClear: .shelfActions
-        default: part.rawValue.hasPrefix("clipSymbol") && part.clipRow != nil ? .clipSymbols : nil
-        }
-        return pair.flatMap { kind.options.contains($0) ? $0 : nil }
+        return ElementID.pairSwitch(of: part).flatMap { kind.options.contains($0) ? $0 : nil }
     }
 
     /// Delete pressed on picked parts: a shape goes, any other part is switched off (its switch
@@ -183,9 +209,9 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         layers[element] = nil
     }
 
-    /// Sets `element`'s look; the plain look is no look at all.
+    /// Sets `element`'s look; the widget's own is no look at all.
     mutating func setImageLook(_ look: ImageLook, of element: ElementID) {
-        imageLooks[element] = look == .plain ? nil : look
+        imageLooks[element] = look == kind.spec.standardImage(of: element) ? nil : look
     }
 
     mutating func setChartLook(_ look: ChartLook, of element: ElementID) {
@@ -200,46 +226,19 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         dayGridLooks[element] = look == .plain ? nil : look
     }
 
-    /// A picture grown to the edges or over the widget, moved or resized by hand: from where it is
-    /// drawn in `drawn` (this widget with its pictures placed, `IslandWidgetView.resolved`), at
-    /// its own size from then on.
-    mutating func adoptDrawn(_ element: ElementID, from drawn: IslandWidget) {
-        var look = imageLook(of: element)
-        guard look.fit != .own else { return }
-        scales[element] = drawn.scales[element]
-        offsets[element] = drawn.offsets[element]
-        look.fit = .own
-        setImageLook(look, of: element)
-    }
-
-    /// Sets `element`'s look; the plain look is no look at all.
+    /// Sets `element`'s look; the widget's own is no look at all.
     mutating func setProgressLook(_ look: ProgressLook, of element: ElementID) {
-        progressLooks[element] = look == .plain ? nil : look
+        progressLooks[element] = look == kind.spec.standardLine(of: element) ? nil : look
     }
 
-    /// Sets `element`'s look; the plain look is no look at all.
+    /// Sets `element`'s look; the widget's own is no look at all.
     mutating func setButtonLook(_ look: ButtonLook, of element: ElementID) {
-        buttonLooks[element] = look == .plain ? nil : look
+        buttonLooks[element] = look == standardLook(of: element, at: lookWidth) ? nil : look
     }
 
-    /// Sets `element`'s text style; the plain style is no style at all.
+    /// Sets `element`'s text style; the widget's own is no style at all.
     mutating func setTextStyle(_ style: TextStyle, of element: ElementID) {
-        textStyles[element] = style == .plain ? nil : style
-    }
-
-    /// Where a part is drawn: `ink` (where the layout draws it, within `box`, its layout box)
-    /// resized by its scale and moved by its offset.
-    func drawn(_ element: ElementID, ink: CGRect, box: CGRect) -> CGRect {
-        scale(of: element).applied(to: ink, in: box).offsetBy(dx: offset(of: element).x, dy: offset(of: element).y)
-    }
-
-    /// The layer a group of parts (a row, a column) is drawn at among its neighbours: that of the
-    /// part in it furthest from 0, raised before lowered. A group can only be over or under another
-    /// as a whole.
-    func layer(ofGroup elements: [ElementID]) -> Double {
-        let values = elements.map(layer(of:))
-        let highest = values.max() ?? 0, lowest = values.min() ?? 0
-        return Double(highest >= -lowest ? highest : lowest)
+        textStyles[element] = style == kind.spec.standardText(of: element) ? nil : style
     }
 
     /// Whether `element` is drawn over `other` where they overlap.
@@ -251,16 +250,17 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
 
     /// Moved to `offset`; at zero, back where the layout puts it.
     mutating func setOffset(_ offset: ElementOffset, of element: ElementID) {
-        offsets[element] = offset == .zero ? nil : offset
+        // (Not a number, it could not be stored, nor the board with it.)
+        offsets[element] = offset == .zero || !offset.isFinite ? nil : offset
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, id, kind, frame, options, background, showsPlate, backgroundColor, backgroundOpacity, offsets, layers, scales, textStyles, buttonLooks, progressLooks, imageLooks, chartLooks, rulerLooks, dayGridLooks, designSize, seekSeconds, figures, config
+        case version, id, kind, frame, options, background, showsPlate, backgroundColor, backgroundOpacity, offsets, layers, scales, textStyles, held, buttonLooks, progressLooks, imageLooks, chartLooks, rulerLooks, dayGridLooks, designSize, designPoints, arrangedLook, arrangements, leftOut, seekSeconds, figures, config
     }
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(Self.version, forKey: .version)
+        try container.encode(isLegacy ? Self.version - 1 : Self.version, forKey: .version)
         try container.encode(id, forKey: .id)
         try container.encode(kind, forKey: .kind)
         try container.encode(frame, forKey: .frame)
@@ -268,6 +268,11 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         try container.encode(background, forKey: .background)
         try container.encodeIfPresent(backgroundColor, forKey: .backgroundColor)
         try container.encodeIfPresent(backgroundOpacity, forKey: .backgroundOpacity)
+        // Of a board kept as version 5 stored it, the looks that are the kind's own now are written too: they were not
+        // then, and one left out is read as what it was (`LegacyPlacement.adopt`).
+        let spec = isLegacy ? kind.spec : nil
+        let textStyles = (spec?.standardTexts ?? [:]).merging(textStyles) { $1 }
+        let progressLooks = (spec?.standardLines ?? [:]).merging(progressLooks) { $1 }, imageLooks = (spec?.standardImages ?? [:]).merging(imageLooks) { $1 }
         if !offsets.isEmpty {
             try container.encode(Dictionary(uniqueKeysWithValues: offsets.map { ($0.key.rawValue, $0.value) }), forKey: .offsets)
         }
@@ -280,6 +285,7 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         if !textStyles.isEmpty {
             try container.encode(Dictionary(uniqueKeysWithValues: textStyles.map { ($0.key.rawValue, $0.value) }), forKey: .textStyles)
         }
+        if !held.isEmpty { try container.encode(held.map(\.rawValue).sorted(), forKey: .held) }
         if !buttonLooks.isEmpty {
             try container.encode(Dictionary(uniqueKeysWithValues: buttonLooks.map { ($0.key.rawValue, $0.value) }), forKey: .buttonLooks)
         }
@@ -299,6 +305,10 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
             try container.encode(Dictionary(uniqueKeysWithValues: dayGridLooks.map { ($0.key.rawValue, $0.value) }), forKey: .dayGridLooks)
         }
         try container.encodeIfPresent(designSize, forKey: .designSize)
+        try container.encodeIfPresent(designPoints, forKey: .designPoints)
+        try container.encodeIfPresent(arrangedLook, forKey: .arrangedLook)
+        if !arrangements.isEmpty { try container.encode(arrangements, forKey: .arrangements) }
+        if !leftOut.isEmpty { try container.encode(leftOut.map(\.rawValue).sorted(), forKey: .leftOut) }
         try container.encodeIfPresent(seekSeconds, forKey: .seekSeconds)
         if !figures.isEmpty { try container.encode(figures, forKey: .figures) }
         if config != WidgetConfig() { try container.encode(config, forKey: .config) }
@@ -333,6 +343,7 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         self.scales = Dictionary(uniqueKeysWithValues: scales.map { (ElementID(rawValue: $0.key), $0.value) })
         let styles = (try? container.decodeIfPresent([String: TextStyle].self, forKey: .textStyles)).flatMap { $0 } ?? [:]
         textStyles = Dictionary(uniqueKeysWithValues: styles.map { (ElementID(rawValue: $0.key), $0.value) })
+        held = Set((try? container.decodeIfPresent([String].self, forKey: .held)).flatMap { $0 }?.map(ElementID.init) ?? [])
         let looks = (try? container.decodeIfPresent([String: ButtonLook].self, forKey: .buttonLooks)).flatMap { $0 } ?? [:]
         buttonLooks = Dictionary(uniqueKeysWithValues: looks.map { (ElementID(rawValue: $0.key), $0.value) })
         let lines = (try? container.decodeIfPresent([String: ProgressLook].self, forKey: .progressLooks)).flatMap { $0 } ?? [:]
@@ -346,11 +357,20 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         let grids = (try? container.decodeIfPresent([String: DayGridLook].self, forKey: .dayGridLooks)).flatMap { $0 } ?? [:]
         dayGridLooks = Dictionary(uniqueKeysWithValues: grids.map { (ElementID(rawValue: $0.key), $0.value) })
         designSize = (try? container.decodeIfPresent(GridSize.self, forKey: .designSize)).flatMap { $0 }
+        designPoints = (try? container.decodeIfPresent(CGSize.self, forKey: .designPoints)).flatMap { $0 }
+        arrangedLook = (try? container.decodeIfPresent(WidgetArrangement.Look.self, forKey: .arrangedLook)).flatMap { $0 }
+        arrangements = (try? container.decodeIfPresent([Lossy<WidgetArrangement>].self, forKey: .arrangements)).flatMap { $0 }?.compactMap(\.value) ?? []
+        leftOut = Set((try? container.decodeIfPresent([String].self, forKey: .leftOut)).flatMap { $0 }?.map(ElementID.init) ?? [])
         seekSeconds = (try? container.decodeIfPresent(Int.self, forKey: .seekSeconds)).flatMap { $0 }
         figures = (try? container.decodeIfPresent([WidgetFigure].self, forKey: .figures)).flatMap { $0 } ?? []
         config = (try? container.decodeIfPresent(WidgetConfig.self, forKey: .config)).flatMap { $0 } ?? WidgetConfig()
+        if version < 6, !hasPlacedParts { options.formUnion(WidgetMigration.elementsAddedInVersion6(kind, showing: options)) }
+        if version < 6 { LegacyPlacement.adopt(&self) } else { textStyles = textStyles.mapValues { var style = $0; style.modernize(); return style } }
         sanitize()
     }
+
+    /// What is placed on it is drawn as version 5 drew it (`WidgetConfig.drawsAsBefore`).
+    var drawsAsBefore: Bool { config.drawsAsBefore == true }
 
     /// The background's strength as drawn.
     var effectiveBackgroundOpacity: Double { backgroundOpacity ?? background.defaultOpacity }
@@ -365,6 +385,7 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         let movable = Set(movableElements)
         offsets = offsets.filter { movable.contains($0.key) && $0.value != .zero && $0.value.isFinite }
         layers = layers.filter { movable.contains($0.key) && $0.value != 0 }
+        held.formIntersection(sharingTexts)
         // A text part is resized by its box, never stretched.
         let texts = Set(kind.spec.texts)
         scales = scales.filter { movable.contains($0.key) && !texts.contains($0.key) && $0.value != .one && $0.value.isValid }
@@ -373,28 +394,28 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
             guard styled.contains(entry.key) else { return }
             var style = entry.value
             style.sanitize()
-            if style != .plain { result[entry.key] = style }
+            if style != kind.spec.standardText(of: entry.key) { result[entry.key] = style }
         }
         let lines = Set(kind.spec.progressBars).union(kind.spec.rings)
         progressLooks = progressLooks.reduce(into: [:]) { result, entry in
             guard lines.contains(entry.key) else { return }
             var look = entry.value
             look.sanitize()
-            if look != .plain { result[entry.key] = look }
+            if look != kind.spec.standardLine(of: entry.key) { result[entry.key] = look }
         }
         let buttons = Set(kind.spec.buttons)
         buttonLooks = buttonLooks.reduce(into: [:]) { result, entry in
             guard buttons.contains(entry.key) else { return }
             var look = entry.value
             look.sanitize()
-            if look != .plain { result[entry.key] = look }
+            if look != standardLook(of: entry.key, at: lookWidth) { result[entry.key] = look }
         }
         let images = Set(kind.spec.images)
         imageLooks = imageLooks.reduce(into: [:]) { result, entry in
             guard images.contains(entry.key) else { return }
             var look = entry.value
             look.sanitize()
-            if look != .plain { result[entry.key] = look }
+            if look != kind.spec.standardImage(of: entry.key) { result[entry.key] = look }
         }
         let charts = Set(kind.spec.charts)
         chartLooks = chartLooks.reduce(into: [:]) { result, entry in
@@ -417,10 +438,18 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
             look.sanitize()
             if look != .plain { result[entry.key] = look }
         }
+        if let points = designPoints, !(points.width.isFinite && points.height.isFinite && points.width > 0 && points.height > 0) { designPoints = nil }
+        // Switched on by hand where it was left out, or off anywhere else, it is that at every size.
+        leftOut = arrangedSize == frame.size ? leftOut.subtracting(options) : leftOut.intersection(options)
+        // One for each other size, at most so many.
+        var sizes = Set([arrangedSize].compactMap { $0 })
+        arrangements = Array(arrangements.filter { $0.size.width > 0 && $0.size.height > 0 && sizes.insert($0.size).inserted }.prefix(WidgetArrangement.limit))
         backgroundOpacity = backgroundOpacity.map { min(max($0, 0), 1) }
         if let seconds = seekSeconds, !Self.seekChoices.contains(seconds) { seekSeconds = nil }
         // Only what the kind offers.
         config.sanitize()
+        // Put back at every size, it is drawn as any other.
+        if !hasPlacedParts, arrangements.isEmpty { config.drawsAsBefore = nil }
         let settings = Set(kind.spec.settings)
         if !settings.contains(.timeZone) { config.timeZone = nil }
         if !settings.contains(.label) { config.label = nil }
@@ -445,16 +474,11 @@ nonisolated struct ElementScale: Sendable, Codable, Hashable {
     var y: Double
 
     static let one = ElementScale(x: 1, y: 1)
-    /// From a tenth to ten times.
-    static let range = 0.1...10.0
+    /// The widest line of the widest widget made as small as a part gets (`ElementResize.minimum`), and a
+    /// small part made as large as that widget.
+    static let range = 0.005...200.0
 
     var isValid: Bool { Self.range.contains(x) && Self.range.contains(y) }
-
-    /// `rect` (within `box`) as drawn at this scale, from the box's top-leading corner.
-    func applied(to rect: CGRect, in box: CGRect) -> CGRect {
-        CGRect(x: box.minX + (rect.minX - box.minX) * x, y: box.minY + (rect.minY - box.minY) * y,
-               width: rect.width * x, height: rect.height * y)
-    }
 }
 
 /// What a widget sits on.

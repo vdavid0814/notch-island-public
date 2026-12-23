@@ -81,6 +81,7 @@ private func largestDifference(_ a: [UInt8], _ b: [UInt8]) -> Int {
             let scale = min(1, 176 / size.width, 60 / size.height)
             IslandWidgetView(widget: IslandWidget(kind: kind, frame: rect, options: kind.defaultOptions), size: size)
                 .environment(\.isWidgetPreview, true)
+                .environment(\.isWidgetSample, true)
                 .environment(\.colorScheme, .dark)
                 .allowsHitTesting(false)
                 .frame(width: size.width, height: size.height)
@@ -103,7 +104,7 @@ private func largestDifference(_ a: [UInt8], _ b: [UInt8]) -> Int {
         let well = CGSize(width: 230, height: 78)
         for kind in IslandWidgetKind.allCases where kind.isOffered {
             let inline = inSettings(ZStack { InlinePreview(kind: kind, grid: grid) }.frame(width: well.width, height: well.height), model: model)
-            let nested = inSettings(ZStack { WidgetPreview(kind: kind, grid: grid, maxSize: CGSize(width: 176, height: 60)) }
+            let nested = inSettings(ZStack { WidgetPreview(kind: kind, grid: grid, cells: grid.defaultSize(for: kind), maxSize: CGSize(width: 176, height: 60)) }
                 .frame(width: well.width, height: well.height), model: model)
             let before = windowPixels(inline, size: well), after = windowPixels(nested, size: well)
             let difference = largestDifference(before, after)
@@ -119,7 +120,7 @@ private func largestDifference(_ a: [UInt8], _ b: [UInt8]) -> Int {
     @Test func thePreviewFadesInOnTheRenderServerAndPassesEventsOn() throws {
         let model = AppModel()
         let host = NSHostingView(rootView: ZStack {
-            WidgetPreview(kind: .dateTime, grid: model.widgets.board.grid, maxSize: CGSize(width: 176, height: 60))
+            WidgetPreview(kind: .dateTime, grid: model.widgets.board.grid, cells: IslandWidgetKind.dateTime.defaultSize, maxSize: CGSize(width: 176, height: 60))
         }
         .frame(width: 230, height: 78)
         .environment(model))

@@ -32,8 +32,6 @@ struct ProgressRing: View {
     var bead: Color?
     /// How the fill follows a new value; nil: at once.
     var animation: Animation?
-    /// In Customize's panel for the line: where it is drawn (`ProgressPartFramesKey`).
-    var reportsFrame = false
 
     /// For the cover's colour alone: a ring drawn on its own (a test) has no model.
     @Environment(AppModel.self) private var model: AppModel?
@@ -78,7 +76,7 @@ struct ProgressRing: View {
             }
         }
         .frame(width: metrics.diameter, height: metrics.diameter)
-        .reportsProgressPart(.bar, if: reportsFrame)
+        .innerPart(.line)
         .offset(x: look.barOffset.x, y: look.barOffset.y)
         .frame(width: diameter, height: diameter)
     }
@@ -141,88 +139,6 @@ nonisolated struct RingArc: Shape {
             let core = arc(from: start + degrees, to: start + length - degrees)
                 .strokedPath(StrokeStyle(lineWidth: thickness - 2 * corner, lineCap: .butt))
             return core.union(core.strokedPath(StrokeStyle(lineWidth: 2 * corner, lineJoin: .round)))
-        }
-    }
-}
-
-/// A text inside a ring or a dial (a load's name, the chip's degrees): set as the widget sets it, or
-/// in its style from Customize (`WidgetKindSpec.innerTexts`), and moved as the ring's look says —
-/// the same as the texts at a line's ends (`StatBar`).
-struct RingText: View {
-    let text: Text
-    let style: TextStyle?
-    let size: CGFloat
-    var weight: NSFont.Weight = .medium
-    var design: Font.Design = .default
-    var automatic = AnyShapeStyle(.secondary)
-    let part: ProgressLook.Part
-    let look: ProgressLook
-    var reportsFrame = false
-    /// The widest it is drawn (its ring's inside): set larger in Customize, its letters shrink to
-    /// this. nil: as wide as its letters.
-    var limit: CGFloat?
-
-    /// For the cover's colour alone: a ring drawn on its own (a test) has no model.
-    @Environment(AppModel.self) private var model: AppModel?
-
-    /// The largest a ring's text is set, in points: Customize's slider and handles stop here, and a
-    /// size stored larger is drawn at this.
-    static let largest = 25.0
-
-    /// `style` no larger than a ring's texts are.
-    static func capped(_ style: TextStyle?) -> TextStyle? {
-        guard var style, let size = style.size, size > largest else { return style }
-        style.size = largest
-        return style
-    }
-
-    /// A text across a ring's middle is no wider than this (the ring's inside, a little clear of
-    /// it), one in a dial's opening than `nameLimit`.
-    static func valueLimit(diameter: CGFloat, line: CGFloat) -> CGFloat { max((diameter - 2 * line) * 0.94, 8) }
-    static func nameLimit(diameter: CGFloat) -> CGFloat { max(diameter * 0.52, 8) }
-
-    var body: some View {
-        let offset = look.offset(of: part)
-        let style = Self.capped(style)
-        Group {
-            if let style {
-                text
-                    .font(Font(style.font(size: size, weight: weight)).monospacedDigit())
-                    .underline(style.isUnderlined)
-                    .strikethrough(style.isStruckThrough)
-                    .foregroundStyle(color(style.color))
-            } else {
-                text
-                    .font(.system(size: size, weight: Font.Weight(weight), design: design).monospacedDigit())
-                    .foregroundStyle(automatic)
-            }
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(limit == nil ? 0.6 : 0.05)
-        // As the widget sets it, it shrinks to its room; set or moved in Customize, it is as large
-        // as set — up to its limit, where it has one.
-        .fixedSize(horizontal: limit == nil && (style != nil || offset != .zero || reportsFrame), vertical: false)
-        .reportsProgressPart(part, if: reportsFrame)
-        .frame(maxWidth: limit)
-        .offset(x: offset.x, y: offset.y)
-    }
-
-    private func color(_ color: TextStyle.TextColor) -> AnyShapeStyle {
-        switch color {
-        case .automatic: automatic
-        case .custom(let rgb): AnyShapeStyle(rgb.color)
-        case .artwork: AnyShapeStyle(model?.media.artworkColor.map { Color($0) } ?? .islandAccent)
-        }
-    }
-}
-
-private extension Font.Weight {
-    init(_ weight: NSFont.Weight) {
-        switch weight {
-        case .regular: self = .regular
-        case .semibold: self = .semibold
-        case .bold: self = .bold
-        default: self = .medium
         }
     }
 }

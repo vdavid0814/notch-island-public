@@ -3,7 +3,7 @@ import Testing
 @testable import NotchIslandKit
 
 /// Dragged and resized parts land on whole points: their edges and their sizes, whatever the
-/// fractions they started from or the lines they hold to.
+/// fractions they started from or the edges they hold to; centres are exactly on the centres they hold to.
 @Suite struct WholePointTests {
     private static func isWhole(_ value: CGFloat) -> Bool { value == value.rounded() }
 
@@ -12,9 +12,23 @@ import Testing
                                others: [CGRect(x: 80.7, y: 5.25, width: 30, height: 30)], bounds: CGSize(width: 300, height: 140))
         for step in stride(from: 0.0, through: 120.0, by: 3.7) {
             drag.move(by: CGSize(width: step, height: step / 3))
-            #expect(Self.isWhole(drag.frame.minX))
-            #expect(Self.isWhole(drag.frame.minY))
+            #expect(Self.isWhole(drag.frame.minX) || drag.stuckX?.feature == .centre && abs(drag.frame.midX - drag.stuckX!.line) < 0.001)
+            #expect(Self.isWhole(drag.frame.minY) || drag.stuckY?.feature == .centre && abs(drag.frame.midY - drag.stuckY!.line) < 0.001)
         }
+    }
+
+    /// A low capsule beside a round button, both where the layout has them to a fraction: on one middle, not a point off.
+    @Test func aCentreIsExactlyOnAnother() {
+        let round = CGRect(x: 60, y: 101.4, width: 27, height: 27), own = CGSize(width: 34, height: 19.6)
+        var drag = ElementDrag(id: .nextButton, base: CGRect(x: 100, y: 90, width: 34, height: 20), start: .zero, others: [EditedParts.whole(round)],
+                               size: own, centres: [CGPoint(x: round.midX, y: round.midY)], bounds: CGSize(width: 300, height: 140))
+        #expect(drag.move(by: CGSize(width: 0, height: 0.3)) == .none)
+        #expect(drag.move(by: CGSize(width: 0, height: 15)) == .snapped)
+        #expect(abs(drag.frame.minY + own.height / 2 - round.midY) < 0.001 && drag.nearCentres().y == [round.midY])
+        // Held there, and on whole points again once it lets go.
+        #expect(drag.move(by: CGSize(width: 0, height: 17)) == .none)
+        drag.move(by: CGSize(width: 0, height: 23))
+        #expect(Self.isWhole(drag.frame.minY))
     }
 
     @Test func aResizedPartIsAWholeSize() {
@@ -51,5 +65,23 @@ import Testing
         #expect(WidgetElementEditor.nextLine(from: 55, length: 20, direction: -1, lines: [53, 55]) == 2)
         // Nothing within reach: a point.
         #expect(WidgetElementEditor.nextLine(from: 50, length: 20, direction: 1, lines: [200]) == 1)
+    }
+
+    /// A press that slips by a pixel moves nothing, though a line is within half a point.
+    @Test func aSlipMovesNothing() {
+        let base = CGRect(x: 60, y: 40, width: 27, height: 27)
+        for slip in stride(from: CGFloat(-0.45), through: 0.45, by: 0.1) {
+            var drag = ElementDrag(id: .playbackButtons, base: base, start: .zero, others: [CGRect(x: 120, y: 30, width: 20, height: 20)], size: base.size,
+                                   centres: [CGPoint(x: 130, y: base.midY + 0.5)], bounds: CGSize(width: 300, height: 140), margins: CGRect(x: 60.4, y: 11, width: 200, height: 110))
+            #expect(drag.move(by: CGSize(width: slip, height: slip)) == .none && drag.offset == .zero, "\(slip)")
+        }
+    }
+
+    /// The arrow keys stop on a centre at a half point too.
+    @Test @MainActor func anArrowKeyReachesACentre() {
+        // At 57, 19 tall (its middle on 66.5), another's middle on 66.
+        #expect(WidgetElementEditor.nextLine(from: 57, length: 19, direction: -1, lines: [], middle: 66.5, centres: [66]) == 0.5)
+        #expect(WidgetElementEditor.nextLine(from: 57, length: 19, direction: 1, lines: [], middle: 66.5, centres: [66]) == 1)
+        #expect(WidgetElementEditor.nextLine(from: 57, length: 19, direction: 1, lines: [80], middle: 66.5, centres: [70]) == 3.5)
     }
 }

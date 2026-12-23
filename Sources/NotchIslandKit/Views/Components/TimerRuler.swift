@@ -19,6 +19,9 @@ struct TimerRuler: View {
     /// While a timer runs the ruler shows the remaining minutes and cannot be moved.
     var isEditable = true
     var showsLabels = true
+    /// Its ticks go on, faint, before the first value and past the last: with a short time set, half of a long ruler
+    /// was empty.
+    var isEndless = false
     var tint: Color = Self.tint
     /// The ticks' ends (`RulerLook.ends`).
     var ends: ButtonLook.Corners = .round
@@ -44,6 +47,7 @@ struct TimerRuler: View {
         unitName: RulerUnitName? = nil,
         isEditable: Bool = true,
         showsLabels: Bool = true,
+        isEndless: Bool = false,
         tint: Color = Self.tint,
         ends: ButtonLook.Corners = .round,
         onInteraction: @escaping (Bool) -> Void = { _ in },
@@ -58,6 +62,7 @@ struct TimerRuler: View {
         self.unitName = unitName
         self.isEditable = isEditable
         self.showsLabels = showsLabels
+        self.isEndless = isEndless
         self.tint = tint
         self.ends = ends
         self.onInteraction = onInteraction
@@ -70,7 +75,7 @@ struct TimerRuler: View {
             // A new scale per unit, at once (one fading in left the ruler blank a moment, its
             // numbers out of step with the time's), while the marker below stays put.
             RestingRulerTrack(minutes: $minutes, range: range, minimum: minimum, isEditable: isEditable,
-                              showsLabels: showsLabels, tint: tint, ends: ends, isAwake: isAwake, onInteraction: onInteraction)
+                              showsLabels: showsLabels, isEndless: isEndless, tint: tint, ends: ends, isAwake: isAwake, onInteraction: onInteraction)
                 // … and per range of it: minutes run to 59 with Set hours on and to 120 without, and
                 // the scale is made anew when that changes, never the longer one kept.
                 .id("\(unit)-\(range.lowerBound)-\(range.upperBound)")
@@ -88,22 +93,20 @@ struct TimerRuler: View {
     /// (changing in place), tappable to move on to the next unit.
     private var marker: some View {
         Image(systemName: "arrowtriangle.up.fill")
-            .font(.system(size: unitName == nil ? markerSize : markerSize * 0.78))
+            .font(.system(size: markerSize))
             .foregroundStyle(tint)
-            .overlay(alignment: .leading) {
+            .frame(maxWidth: .infinity)
+            .overlay {
                 if let unitName {
-                    unitName.label(unit.shortTitle, size: markerSize, tint: tint)
+                    unitName.label(unit.shortTitle, markerSize: markerSize, tint: tint)
                         .transaction { $0.animation = nil }
-                        .offset(x: markerSize * 1.1)
                 }
             }
-            .frame(maxWidth: .infinity)
             .contentShape(.rect)
             .onTapGesture { nextUnit?() }
             .help(nextUnit == nil ? "" : "Next unit")
             .accessibilityHidden(nextUnit == nil)
     }
-
 }
 
 /// The ruler to assistive apps: one element, its value read here and not in the ruler's body (it
@@ -135,65 +138,27 @@ private struct RulerAccessibility: ViewModifier {
     }
 }
 
-/// The unit's name beside the ruler's marker ("min", "sec", "hr") as its text style sets it: its
-/// type (rounded where the style leaves the typeface at Default), its colour (the ruler's where
-/// Automatic), its box (a width and height of its own, the letters shrunk to fit), and moved by
-/// `offset`. With `reportsFrame` it tells Customize's panel where it is drawn (`RulerUnitFrameKey`).
+/// The unit's name beside the ruler's marker ("min", "sec", "hr"): a text as every other is
+/// (`InnerText`), in the ruler's colour and rounded as its numbers where its style leaves them to it,
+/// moved by `offset`.
 struct RulerUnitName: Equatable {
     var style: TextStyle = .plain
     var offset: ElementOffset = .zero
-    /// The colour where the style's is Automatic; nil: the ruler's.
-    var color: Color?
-    var reportsFrame = false
 
-    /// Its own size beside a marker `markerSize` large.
-    static func points(markerSize: CGFloat) -> CGFloat { markerSize }
+    /// The longest of them: in a box, every one is as large as it fits.
+    private static let widest = TimerUnit.allCases.map(\.shortTitle).max { $0.count < $1.count }
 
-    /// Medium: Bold makes it bold.
-    static let weight = NSFont.Weight.medium
-
-    func label(_ text: String, size: CGFloat, tint: Color) -> some View {
-        var style = style
-        if style.design == .standard { style.design = .rounded }
-        let font = style.font(size: Self.points(markerSize: size), weight: Self.weight)
-        let fill: Color = switch style.color {
-        case .custom(let rgb): rgb.color
-        default: color ?? tint
-        }
-        return Group {
-            if let box = style.box {
-                Text(text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.3)
-                    .frame(width: CGFloat(box.width), height: CGFloat(box.height), alignment: style.alignment.frameAlignment)
-            } else {
-                Text(text).fixedSize()
-            }
-        }
-        .font(Font(font))
-        .underline(style.isUnderlined)
-        .strikethrough(style.isStruckThrough)
-        .foregroundStyle(fill)
-        .background {
-            if reportsFrame {
-                GeometryReader { proxy in
-                    Color.clear.preference(key: RulerUnitFrameKey.self, value: proxy.frame(in: .named(RulerUnitFrameKey.space)))
-                }
-            }
-        }
-        .offset(x: offset.x, y: offset.y)
+    /// As the ruler sets it beside a marker `markerSize` large: as large as its numbers (`Tick.labelFont`), on a
+    /// short ruler a little smaller; medium, so Bold makes it bolder.
+    private static func slot(markerSize: CGFloat) -> TextSlot {
+        TextSlot(size: markerSize < 9 ? 9 : 10, least: 6, weight: .medium, design: .rounded, tone: .accent, widest: widest)
     }
-}
 
-/// Where the unit's name is drawn, in `space` (Customize's panel for the ruler).
-struct RulerUnitFrameKey: PreferenceKey {
-    static let space = "rulerParts"
-
-    static var defaultValue: CGRect { .zero }
-
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        if next != .zero { value = next }
+    /// The name from the middle of the marker's row: past the triangle, standing on the triangle's own base.
+    func label(_ text: String, markerSize: CGFloat, tint: Color) -> some View {
+        let slot = Self.slot(markerSize: markerSize), band = LayoutKit.band(slot.size)
+        let room = CGRect(x: markerSize * 0.55 + 3, y: markerSize * 0.42 - band, width: 60, height: band)
+        return InnerText(part: .innerText(.rulerUnit, room, slot, style: style, offset: offset), text: text, tint: tint)
     }
 }
 
@@ -209,6 +174,11 @@ enum Tick {
     nonisolated static let minorInset: CGFloat = 3
     /// Between the label line and the ticks.
     nonisolated static let labelGap: CGFloat = 3
+
+    /// Full up to the value, dimmed past it, and only just seen outside its scale.
+    nonisolated static func opacity(_ minute: Int, value: Int, in range: ClosedRange<Int>) -> Double {
+        range.contains(minute) ? minute > value ? 0.35 : 1 : 0.15
+    }
 }
 
 /// A fifth minute's number over its tick.
@@ -235,6 +205,7 @@ private struct RestingRulerTrack: View {
     let minimum: Int
     let isEditable: Bool
     let showsLabels: Bool
+    let isEndless: Bool
     let tint: Color
     let ends: ButtonLook.Corners
     let isAwake: Bool
@@ -248,13 +219,13 @@ private struct RestingRulerTrack: View {
         ZStack {
             if live {
                 LiveRulerTrack(minutes: $minutes, range: range, minimum: minimum, isEditable: isEditable,
-                               showsLabels: showsLabels, tint: tint, ends: ends) { interacting in
+                               showsLabels: showsLabels, isEndless: isEndless, tint: tint, ends: ends) { interacting in
                     isInteracting = interacting
                     onInteraction(interacting)
                 }
             } else {
                 RulerPicture(value: min(max(minutes, max(range.lowerBound, minimum)), range.upperBound),
-                             range: range, showsLabels: showsLabels, tint: tint, ends: ends)
+                             range: range, showsLabels: showsLabels, isEndless: isEndless, tint: tint, ends: ends)
             }
         }
         .onHover { isHovered = $0 }
@@ -269,6 +240,7 @@ private struct LiveRulerTrack: View {
     let minimum: Int
     let isEditable: Bool
     let showsLabels: Bool
+    let isEndless: Bool
     let tint: Color
     let ends: ButtonLook.Corners
     let onInteraction: (Bool) -> Void
@@ -276,7 +248,7 @@ private struct LiveRulerTrack: View {
     var body: some View {
         RulerScale(value: minutes, range: range,
                    first: isEditable ? min(max(range.lowerBound, minimum), range.upperBound) : range.lowerBound,
-                   isEditable: isEditable, showsLabels: showsLabels, tint: tint, ends: ends) { value in
+                   isEditable: isEditable, showsLabels: showsLabels, isEndless: isEndless, tint: tint, ends: ends) { value in
             if value != minutes { minutes = value }
         } onInteraction: { interacting in
             onInteraction(interacting)
@@ -293,6 +265,7 @@ struct RulerPicture: View {
     let value: Int
     let range: ClosedRange<Int>
     let showsLabels: Bool
+    var isEndless = false
     let tint: Color
     var ends: ButtonLook.Corners = .round
 
@@ -301,13 +274,13 @@ struct RulerPicture: View {
             let spacing = TimerRuler.tickSpacing
             let centre = proxy.size.width / 2
             let reach = Int(ceil(centre / spacing)) + 1
-            let minutes = max(range.lowerBound, value - reach)...min(range.upperBound, value + reach)
+            let seen = value - reach...value + reach, minutes = seen.clamped(to: range)
             let columns = TickColumns(value: value, centre: centre, showsLabels: showsLabels)
             ZStack(alignment: .topLeading) {
-                ForEach(minutes, id: \.self) { minute in
+                ForEach(isEndless ? seen : minutes, id: \.self) { minute in
                     let rect = columns.capsule(minute, height: proxy.size.height)
                     RoundedRectangle(cornerRadius: ends.radius(height: Tick.width), style: .continuous)
-                        .fill(tint.opacity(minute > value ? 0.35 : 1))
+                        .fill(tint.opacity(Tick.opacity(minute, value: value, in: range)))
                         .frame(width: rect.width, height: rect.height)
                         .offset(x: rect.minX, y: rect.minY)
                 }

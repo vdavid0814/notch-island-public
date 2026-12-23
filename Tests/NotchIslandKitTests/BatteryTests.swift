@@ -721,7 +721,7 @@ private let t0: UInt32 = 1_790_000_000
         #expect(BatteryWidget.remaining(state(minutes: 192)) == "3h 12m left")
         #expect(BatteryWidget.remaining(state(minutes: 192), short: true) == "3h 12m")
         // Off the charger, before the system has an estimate: never blank.
-        #expect(BatteryWidget.remaining(state()) == "Calculating…")
-        #expect(BatteryWidget.remaining(state(), short: true) == "—")
+        #expect(BatteryWidget.remaining(state()) == "Calculating")
+        #expect(BatteryWidget.remaining(state(), short: true) == "Calculating")
     }
 }

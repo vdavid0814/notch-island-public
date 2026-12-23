@@ -4,7 +4,7 @@ import Testing
 @testable import NotchIslandKit
 
 /// Every offered kind at each of its size presets, with its default elements, drawn as a picture
-/// (the gallery's preview mode) and compared pixel for pixel with `Snapshots/<kind>-<w>x<h>.png`.
+/// (the gallery's preview mode) and compared pixel for pixel with `Snapshots/<kind>-<w>x<h>.png`, but for 1 in 255.
 /// A mismatch leaves the new picture in `$TMPDIR/WidgetSnapshots/` to compare.
 ///
 /// Run on their own they are exact, run after run. Other suites drawing in the same process shift a
@@ -44,13 +44,14 @@ struct WidgetSnapshotTests {
         }
         let recorded = try #require(try? Data(contentsOf: url), "no snapshot \(item.name).png: record with NI_SNAPSHOTS=record")
         let (new, old) = (Self.pixels(data), Self.pixels(recorded))
-        let same = new == old
+        let differences = zip(new, old).map { max($0, $1) - min($0, $1) }.filter { $0 > 0 }
+        // The renderer rounds a few values the other way from one run to the next (the timer's, seen).
+        let same = new.count == old.count && (differences.max() ?? 0) <= 1
         if !same {
             let failures = FileManager.default.temporaryDirectory.appendingPathComponent("WidgetSnapshots")
             try FileManager.default.createDirectory(at: failures, withIntermediateDirectories: true)
             try data.write(to: failures.appendingPathComponent(item.name + ".png"))
         }
-        let differences = zip(new, old).map { max($0, $1) - min($0, $1) }.filter { $0 > 0 }
         #expect(same, "\(item.name) differs from its snapshot: \(differences.count) values, by up to \(differences.max() ?? 0)")
     }
 

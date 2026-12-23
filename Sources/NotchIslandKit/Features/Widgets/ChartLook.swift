@@ -1,9 +1,10 @@
 import Foundation
 
-/// A graph of readings (Fan Control's temperature and speed) is set by the same look: its corners
-/// are its line's joins and the mark at the newest reading, its three colours the low, middle and
-/// high readings', with a range and a step of its own (`rangeMinimum`, `rangeMaximum`, `valueStep`:
-/// a value written every so many degrees or rpm, in place of the chart's percentages).
+/// A graph of readings (Fan Control's temperature and speed, System's loads) is set by the same look: its
+/// corners are its lines' joins and the marks at the newest readings, its three colours the low, middle and
+/// high readings' or its lines', with a range and a step of its own (`rangeMinimum`, `rangeMaximum`,
+/// `valueStep`: a value written every so many degrees or rpm, in place of the chart's percentages), and what
+/// its key says and where (`showsNames`, `time`, `keyPlace`: `GraphKey`).
 ///
 /// How a chart is drawn (`WidgetKindSpec.charts`), from Customize's inspector: its bars' corners,
 /// the colour of a bar by how far the battery has run down, and how often a percentage is written
@@ -25,6 +26,10 @@ nonisolated struct ChartLook: Sendable, Codable, Hashable {
     /// A graph's values written every this much (degrees Celsius, rpm), from its lowest up; 0:
     /// none; nil: the graph's own (the temperature's every 25 °C, the speed's at its middle).
     var valueStep: Double?
+    /// A graph's key names its lines (Fan Control's: slow to fast).
+    var showsNames = true
+    var time: Time = .glass
+    var keyPlace: KeyPlace = .below
 
     static let plain = ChartLook()
 
@@ -56,9 +61,40 @@ nonisolated struct ChartLook: Sendable, Codable, Hashable {
         }
     }
 
+    /// How far back a graph reaches, in its key: a button to set that, on Liquid Glass or its letters alone.
+    nonisolated enum Time: String, Sendable, Codable, CaseIterable, Identifiable {
+        case glass, plain, none
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .glass: "Glass"
+            case .plain: "Text"
+            case .none: "Off"
+            }
+        }
+    }
+
+    /// Where a graph's key is.
+    nonisolated enum KeyPlace: String, Sendable, Codable, CaseIterable, Identifiable {
+        case below, above
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .below: "Below"
+            case .above: "Above"
+            }
+        }
+    }
+
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case corners, lowColor, mediumColor, highColor, percentStep, rangeMinimum, rangeMaximum, valueStep }
+    private enum CodingKeys: String, CodingKey {
+        case corners, lowColor, mediumColor, highColor, percentStep, rangeMinimum, rangeMaximum, valueStep, showsNames, time, keyPlace
+    }
 
     // Field by field: one this build cannot read keeps its default.
     init(from decoder: any Decoder) throws {
@@ -71,7 +107,13 @@ nonisolated struct ChartLook: Sendable, Codable, Hashable {
         rangeMinimum = (try? c.decodeIfPresent(Double.self, forKey: .rangeMinimum)).flatMap { $0 }
         rangeMaximum = (try? c.decodeIfPresent(Double.self, forKey: .rangeMaximum)).flatMap { $0 }
         valueStep = (try? c.decodeIfPresent(Double.self, forKey: .valueStep)).flatMap { $0 }
+        showsNames = (try? c.decodeIfPresent(Bool.self, forKey: .showsNames)).flatMap { $0 } ?? true
+        time = (try? c.decodeIfPresent(Time.self, forKey: .time)).flatMap { $0 } ?? .glass
+        keyPlace = (try? c.decodeIfPresent(KeyPlace.self, forKey: .keyPlace)).flatMap { $0 } ?? .below
     }
+
+    /// Its key says something; without one the plot has its room.
+    var hasKey: Bool { showsNames || time != .none }
 
     /// A step not offered is the chart's own.
     mutating func sanitize() {

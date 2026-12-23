@@ -8,7 +8,8 @@ struct HomePage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        WidgetBoardView(board: model.boards.store(for: page).board, page: page)
+        // (Photographed for Settings: a board of the picture's own, nothing of the user's.)
+        WidgetBoardView(board: model.isPictureScene ? .pictured : model.boards.store(for: page).board, page: page)
             .islandMenu { [model, page] in
                 IslandMenuItem("Customize Island", systemImage: "square.grid.3x2") {
                     model.studio.showPage(page)

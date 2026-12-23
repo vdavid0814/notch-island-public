@@ -8,10 +8,7 @@ import SwiftUI
 /// opens, once an opening.
 struct CameraWidget: View {
     let widget: IslandWidget
-    /// The widget's inside, and its whole size (padding included) with its corners.
-    let size: CGSize
-    let outer: CGSize
-    let corners: RectangleCornerRadii
+    let room: WidgetRoom
 
     @Environment(AppModel.self) private var model
     @Environment(\.isWidgetPreview) private var isPreview
@@ -26,7 +23,7 @@ struct CameraWidget: View {
 
     var body: some View {
         ZStack {
-            ControlWidget(control: .camera, widget: widget, size: size)
+            ControlWidget(control: .camera, widget: widget, room: room)
                 .opacity(showsLive ? 0 : 1)
                 .allowsHitTesting(!showsLive)
             if showsLive {
@@ -44,25 +41,45 @@ struct CameraWidget: View {
         }
     }
 
-    /// The picture over the whole widget, Off in one top corner and the green button in the other.
+    /// The picture over the whole widget, with its two lights.
     private var live: some View {
-        let shape = UnevenRoundedRectangle(cornerRadii: corners, style: .continuous)
-        let light = CameraLight.size(for: outer)
-        let inset = max(6, min(corners.topLeading, corners.topTrailing) * 0.45).rounded()
+        let outer = room.outer
         return CameraPreview(layer: model.camera.previewLayer)
             .frame(width: outer.width, height: outer.height)
-            .clipShape(shape)
-            .overlay(alignment: .topLeading) {
-                CameraLight(kind: .close, diameter: light) { model.camera.turnOff() }
-                    .help("Turn the camera off")
-                    .padding(inset)
+            .clipShape(UnevenRoundedRectangle(cornerRadii: room.corners, style: .continuous))
+            .overlay {
+                CameraLights(room: room, isRound: WidgetMetrics.isRound(widget)) { model.camera.turnOff() } enlarge: { model.showCamera(.camera) }
             }
-            .overlay(alignment: .topTrailing) {
-                CameraLight(kind: .enlarge, diameter: light) { model.showCamera(.camera) }
-                    .help("Make the camera larger")
-                    .padding(inset)
-            }
-            .frame(width: size.width, height: size.height)
+            .frame(width: room.width, height: room.height)
+    }
+}
+
+/// Off and the green button over the picture: in its top corners, concentric with them (on one row, in
+/// the middle of its round ends); on one cell side by side, as a window has them.
+struct CameraLights: View {
+    let room: WidgetRoom
+    let isRound: Bool
+    let turnOff: () -> Void
+    let enlarge: () -> Void
+
+    var body: some View {
+        let outer = room.outer
+        let light = isRound ? 12 : CameraLight.size(for: outer)
+        HStack(spacing: 4) {
+            CameraLight(kind: .close, diameter: light, action: turnOff)
+                .help("Turn the camera off")
+                .padding(.leading, isRound ? 0 : inset(room.corners.topLeading, light))
+            if !isRound { Spacer(minLength: 0) }
+            CameraLight(kind: .enlarge, diameter: light, action: enlarge)
+                .help("Make the camera larger")
+                .padding(.trailing, isRound ? 0 : inset(room.corners.topTrailing, light))
+        }
+        .padding(.top, isRound ? 6 : inset(room.corners.topLeading, light))
+        .frame(width: outer.width, height: outer.height, alignment: .top)
+    }
+
+    private func inset(_ radius: CGFloat, _ light: CGFloat) -> CGFloat {
+        ConcentricGeometry.cornerInset(radius: radius, part: light, padding: 0, closest: 8)
     }
 }
 

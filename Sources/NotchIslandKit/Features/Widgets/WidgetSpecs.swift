@@ -46,7 +46,7 @@ nonisolated enum WidgetSpecs {
             elements: [
                 ElementSpec(.controlButton, "Button", symbol: "record.circle", isRequired: true),
                 ElementSpec(.controlName, "Name", symbol: "textformat"),
-                ElementSpec(.controlStatus, "Recording or not", symbol: "power"),
+                ElementSpec(.controlStatus, "Off or how long", symbol: "power"),
             ],
             movable: [.controlButton, .controlName, .controlStatus],
             texts: [.controlName, .controlStatus],
@@ -102,27 +102,29 @@ nonisolated enum WidgetSpecs {
     /// Siri's own gradient (its glyph is drawn in it, `ControlWidget`).
     static let siri: [IslandTheme.RGB] = [.rgb(0.36, 0.62, 1.0), .rgb(0.86, 0.3, 0.95)]
 
-    /// A control as Wi-Fi is: the button always drawn, its name and its state switchable, all three
+    /// A control as Wi-Fi is: the button always drawn, its name and (where it has one) its state switchable, all
     /// moved and styled in Customize. Offered where it works on this Mac.
     private static func control(_ control: SystemControl, _ summary: String, _ colors: [IslandTheme.RGB]) -> WidgetKindSpec {
-        WidgetKindSpec(
+        // An action has no state to switch on.
+        let state = WidgetControl.system(control).hasState
+            ? [ElementSpec(.controlStatus, control == .soundOutput ? "Device" : "On or Off", symbol: control == .soundOutput ? "hifispeaker" : "power")] : []
+        return WidgetKindSpec(
             title: control.title, summary: summary, symbol: control.symbol(on: true), iconColors: colors, category: .controls,
             minimumSize: GridSize(width: 1, height: 1), defaultSize: GridSize(width: 2, height: 1),
             maximumSize: GridSize(width: 4, height: 2),
             elements: [
                 ElementSpec(.controlButton, "Button", symbol: control.symbol(on: true), isRequired: true),
                 ElementSpec(.controlName, "Name", symbol: "textformat"),
-                ElementSpec(.controlStatus, control.isAction ? "What it does" : "On or Off", symbol: "power"),
-            ],
-            movable: [.controlButton, .controlName, .controlStatus],
-            texts: [.controlName, .controlStatus],
+            ] + state,
+            movable: [.controlButton, .controlName] + state.map(\.id),
+            texts: [.controlName] + state.map(\.id),
             buttons: [.controlButton],
             isAvailable: { ExtendedControls.isAvailable(control) }
         )
     }
 
-    /// A level as Volume is: the slider always drawn, its symbol and value switchable; the symbol a
-    /// button, the value a text and the slider a line in Customize.
+    /// A level as Volume is: the slider always drawn, its symbol, name and value switchable; the symbol a
+    /// button, the name and the value texts and the slider a line in Customize.
     private static func level(_ title: String, _ summary: String, symbol: String, colors: [IslandTheme.RGB],
                               category: WidgetCategory) -> WidgetKindSpec {
         WidgetKindSpec(
@@ -131,12 +133,14 @@ nonisolated enum WidgetSpecs {
             maximumSize: GridSize(width: 12, height: 2),
             elements: [
                 ElementSpec(.levelIcon, "Symbol", symbol: "speaker.wave.2"),
+                ElementSpec(.levelName, "Name", symbol: "textformat"),
                 ElementSpec(.levelValue, "Value", symbol: "number"),
                 ElementSpec(.levelSlider, "Slider", symbol: "slider.horizontal.3", isRequired: true),
             ],
-            movable: [.levelIcon, .levelSlider, .levelValue],
-            texts: [.levelValue],
+            movable: [.levelIcon, .levelName, .levelSlider, .levelValue],
+            texts: [.levelName, .levelValue],
             buttons: [.levelIcon],
+            standardLooks: [.levelIcon: .plain],
             progressBars: [.levelSlider]
         )
     }
@@ -151,10 +155,11 @@ nonisolated enum WidgetSpecs {
             iconColors: [.rgb(1.0, 0.4, 0.36), .rgb(0.95, 0.2, 0.22)], category: .time,
             minimumSize: GridSize(width: 2, height: 1), defaultSize: GridSize(width: 3, height: 1),
             maximumSize: GridSize(width: 6, height: 3),
-            elements: readout,
-            movable: [.symbol, .value, .label],
-            texts: [.value, .label],
+            elements: readout(detail: "Day and time difference"),
+            movable: [.symbol, .value, .label, .detail],
+            texts: [.value, .label, .detail],
             buttons: [.symbol],
+            standardLooks: [.symbol: .plain],
             settings: [.timeZone, .label]
         ),
         // Its copies, each a text and a symbol of its own: the texts set as Now Playing's are, the
@@ -165,10 +170,11 @@ nonisolated enum WidgetSpecs {
             minimumSize: GridSize(width: 3, height: 1), defaultSize: GridSize(width: 4, height: 2),
             maximumSize: GridSize(width: 12, height: 3),
             elements: [ElementSpec(.clipSymbols, "Symbols", symbol: "doc.on.doc")]
-                + WidgetConfig.countRange.map { ElementSpec(.clipText($0), "Copy \($0)", symbol: "doc.plaintext", isRequired: true) },
-            movable: WidgetConfig.countRange.flatMap { [ElementID.clipSymbol($0), .clipText($0)] },
-            texts: WidgetConfig.countRange.map { .clipText($0) },
-            buttons: WidgetConfig.countRange.map { .clipSymbol($0) },
+                + ClipboardLayout.rows.map { ElementSpec(.clipText($0), "Copy \($0)", symbol: "doc.plaintext", isRequired: true) },
+            movable: ClipboardLayout.rows.flatMap { [ElementID.clipSymbol($0), .clipText($0)] },
+            texts: ClipboardLayout.rows.map { .clipText($0) },
+            buttons: ClipboardLayout.rows.map { .clipSymbol($0) },
+            standardLooks: Dictionary(uniqueKeysWithValues: ClipboardLayout.rows.map { (.clipSymbol($0), .plain) }),
             settings: [.count, .symbols]
         ),
         // A ring (about square) or the battery (wide), the percentage and the time left.
@@ -186,10 +192,11 @@ nonisolated enum WidgetSpecs {
             movable: [.batteryGlyph, .batteryRing, .percentage, .timeRemaining],
             texts: [.percentage, .timeRemaining],
             buttons: [.batteryRing],
+            standardLooks: [.batteryRing: .plain],
             rings: [.batteryRing],
             isAvailable: { BatteryAvailability.hasBattery }
         ),
-        // A chart: the day's charge, the level and the day over it.
+        // A chart: the day's charge, its title, the level and the day over it.
         .batteryChart: WidgetKindSpec(
             title: "Battery Chart", summary: "Today's charge level, like the iPhone's battery chart.", symbol: "chart.bar.fill",
             iconColors: green, category: .battery,
@@ -197,11 +204,12 @@ nonisolated enum WidgetSpecs {
             maximumSize: GridSize(width: 12, height: 3),
             elements: [
                 ElementSpec(.chart, "Chart", symbol: "chart.bar", isRequired: true),
+                ElementSpec(.chartTitle, "Title", symbol: "textformat"),
                 ElementSpec(.value, "Level", symbol: "number"),
-                ElementSpec(.label, "Caption", symbol: "textformat"),
+                ElementSpec(.label, "Day", symbol: "calendar"),
             ],
-            movable: [.value, .label, .chart],
-            texts: [.value, .label],
+            movable: [.chartTitle, .value, .label, .chart],
+            texts: [.chartTitle, .value, .label],
             charts: [.chart],
             isAvailable: { BatteryAvailability.hasBattery }
         ),
@@ -209,53 +217,59 @@ nonisolated enum WidgetSpecs {
 
     /// The battery's and the Mac's figures, each a readout as World Clock is.
     private static let readouts: [IslandWidgetKind: WidgetKindSpec] = [
-        .batteryTime: figure("Battery Time", "Time left on the battery, or until it is charged.", symbol: "hourglass"),
-        .batteryHealth: figure("Battery Health", "The battery's maximum capacity and condition.", symbol: "heart.fill"),
+        .batteryTime: figure("Battery Time", "Time left on the battery, or until it is charged.", symbol: "hourglass", detail: "Charge level"),
+        .batteryHealth: figure("Battery Health", "The battery's maximum capacity and condition.", symbol: "heart.fill", detail: "Condition",
+                               hasBar: true),
         .batteryCycles: figure("Charge Cycles", "How many charge cycles the battery has been through.",
-                               symbol: "arrow.triangle.2.circlepath"),
-        .batteryPower: figure("Power", "What the Mac draws, or what the charger gives it.", symbol: "bolt.fill"),
-        .batteryTemperature: figure("Temperature", "How warm the battery is.", symbol: "thermometer.medium",
+                               symbol: "arrow.triangle.2.circlepath", detail: "Rated cycles", hasBar: true),
+        .batteryPower: figure("Power", "What the Mac draws, or what the charger gives it.", symbol: "bolt.fill", detail: "Where it comes from"),
+        .batteryTemperature: figure("Temperature", "How warm the battery is.", symbol: "thermometer.medium", detail: "Normal or warm",
                                     isAvailable: { BatteryAvailability.hasTemperature }),
-        .charger: figure("Charger", "The charger's power and whether it is charging.", symbol: "powerplug.fill"),
-        .batteryLastCharge: figure("Last Charge", "The level the battery was last charged to, and when.",
-                                   symbol: "battery.100percent.bolt"),
-        .uptime: systemReading("Uptime", "How long since the Mac started, and how warm it runs.", symbol: "clock.arrow.circlepath"),
-        .diskSpace: systemReading("Disk Space", "Free space on the startup disk.", symbol: "internaldrive.fill"),
-        .memory: systemReading("Memory", "How much memory is in use, as Activity Monitor counts it.", symbol: "memorychip"),
+        .charger: figure("Charger", "The charger's power and whether it is charging.", symbol: "powerplug.fill", detail: "Charging or not"),
+        .batteryLastCharge: figure("Last Charge", "When the battery was last charged, and to what level.",
+                                   symbol: "battery.100percent.bolt", detail: "Day and level"),
+        .uptime: systemReading("Uptime", "How long since the Mac started, and how warm it runs.", symbol: "clock.arrow.circlepath",
+                               detail: "How warm it runs"),
+        .diskSpace: systemReading("Disk Space", "Free space on the startup disk.", symbol: "internaldrive.fill", detail: "Size of the disk",
+                                  hasBar: true),
+        .memory: systemReading("Memory", "How much memory is in use, as Activity Monitor counts it.", symbol: "memorychip",
+                               detail: "Memory in all", hasBar: true),
         .chipTemperature: systemReading("Chip Temperature", "How warm the chip runs: its cores on average, and the hottest.",
-                                        symbol: "thermometer.medium", isAvailable: { ChipSensors.isAvailable }),
+                                        symbol: "thermometer.medium", detail: "Hottest core", isAvailable: { ChipSensors.isAvailable }),
     ]
 
     private static let mint: [IslandTheme.RGB] = [.rgb(0.36, 0.85, 0.62), .rgb(0.1, 0.62, 0.45)]
 
-    /// A readout's parts: the value and the caption texts, the symbol a button, each moved and
-    /// styled in Customize.
+    /// A readout's parts: the value, the caption and the second fact (`detail` names it) texts, the symbol a button, the
+    /// share of a whole a bar; each moved and styled in Customize.
     private static func reading(_ title: String, _ summary: String, symbol: String, colors: [IslandTheme.RGB],
                                 category: WidgetCategory, sizes: (minimum: GridSize, standard: GridSize, maximum: GridSize),
-                                isAvailable: @escaping @Sendable () -> Bool = { true }) -> WidgetKindSpec {
+                                detail: String, hasBar: Bool, isAvailable: @escaping @Sendable () -> Bool) -> WidgetKindSpec {
         WidgetKindSpec(
             title: title, summary: summary, symbol: symbol, iconColors: colors, category: category,
             minimumSize: sizes.minimum, defaultSize: sizes.standard, maximumSize: sizes.maximum,
-            elements: readout,
-            movable: [.symbol, .value, .label],
-            texts: [.value, .label],
+            elements: readout(detail: detail, hasBar: hasBar),
+            movable: [.symbol, .value, .label, .detail] + (hasBar ? [.levelSlider] : []),
+            texts: [.value, .label, .detail],
             buttons: [.symbol],
+            standardLooks: [.symbol: .plain],
+            progressBars: hasBar ? [.levelSlider] : [],
             isAvailable: isAvailable
         )
     }
 
-    private static func figure(_ title: String, _ summary: String, symbol: String,
+    private static func figure(_ title: String, _ summary: String, symbol: String, detail: String, hasBar: Bool = false,
                                isAvailable: @escaping @Sendable () -> Bool = { BatteryAvailability.hasBattery }) -> WidgetKindSpec {
         reading(title, summary, symbol: symbol, colors: green, category: .battery,
                 sizes: (GridSize(width: 2, height: 1), GridSize(width: 2, height: 1), GridSize(width: 4, height: 2)),
-                isAvailable: isAvailable)
+                detail: detail, hasBar: hasBar, isAvailable: isAvailable)
     }
 
-    private static func systemReading(_ title: String, _ summary: String, symbol: String,
+    private static func systemReading(_ title: String, _ summary: String, symbol: String, detail: String, hasBar: Bool = false,
                                       isAvailable: @escaping @Sendable () -> Bool = { true }) -> WidgetKindSpec {
         reading(title, summary, symbol: symbol, colors: mint, category: .system,
                 sizes: (GridSize(width: 2, height: 1), GridSize(width: 3, height: 1), GridSize(width: 6, height: 3)),
-                isAvailable: isAvailable)
+                detail: detail, hasBar: hasBar, isAvailable: isAvailable)
     }
 
     /// The next bases, each with its first widget: a ruler, a row of files, a dial, a grid of days
@@ -279,7 +293,7 @@ nonisolated enum WidgetSpecs {
             movable: [.ruler, .readout, .timerActions, .addMinute, .timerCancel],
             texts: [.readout],
             buttons: [.timerActions, .addMinute, .timerCancel],
-            trailingTexts: [.readout],
+            standardLooks: [.timerActions: .wideGlass],
             innerTexts: [.rulerUnit],
             rulers: [.ruler]
         ),
@@ -297,9 +311,10 @@ nonisolated enum WidgetSpecs {
             movable: [.previews, .shelfTray, .shelfCount, .shelfAirDrop, .shelfClear],
             texts: [.shelfCount],
             buttons: [.shelfTray, .shelfAirDrop, .shelfClear],
+            standardLooks: [.shelfTray: .plain],
             settings: [.files]
         ),
-        // A dial: the hour and minute hands, the seconds hand switched on, a caption under it.
+        // A dial: the hour and minute hands, the seconds hand switched on; the time in figures beside it, a caption.
         .analogClock: WidgetKindSpec(
             title: "Clock Face", summary: "An analog clock, here or in another city.", symbol: "clock",
             iconColors: [.rgb(1.0, 0.4, 0.36), .rgb(0.95, 0.2, 0.22)], category: .time,
@@ -307,15 +322,17 @@ nonisolated enum WidgetSpecs {
             maximumSize: GridSize(width: 4, height: 3),
             elements: [
                 ElementSpec(.face, "Clock face", symbol: "clock", isRequired: true),
+                ElementSpec(.readout, "Digital time", symbol: "textformat.123"),
                 ElementSpec(.secondsHand, "Seconds hand", symbol: "s.circle", defaultVisible: false),
                 ElementSpec(.label, "Caption", symbol: "textformat", defaultVisible: false),
             ],
-            movable: [.face, .label],
-            texts: [.label],
+            movable: [.face, .readout, .label],
+            texts: [.readout, .label],
             buttons: [.face],
+            standardLooks: [.face: .plain],
             settings: [.timeZone, .label]
         ),
-        // A grid of days: the month's name over them, today on a disc.
+        // A grid of days: the month's name over them, today on a disc; wider, today large beside them.
         .monthCalendar: WidgetKindSpec(
             title: "Calendar", summary: "This month at a glance.", symbol: "calendar",
             iconColors: [.rgb(1.0, 0.4, 0.36), .rgb(0.95, 0.2, 0.22)], category: .time,
@@ -325,9 +342,11 @@ nonisolated enum WidgetSpecs {
                 ElementSpec(.label, "Month", symbol: "textformat"),
                 ElementSpec(.monthGrid, "Days", symbol: "calendar"),
                 ElementSpec(.monthWeekdays, "Weekdays", symbol: "textformat.abc"),
+                ElementSpec(.todayWeekday, "Today's weekday", symbol: "character"),
+                ElementSpec(.todayNumber, "Today", symbol: "23.square"),
             ],
-            movable: [.label, .monthGrid],
-            texts: [.label],
+            movable: [.label, .monthGrid, .todayWeekday, .todayNumber],
+            texts: [.todayWeekday, .todayNumber, .label],
             innerTexts: [.monthDays],
             dayGrids: [.monthGrid]
         ),
@@ -393,12 +412,16 @@ nonisolated enum WidgetSpecs {
         ),
     ]
 
-    /// A readout's elements: the value always, its caption and symbol switchable.
-    private static let readout = [
-        ElementSpec(.value, "Value", symbol: "number", isRequired: true),
-        ElementSpec(.label, "Caption", symbol: "textformat"),
-        ElementSpec(.symbol, "Symbol", symbol: "star"),
-    ]
+    /// A readout's elements: the value always, the rest switchable. The second fact (`detail`) and the bar are not in one
+    /// saved before there were any: it stays as it is until they are switched on.
+    private static func readout(detail: String, hasBar: Bool = false) -> [ElementSpec] {
+        [
+            ElementSpec(.value, "Value", symbol: "number", isRequired: true),
+            ElementSpec(.label, "Caption", symbol: "textformat"),
+            ElementSpec(.symbol, "Symbol", symbol: "star"),
+            ElementSpec(.detail, detail, symbol: "text.append"),
+        ] + (hasBar ? [ElementSpec(.levelSlider, "Bar", symbol: "capsule.lefthalf.filled")] : [])
+    }
 
     /// The six base widgets but Wi-Fi and Volume (built above with their kin).
     private static let base: [IslandWidgetKind: WidgetKindSpec] = [
@@ -426,7 +449,8 @@ nonisolated enum WidgetSpecs {
             ],
             movable: [.readout, .resetButton, .stopwatchButton],
             texts: [.readout],
-            buttons: [.resetButton, .stopwatchButton]
+            buttons: [.resetButton, .stopwatchButton],
+            standardLooks: [.stopwatchButton: .wideGlass]
         ),
         .nowPlaying: WidgetKindSpec(
             title: "Now Playing", summary: "Artwork, track and playback controls for any player.", symbol: "play.circle.fill",
@@ -446,6 +470,10 @@ nonisolated enum WidgetSpecs {
                       .seekForwardButton],
             texts: [.trackInfo, .artist],
             buttons: [.seekBackButton, .previousButton, .playbackButtons, .nextButton, .seekForwardButton],
+            standardLooks: [.seekBackButton: .sideGlass, .previousButton: .sideGlass, .nextButton: .sideGlass, .seekForwardButton: .sideGlass],
+            standardTexts: [.trackInfo: TextStyle(color: .artwork), .artist: TextStyle(isBold: true)],
+            standardLines: [.progress: ProgressLook(fillColor: .artwork)],
+            standardImages: [.artwork: ImageLook(fit: .edges, opacity: 0.69)],
             progressBars: [.progress],
             innerTexts: [.elapsedTime, .remainingTime],
             images: [.artwork]
@@ -464,6 +492,7 @@ nonisolated enum WidgetSpecs {
                 ElementSpec(.gpuLoad, "Graphics", symbol: "display", defaultVisible: false),
                 ElementSpec(.memoryLoad, "Memory", symbol: "memorychip"),
                 ElementSpec(.statsGraph, "Graph", symbol: "chart.xyaxis.line"),
+                ElementSpec(.statsValues, "Values with Graph", symbol: "percent"),
                 ElementSpec(.statsDials, "Dials", symbol: "gauge.with.dots.needle.67percent", defaultVisible: false),
             ],
             movable: [.cpuLoad, .gpuLoad, .memoryLoad, .statsGraph],

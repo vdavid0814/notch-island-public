@@ -575,11 +575,13 @@ final class SettingsWindow: NSPanel {
         // AppKit, every event of a scroll (120 a second on a trackpad) hit-tested the whole page
         // through SwiftUI first (~a third of a scroll's main-thread time, measured).
         if event.type == .scrollWheel {
+            // Under an open menu of a button on the page, the page stands still (`PageHold`).
+            if PageHold.holds(self) { return }
             ScrollActivity.mark()
-            let target = scrollTarget(for: event)
-            swiped(event, over: target)
+            let isVertical = scrollAxis.isVertical(event), target = scrollTarget(for: event, isVertical: isVertical)
+            swiped(event, over: isVertical ? nil : target)
             if let target {
-                if coalescer.scroll(target, with: event) { return }
+                if isVertical, coalescer.scroll(target, with: event) { return }
                 target.scrollWheel(with: event)
                 return
             }
@@ -590,6 +592,7 @@ final class SettingsWindow: NSPanel {
     }
 
     private let coalescer = ScrollCoalescer()
+    private var scrollAxis = ScrollAxis()
     private var swipe = SwipeTracker()
 
     /// Two fingers sideways on the trackpad: back and forward where the user was in Settings
@@ -607,10 +610,9 @@ final class SettingsWindow: NSPanel {
     }
 
     /// The innermost scroll view under the event that can scroll its way; nil leaves it to AppKit.
-    private func scrollTarget(for event: NSEvent) -> NSScrollView? {
+    private func scrollTarget(for event: NSEvent, isVertical vertical: Bool) -> NSScrollView? {
         guard let root = contentView else { return nil }
         let point = event.locationInWindow
-        let vertical = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX)
         var found: NSScrollView?
         func visit(_ view: NSView) {
             guard !view.isHidden, view.alphaValue > 0 else { return }
@@ -683,6 +685,31 @@ private final class SettingsWindowRoot: NSView {
     static func hold(for seconds: TimeInterval) { last = max(last, CACurrentMediaTime() + seconds - 0.2) }
 }
 
+/// Which way two fingers scroll: the way they set out, until they lift and the page has come to rest. A finger is never moved
+/// exactly down: its few steps sideways went to a row under it (the gallery's pictures, `GalleryPages`) and turned that as the
+/// page scrolled.
+nonisolated struct ScrollAxis {
+    private var isVertical: Bool?
+    private var moved = CGSize.zero
+    /// So far (points) before the way is settled.
+    private static let settled: CGFloat = 4
+
+    @MainActor mutating func isVertical(_ event: NSEvent) -> Bool {
+        isVertical(CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY),
+                   begins: event.phase == .began || event.phase == .mayBegin, isWheel: event.phase.isEmpty && event.momentumPhase.isEmpty)
+    }
+
+    mutating func isVertical(_ delta: CGSize, begins: Bool, isWheel: Bool) -> Bool {
+        if isWheel { return abs(delta.height) >= abs(delta.width) }
+        if begins { (isVertical, moved) = (nil, .zero) }
+        if let isVertical { return isVertical }
+        moved = CGSize(width: moved.width + delta.width, height: moved.height + delta.height)
+        let way = abs(moved.height) >= abs(moved.width)
+        if max(abs(moved.width), abs(moved.height)) >= Self.settled { isVertical = way }
+        return way
+    }
+}
+
 /// A trackpad scroll of a Settings page, moved on the render server and handed to the scroll view
 /// once it stops.
 ///
@@ -723,12 +750,11 @@ private final class SettingsWindowRoot: NSView {
     private var ending: DispatchWorkItem?
     private var lastFlash: CFTimeInterval = 0
 
-    /// Takes a precise (trackpad) vertical scroll; false leaves it to AppKit.
+    /// Takes an event of a precise (trackpad) vertical scroll (`ScrollAxis`); false leaves it to AppKit.
     func scroll(_ target: NSScrollView, with event: NSEvent) -> Bool {
         let momentum = !event.momentumPhase.isEmpty
         if event.phase == .began || event.phase == .mayBegin { momentumSpent = false }
-        guard event.hasPreciseScrollingDeltas, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX),
-              NSStringFromClass(type(of: target)).contains("HostingScrollView"),
+        guard event.hasPreciseScrollingDeltas, NSStringFromClass(type(of: target)).contains("HostingScrollView"),
               let document = target.documentView, let layer = target.contentView.layer else {
             commit()
             return false

@@ -224,8 +224,7 @@ struct WidgetVersionsPanel: View {
     /// The version as it looks, as large as the panel allows, a little way in from its frame's
     /// corners (concentric with its own).
     private func preview(_ version: WidgetVersion) -> some View {
-        let geometry = WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(model.studioLayout), grid: model.editedWidgets.board.grid)
-        let size = geometry.laidSize(for: version.widget.frame)
+        let size = model.editedSize(of: version.widget)
         let inset = Self.previewInset
         let room = CGSize(width: WidgetVersionsMenu.width - 28 - 2 * inset, height: Self.previewMaxHeight - 2 * inset)
         let scale = min(room.width / max(size.width, 1), room.height / max(size.height, 1))
@@ -266,7 +265,8 @@ struct WidgetVersionsPanel: View {
 
     private func open(_ version: WidgetVersion) {
         withAnimation(.spring(duration: 0.4, bounce: 0.18)) {
-            model.editedWidgets.update(widget.id) { $0 = version.applied(to: $0) }
+            let room = model.editedRoom(of: widget)
+            model.editedWidgets.update(widget.id) { $0 = WidgetPlacement.rebased(version.applied(to: $0), in: room) }
         }
         close()
     }

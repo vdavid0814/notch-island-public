@@ -32,8 +32,9 @@ struct WidgetCustomizeView: View {
     @State private var versions = WidgetVersionStore()
 
     /// The side panels' width (the band along the bottom is as tall): room for the colour mixer,
-    /// a tenth under the sidebar's 340 of before.
-    static let panelWidth: CGFloat = 306
+    /// a tenth under the sidebar's 340 of before. Its inside divides into 2, 3, 4 and 6 whole segments: every bar of
+    /// choices ends on the same line.
+    static let panelWidth: CGFloat = 308
     /// The band along the top, about 60 % lower than the others.
     static let topBandRatio: CGFloat = 0.4
     /// Settings' own corners, as on the sidebar.
@@ -108,18 +109,8 @@ struct WidgetCustomizeView: View {
                             }
                             .scaleEffect(editorIn ? 1 : 0.94)
                             .opacity(editorIn ? 1 : 0)
-                        // A picked line's parts, or a picked button's symbol, placed and sized.
-                        Group {
-                            if let picked = editing.selected, widget.kind.spec.progressBars.contains(picked) {
-                                ProgressPartsPanel(widget: widget, editing: editing, id: picked)
-                            } else if let picked = editing.selected, widget.kind.spec.rulers.contains(picked) {
-                                RulerPartsPanel(widget: widget, editing: editing, id: picked)
-                            } else if let picked = editing.selected, let figure = widget.figure(picked) {
-                                FigurePanel(widget: widget, figure: figure)
-                            } else {
-                                ButtonSymbolPanel(widget: widget, editing: editing)
-                            }
-                        }
+                        // A picked line's parts, or a picked button's symbol, placed and sized; a text, short and long.
+                        CustomizeBand(widget: widget, editing: editing)
                             .frame(height: bottom)
                             .background(BlackBox(shape: box))
                             .tourAnchor(spot: .customizeBand)
@@ -127,8 +118,7 @@ struct WidgetCustomizeView: View {
                             .opacity(panelsIn ? 1 : 0)
                     }
                     .frame(width: middle)
-                    // Its pictures where their fit puts them, as the editor draws them.
-                    ElementInspector(widget: IslandWidgetView.resolved(widget, size: natural(of: widget)), editing: editing)
+                    ElementInspector(widget: widget, editing: editing)
                         .equatable()
                         .frame(width: Self.panelWidth)
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -159,12 +149,8 @@ struct WidgetCustomizeView: View {
             // A change shows the widget as it is now.
             if editing.showsOriginal { editing.showsOriginal = false }
         }
-        // Another part picked: none of a line's parts.
-        .onChange(of: editing.selected) {
-            editing.progressPart = nil
-            editing.picksRulerUnit = false
-            editing.linePreview = nil
-        }
+        // Another part picked: nothing inside it.
+        .onChange(of: editing.selected) { editing.innerPart = nil }
         // Another widget: its own history, nothing picked, the versions closed, its before.
         .onChange(of: id) {
             editing = ElementEditing()
@@ -232,15 +218,19 @@ struct WidgetCustomizeView: View {
         withAnimation(shown ? .spring(Self.editorSpring).delay(Self.editorDelay) : .easeIn(duration: 0.22)) { editorIn = shown }
     }
 
-    /// Customize places the widget's parts at the size it is now: placed at another, they are
-    /// taken along to this one (as the widget is drawn here, `IslandWidgetView.adapted`) and it is
-    /// their size from now on. Not a change to undo.
+    /// Customize places the widget's parts at the size it is now: placed at another (or by an earlier
+    /// version), they are written down at this one exactly as they are drawn here, and it is their size
+    /// from now on (`WidgetPlacement.rebased`). Not a change to undo; and only looked at, it is what it was
+    /// again as Customize closes (`WidgetStudio.putBack`).
     private func anchor() {
-        guard let widget = model.editedWidgets.board.widget(id), widget.designSize != widget.frame.size else { return }
-        var anchored = IslandWidgetView.adapted(widget, size: natural(of: widget))
-        anchored.designSize = widget.frame.size
-        editing.skipRecording(anchored)
-        model.editedWidgets.update(id) { $0 = anchored }
+        guard let widget = model.editedWidgets.board.widget(id), widget.isLegacy || widget.arrangedSize != nil else { return }
+        let room = model.editedRoom(of: widget)
+        guard widget.isLegacy || widget.designSize != widget.frame.size || widget.designPoints != room.outer else { return }
+        model.editedWidgets.updateOutsideHistory(id) { $0 = WidgetPlacement.rebased(widget, in: room) }
+        // As it is stored (`WidgetBoard.update` rounds).
+        guard let after = model.editedWidgets.board.widget(id) else { return }
+        editing.skipRecording(after)
+        model.studio.anchored = WidgetStudio.Anchored(store: model.editedWidgets, before: widget, after: after)
     }
 
     /// A new shape in the middle of the widget, picked in the editor to be moved and sized.
@@ -255,23 +245,15 @@ struct WidgetCustomizeView: View {
         if model.editedWidgets.board.widget(id)?.figure(figure.id) != nil { editing.selected = figure.id }
     }
 
-    /// The widget's own size on the board.
-    private func natural(of widget: IslandWidget) -> CGSize {
-        WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(model.studioLayout), grid: model.editedWidgets.board.grid)
-            .laidSize(for: widget.frame)
-    }
-
     /// The widget on graph paper, as large as the editor allows (within its margin), its parts
     /// moved there (`WidgetElementEditor`).
     private func editor(_ widget: IslandWidget) -> some View {
         GeometryReader { proxy in
-            let geometry = WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(model.studioLayout), grid: model.editedWidgets.board.grid)
-            let natural = geometry.laidSize(for: widget.frame)
+            let natural = model.editedSize(of: widget)
             let room = CGSize(width: max(proxy.size.width - 2 * Self.editorMargin, 40),
                               height: max(proxy.size.height - 2 * Self.editorMargin, 40))
             let scale = min(room.width / natural.width, room.height / natural.height, 4)
-            WidgetElementEditor(widget: IslandWidgetView.resolved(widget, size: natural), natural: natural, scale: scale,
-                                isIn: editorIn, editing: editing)
+            WidgetElementEditor(widget: widget, natural: natural, scale: scale, isIn: editorIn, editing: editing)
         }
         .background { GraphPaper() }
         .background(BlackBox(shape: box))
@@ -358,10 +340,7 @@ private struct CustomizePanel: View, Equatable {
                 .animation(.spring(duration: 0.35, bounce: 0.12), value: widget.background)
                 .animation(.spring(duration: 0.35, bounce: 0.12), value: isMixing)
                 let switchable = kind.spec.elements.filter { !$0.isRequired }
-                // The panel's grid (every board follows it), not the board's own: read from the board,
-                // this panel was gone over again at every change to any widget on it.
-                let size = WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(model.studioLayout), grid: model.panel(for: model.studio.page).grid)
-                    .laidSize(for: widget.frame)
+                let size = model.editedSize(of: widget)
                 if !switchable.isEmpty {
                     StudioDivider()
                     VStack(alignment: .leading, spacing: 4) {

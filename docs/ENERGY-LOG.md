@@ -4,6 +4,36 @@ Reference numbers for how much CPU, GPU and battery NotchIsland takes, per anima
 Every copy carries this file (the repository, the `.dmg` and `NotchIsland.app/Contents/Resources/`), so any
 later version can be measured the same way and compared with it.
 
+## 2026-12-22: The widgets rebuilt (one layout, one text and one button for all kinds)
+
+Release builds without reports, the user's own boards, on the charger at 90 %, old (0.9.4, HEAD) and new in turn (A B A B),
+three rounds, medians. The app's coalition (own + GPU + billed), by URL, no pointer.
+
+| Scenario | Old | New |
+|---|---|---|
+| Panel opened and closed, once (`abcpu.py`) | 219 mJ, 449 ms CPU | 213 mJ, 423 ms CPU |
+| Home opened and closed 5 times | 522 mJ | 517 mJ |
+| Battery page opened and closed 5 times | 842 mJ | 823 mJ |
+| Home left open, 25 s | 24 mJ | 19 mJ |
+| Home left open, a track playing, 25 s | 72 mJ | 63 mJ |
+| Rest, closed, 15 s | 1 mJ | 1 mJ |
+| Window server, home 5 times | 4.2 J, 3043 ms | 4.5 J, 3086 ms |
+| Window server, battery page 5 times | 7.9 J, 3279 ms | 7.3 J, 3309 ms |
+
+- The app and the window server: unchanged within the noise. (The window server's numbers with the panel left open and at
+  rest are not given: something else on the screen moved during rounds 2 and 3, old and new alike.)
+- One update's main-thread work, offscreen, in million instructions, old → new. Cheaper: a board's very first drawing
+  458 → 278, a battery ring 138 → 2.7 (it no longer animates for 350 ms), a battery change on a board 135 → 7, a track
+  change 16.1 → 13.5, fans 9.5 → 9.0. Dearer: a stopwatch's second 2.3 → 2.7, the timer's 2.1 → 2.5, Now Playing's
+  2.5 → 3.6, System's dials 7.6 → 10.6, a board of ten opened 134 → 155. Still one frame a tick, none at rest.
+- One step of a drag in Customize: a cover 64 → 48, a line 134 → 49, a play button 83 → 54, the fan's dial 132 → 52. A step of
+  the title's size slider 208 → 166.
+- What made it so: a time is measured once for all its figures (`TextFit`'s key has "00:00"), a readout's symbol
+  changes at once (it drew itself into the next at every threshold), System's loads and the clock's face update on their own,
+  and Customize's inspector goes over only the rows that show the part's size and place (`InspectorLive`).
+- Play/Pause on Now Playing draws itself into the other symbol, as the Timer's button does: 25 → 80–100 million
+  instructions, at a click or when playback stops.
+
 ## 2026-12-01: Clear in Dark Mode like Control Center (backdrop blur under the island)
 
 Clear in Dark Mode now draws the island's body as what is behind it blurred (a `CABackdropLayer` with a

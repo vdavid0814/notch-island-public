@@ -1,206 +1,183 @@
 import SwiftUI
 
-/// The shelf, the base of a row of files: the files dropped on the notch as previews to drag out
-/// (two rows tall and more), over a row of the tray, the count ("3 items", "Drop files here") and,
-/// where there is room and something on it, AirDrop and Clear. The tray or the count opens the
-/// shelf page.
+/// The shelf, the base of a row of files: the files dropped on the notch as pictures to drag out, with the tray, the
+/// count ("3 items", "Drop files here") and, where there is something on it, AirDrop and Clear (`ShelfLayout`). The tray
+/// or the count opens the shelf page.
 ///
-/// Each part is moved in Customize: the files as a part of their own (their look comes later), the
-/// count as a text (`WidgetLabel`), the tray, AirDrop and Clear as buttons (`ButtonLook`). A
-/// picture (the gallery, the editor) shows three sample files and reads nothing from the disk.
+/// The files are as large as there is room for (`ShelfGrid`): a few in a large widget are large and have their names
+/// under them, a few in a low, wide one have them beside them. A picture (the gallery, the editor) shows as many sample
+/// files as its size is made for, and reads nothing from the disk.
 struct ShelfWidget: View {
     let widget: IslandWidget
-    let size: CGSize
+    let room: WidgetRoom
 
     @Environment(AppModel.self) private var model
     @Environment(\.isWidgetPreview) private var isPreview
-    @Environment(\.isElementEditing) private var isEditing
     @Environment(\.shelfThumbnails) private var sharedThumbnails
     @State private var ownThumbnails = ThumbnailCache()
 
-    /// A picture's files (as many as the row holds are shown).
-    static let sampleCount = 3
-    static let sampleSymbols = ["doc.richtext.fill", "photo.fill", "folder.fill", "doc.text.fill"]
+    /// A picture's files: what each is, and its name.
+    static let samples = [("doc.richtext.fill", "Plan.pdf"), ("photo.fill", "Beach.jpg"), ("folder.fill", "Projects"), ("doc.text.fill", "Notes.txt"),
+                          ("film.fill", "Clip.mov"), ("chart.pie.fill", "Costs.xlsx"), ("music.note", "Song.m4a"), ("archivebox.fill", "Fonts.zip"),
+                          ("photo.fill", "Dog.png"), ("doc.richtext.fill", "Bill.pdf"), ("folder.fill", "Icons"), ("chart.bar.fill", "Sales.csv"),
+                          ("doc.text.fill", "Letter.txt"), ("photo.fill", "Team.jpg"), ("film.fill", "Intro.mp4"), ("archivebox.fill", "Old.zip"),
+                          ("doc.text.fill", "Trip.docx"), ("photo.fill", "Cover.png")]
 
-    /// The previews' side: what the widget's height leaves over the row; shown from 22 points.
-    static func previewSide(inner: CGSize) -> CGFloat { min(inner.height - 34, 64).rounded(.down) }
+    /// How many files may share its room (Customize's Settings).
+    static let fileCounts = WidgetConfig.countRange
 
-    static func hasPreviewRoom(inner: CGSize) -> Bool { previewSide(inner: inner) >= 22 }
-
-    /// How many files the row has room for (Customize's Settings): they share its width.
-    static let fileCounts = 2...4
-    static let defaultFileCount = 3
-
+    /// How many share it: as many as set, else as many as the widget's size is made for.
     static func fileCount(_ widget: IslandWidget) -> Int {
-        min(max(widget.config.count ?? defaultFileCount, fileCounts.lowerBound), fileCounts.upperBound)
+        let room = WidgetRoom(outer: WidgetZoom.designSize(span: widget.frame.size), padding: WidgetMetrics.padding(for: widget))
+        return fileCount(widget, in: room) ?? widget.config.count ?? sampleCount
     }
 
-    /// The files in a row `row` large holding `count`: square (never stretched), as large as the
-    /// row's height allows with at least a small gap between them, the rest of the width shared
-    /// out between them, so the first starts at the row's leading edge and the last ends at its
-    /// trailing one.
-    static func fileLayout(row: CGSize, count: Int) -> (side: CGFloat, gap: CGFloat) {
-        let least = Metrics.Spacing.small
-        let side = max(min(row.height, (row.width - CGFloat(count - 1) * least) / CGFloat(count)), 1).rounded(.down)
-        return (side, count > 1 ? (row.width - CGFloat(count) * side) / CGFloat(count - 1) : 0)
+    /// nil where the widget shows no files.
+    private static func fileCount(_ widget: IslandWidget, in room: WidgetRoom) -> Int? {
+        ShelfLayout.layout(widget, room)[.previews].map { widget.config.count ?? ShelfGrid.count(in: $0.frame.size) }
     }
 
-    /// AirDrop and Clear beside the count, from a widget this wide (four columns; not three).
-    static func hasActionRoom(inner: CGSize) -> Bool { inner.width >= 160 }
-
-    /// The row of the tray, the count and the buttons.
-    static func rowHeight(showsPreviews: Bool, inner: CGSize) -> CGFloat {
-        showsPreviews ? max(20, inner.height - previewSide(inner: inner) - Metrics.Spacing.small) : inner.height
-    }
-
-    static func countPoints(inner: CGSize, showsPreviews: Bool = true) -> CGFloat {
-        let row = rowHeight(showsPreviews: showsPreviews && hasPreviewRoom(inner: inner), inner: inner)
-        return WidgetMetrics.points(row, ratio: 0.42, min: 11, max: 15)
-    }
-
-    static func symbolPoints(inner: CGSize) -> CGFloat { countPoints(inner: inner) }
+    /// The items a picture without files tells; with them, those in it.
+    static let sampleCount = 3
 
     /// "3 items", or "Drop files here" on an empty shelf.
-    static func countText(_ count: Int) -> String {
+    nonisolated static func countText(_ count: Int) -> String {
         count == 0 ? String(localized: "Drop files here")
             : String(AttributedString(localized: "^[\(count) item](inflect: true)").characters)
     }
 
+    /// The same shorter, where it does not fit.
+    static func shorterTexts(_ count: Int) -> [String] {
+        count == 0 ? [String(localized: "Drop files\nhere"), String(localized: "Drop files"), String(localized: "Drop")] : ["\(count)"]
+    }
+
     var body: some View {
         let items = model.shelf.items
-        let count = isPreview ? Self.sampleCount : items.count
-        let showsPreviews = widget.shows(.previews) && Self.hasPreviewRoom(inner: size) && count > 0
-        let showsActions = widget.shows(.shelfActions) && Self.hasActionRoom(inner: size) && (count > 0 || isEditing)
-        let side = Self.previewSide(inner: size)
-        VStack(spacing: showsPreviews ? Metrics.Spacing.small : 0) {
-            if showsPreviews {
-                // Its box the widget's width; drawn at the size Customize gives it, the files laid
-                // out again in it (not stretched).
-                // As tall as its files at the widget's width (four are lower than two), at the
-                // top of the room the row leaves them.
-                let scale = widget.scale(of: .previews)
-                let height = Self.fileLayout(row: CGSize(width: size.width, height: side), count: Self.fileCount(widget)).side
-                Color.clear
-                    .frame(width: size.width, height: height)
-                    .overlay(alignment: .topLeading) {
-                        let row = CGSize(width: size.width * scale.x, height: height * scale.y)
-                        let files = Self.fileLayout(row: row, count: Self.fileCount(widget))
-                        previews(items, side: files.side, gap: files.gap)
-                            .frame(width: row.width, height: row.height, alignment: .leading)
-                    }
-                    .movableElement(.previews, of: widget, drawsScale: false)
-                    .frame(height: side, alignment: .top)
+        let count = isPreview ? Self.fileCount(widget, in: room) ?? Self.sampleCount : items.count
+        // Nothing to send or clear on an empty shelf: the words have the buttons' room.
+        WidgetCanvas(widget: widget, room: count == 0 ? room.hiding([.shelfAirDrop, .shelfClear]) : room) { part in
+            switch part.id {
+            case .previews: files(part, items, isEmpty: count == 0)
+            case .shelfTray:
+                WidgetButton(part: part, symbol: count > 0 ? "tray.full.fill" : "tray", title: String(localized: "Open Shelf"), role: .symbol,
+                             action: openShelf)
+            case .shelfCount: countLabel(part, count)
+            case .shelfAirDrop:
+                WidgetButton(part: part, symbol: DrawnSymbol.airDropName, title: String(localized: "AirDrop")) { model.shelf.airDrop() }
+            default:
+                WidgetButton(part: part, symbol: "xmark", title: String(localized: "Clear")) { model.shelf.clear() }
             }
-            HStack(spacing: Metrics.Spacing.small) {
-                if widget.shows(.shelfCount) {
-                    tray(full: count > 0, points: Self.symbolPoints(inner: size))
-                    countLabel(count)
-                }
-                Spacer(minLength: 0)
-                if showsActions {
-                    Group {
-                        button(.shelfAirDrop, title: String(localized: "AirDrop"), symbol: "dot.radiowaves.up.forward") { model.shelf.airDrop() }
-                        button(.shelfClear, title: String(localized: "Clear"), symbol: "xmark") { model.shelf.clear() }
-                    }
-                    .controlSize(WidgetMetrics.buttonSize(rowHeight: Self.rowHeight(showsPreviews: showsPreviews, inner: size)))
-                }
-            }
-            .frame(height: Self.rowHeight(showsPreviews: showsPreviews, inner: size))
         }
-        .frame(width: size.width, height: size.height)
         .animation(Motion.content, value: items.count)
     }
 
-    /// The files, to drag out (their context menu has the Finder's verbs), `side` large `gap`
-    /// apart; more than the row holds scroll. A picture's samples, as many as the row holds.
-    @ViewBuilder private func previews(_ items: [ShelfItem], side: CGFloat, gap: CGFloat) -> some View {
-        if isPreview {
-            HStack(spacing: gap) {
-                ForEach(Self.sampleSymbols.prefix(Self.fileCount(widget)), id: \.self) { symbol in
-                    RoundedRectangle(cornerRadius: side * 0.18, style: .continuous)
-                        .fill(.white.opacity(0.1))
-                        .overlay {
-                            Image(systemName: symbol)
-                                .font(.system(size: side * 0.42))
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(width: side, height: side)
-                }
-            }
-        } else {
-            let thumbnails = sharedThumbnails ?? ownThumbnails
-            ScrollView(.horizontal) {
-                HStack(spacing: gap) {
-                    ForEach(items) { item in
-                        FileTile(item: item, thumbnails: thumbnails, scale: side / Metrics.Expanded.thumbnailSize, showsName: false)
-                    }
-                }
-            }
-            .scrollIndicators(.never)
-        }
-    }
-
-    /// The tray: quiet, or as Customize styled it; a click opens the shelf.
-    private func tray(full: Bool, points: CGFloat) -> some View {
-        let look = widget.buttonLook(of: .shelfTray)
-        let symbol = full ? "tray.full.fill" : "tray"
-        return Group {
-            if look == .plain {
-                Button(action: openShelf) {
-                    Image(systemName: symbol)
-                        .font(.system(size: points, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Open Shelf")
-            } else {
-                // The drawn button is the button: its whole shape takes clicks.
-                WidgetButtonLabel(look: look, symbol: symbol, points: points, action: openShelf,
-                                  title: String(localized: "Open Shelf"))
-            }
-        }
-        .movableElement(.shelfTray, of: widget)
-    }
-
-    /// The count: the shortest wording that fits as the widget sets it ("Drop files here", "Drop
-    /// files", "Drop"), or restyled; a click opens the shelf.
-    private func countLabel(_ count: Int) -> some View {
-        let points = Self.countPoints(inner: size, showsPreviews: widget.shows(.previews) && count > 0)
-        let text = Self.countText(count)
-        return Button(action: openShelf) {
-            WidgetLabel(id: .shelfCount, text: text, widget: widget, size: points, weight: .medium, isSecondary: count == 0) {
-                ViewThatFits(in: .horizontal) {
-                    Text(text).fixedSize()
-                    Text(count == 0 ? String(localized: "Drop files") : "\(count)").fixedSize()
-                    Text(count == 0 ? String(localized: "Drop") : "\(count)").fixedSize()
-                }
-                .font(.system(size: points, weight: .medium))
-                .foregroundStyle(count == 0 ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+    /// The count, in the shortest wording that fits; a click opens the shelf.
+    private func countLabel(_ part: PlacedPart, _ count: Int) -> some View {
+        Button(action: openShelf) {
+            WidgetText(part: part, text: Self.countText(count), shorter: Self.shorterTexts(count))
                 .contentTransition(.opacity)
-            }
+                // Its letters alone are a low target.
+                .contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(.plain)
         .help("Open Shelf")
-        .movableElement(.shelfCount, of: widget)
     }
 
-    /// AirDrop or Clear, for everything on the shelf: on glass, or as Customize styled it.
-    @ViewBuilder private func button(_ id: ElementID, title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        let look = widget.buttonLook(of: id)
-        Group {
-            if look == .plain {
-                Button(action: action) { Label(title, systemImage: symbol) }
-                    .islandButton(.circle)
-                    .help(title)
-            } else {
-                NowPlayingButton(title: title, symbol: symbol, points: Self.symbolPoints(inner: size), look: look, action: action)
+    // MARK: The files
+
+    /// The files, to drag out (their context menu has the Finder's verbs), laid out again in the size Customize gives
+    /// them, not stretched; more than it holds scroll. An empty shelf's place for them; a picture's samples.
+    @ViewBuilder private func files(_ part: PlacedPart, _ items: [ShelfItem], isEmpty: Bool) -> some View {
+        // Concentric with the widget's corner the first file stands in.
+        let radius = max(room.corners.topLeading - room.padding - part.slot.frame.minX, 6), size = part.frame.size
+        if isEmpty {
+            dropZone(part, radius: radius)
+        } else if isPreview {
+            let count = widget.config.count ?? ShelfGrid.count(in: part.slot.frame.size), samples = Self.samples.prefix(count)
+            let grid = widget.drawsAsBefore ? .before(count, in: size) : ShelfGrid(count, in: size, names: samples.map(\.1))
+            tiles(grid, Array(samples.indices), size: size) { index in
+                let sample = Self.samples[index]
+                RoundedRectangle(cornerRadius: min(radius, grid.side * 0.28), style: .continuous)
+                    .fill(.white.opacity(0.1))
+                    .overlay {
+                        Image(systemName: sample.0)
+                            .font(.system(size: grid.side * 0.4))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(width: grid.side, height: grid.side)
+            } name: { Self.samples[$0].1 }
+        } else {
+            let thumbnails = sharedThumbnails ?? ownThumbnails
+            // As large as those there are can be, no smaller than so many as set, or as it shows at once, are.
+            let count = widget.config.count ?? min(items.count, ShelfGrid.most(in: size))
+            let grid = widget.drawsAsBefore ? .before(count, in: size) : ShelfGrid(count, in: size, names: items.map(\.displayName))
+            ScrollView(.horizontal) {
+                tiles(grid, items, size: size) { item in
+                    FileTile(item: item, thumbnails: thumbnails, scale: grid.side / Metrics.Expanded.thumbnailSize, showsName: false)
+                } name: { $0.displayName }
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+    }
+
+    /// `files` where `grid` puts them, in the middle of the height they have — in a narrow widget, as far from its top as from
+    /// its sides — and of the width with their names under them, beside a column, one alone in a narrow room, or with nothing
+    /// else in the widget; each keeps to its place as others come and go.
+    private func tiles<File: Hashable, Tile: View>(_ grid: ShelfGrid, _ files: [File], size: CGSize, @ViewBuilder tile: @escaping (File) -> Tile,
+                                                   name: @escaping (File) -> String) -> some View {
+        let whole = grid.size(of: files.count), isBeside = grid.names == .beside
+        let isAlone = !widget.shows(.shelfCount) && !widget.shows(.shelfActions) || grid.columns == 1 && grid.names == .none
+        let isCentered = grid.names == .under || isAlone || ShelfLayout.arrangement(widget, room) == .column
+        let isAtTop = room.width < 100 && widget.shows(.shelfCount)
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(files.enumerated()), id: \.element) { index, file in
+                let origin = grid.origin(of: index, count: files.count)
+                let layout = isBeside ? AnyLayout(HStackLayout(spacing: ShelfGrid.nameGap + 1)) : AnyLayout(VStackLayout(spacing: ShelfGrid.nameGap))
+                layout {
+                    tile(file)
+                    if grid.names != .none { FileName(name: name(file), grid: grid) }
+                }
+                .frame(width: grid.cell, height: grid.height, alignment: isBeside ? .leading : .top)
+                .offset(x: origin.x, y: origin.y)
             }
         }
-        .movableElement(id, of: widget)
+        .frame(width: max(whole.width, 1), height: whole.height, alignment: .topLeading)
+        .frame(minWidth: size.width, minHeight: size.height,
+               alignment: Alignment(horizontal: isCentered ? .center : .leading, vertical: isAtTop ? .top : .center))
+    }
+
+    /// Where files are dropped: an outline round the tray and the words, or, with neither, round an arrow.
+    private func dropZone(_ part: PlacedPart, radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: min(radius, part.frame.height / 2), style: .continuous)
+            .strokeBorder(.white.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            .overlay {
+                if !widget.shows(.shelfCount) || widget.hasPlacedParts {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: min(part.frame.height * 0.36, 22), weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .transition(.opacity)
     }
 
     private func openShelf() {
         guard !isPreview, model.availablePages.contains(.shelf) else { return }
         model.island.show(.shelf)
+    }
+}
+
+/// A file's name under its picture or beside it, all of it, or without its extension; its first letters, the last of them
+/// fading out, where that is too long too.
+private struct FileName: View {
+    let name: String
+    let grid: ShelfGrid
+
+    var body: some View {
+        let slot = grid.name, frame = CGRect(x: 0, y: 0, width: grid.nameWidth, height: LayoutKit.band(slot.size, lines: slot.lines))
+        FadingText(part: PlacedPart(id: .previews, slot: .text(.previews, frame, slot), frame: frame), wording: ClipboardWording(file: name))
+            // The files are one part, a picture, in Customize: a name is no text of its own there.
+            .environment(\.isElementEditing, false)
+            .accessibilityHidden(true)
     }
 }

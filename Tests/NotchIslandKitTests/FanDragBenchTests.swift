@@ -33,10 +33,10 @@ struct FanDragBenchTests {
         try await Task.sleep(for: .seconds(4))
 
         let padding = WidgetMetrics.padding(for: widget)
-        let inner = CGSize(width: size.width - 2 * padding, height: size.height - 2 * padding)
-        let dial = FanControlWidget.layout(widget, inner: inner).dial
-        // The dial's middle in the window (y up): the row starts at the widget's leading edge.
-        let middle = CGPoint(x: padding + dial / 2, y: size.height / 2)
+        let frame = try #require(FanControlLayout.layout(widget, IslandWidgetView.room(widget, size: size, board: nil))[.fanDial]?.frame)
+        let dial = DialRow.diameter(in: frame.size)
+        // The dial's middle in the window (y up).
+        let middle = CGPoint(x: padding + frame.midX, y: size.height - padding - frame.minY - dial / 2)
         func send(_ type: NSEvent.EventType, degrees: Double) {
             let angle = degrees * .pi / 180
             let point = CGPoint(x: middle.x + cos(angle) * dial * 0.45, y: middle.y - sin(angle) * dial * 0.45)

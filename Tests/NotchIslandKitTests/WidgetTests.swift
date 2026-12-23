@@ -9,6 +9,12 @@ nonisolated let stopwatchID = WidgetID.legacy(.stopwatch)
 nonisolated let volumeID = WidgetID.legacy(.volume)
 
 @Suite struct WidgetBoardTests {
+    /// Settings' pictures ship in the app: a board of their own, all on it, nothing that shows what is on this Mac.
+    @Test func thePicturedBoardIsItsOwn() {
+        let board = WidgetBoard.pictured
+        #expect(board.widgets.map(\.kind) == [.nowPlaying, .timer, .screenRecording, .systemStats] && board.parked.isEmpty)
+    }
+
     @Test func standardBoardIsValidAndFull() {
         let board = WidgetBoard.standard
         #expect(board.widgets.map(\.kind) == [.nowPlaying, .dateTime, .wifi, .stopwatch, .volume])

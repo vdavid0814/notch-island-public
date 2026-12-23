@@ -1129,7 +1129,7 @@ import Observation
     }
 
     /// An Add step's widget put on Home where the tour's island has it (or as near as there is
-    /// room), in its look; then on, as a choice on the step.
+    /// room), as it comes; then on, as a choice on the step.
     func tourPlace(_ kind: IslandWidgetKind, on focus: TourFocus) {
         guard tour.focus == focus, !tour.hasChosen else { return }
         place(kind, on: tourStore(for: focus))
@@ -1156,25 +1156,12 @@ import Observation
         return page
     }
 
-    /// The tour's widget of `kind` on Home, where its island has it, its switched elements the
-    /// other way for their step.
-    private func placeOnHome(_ kind: IslandWidgetKind) { place(kind, on: boards.home) }
-
-    /// The tour's widget of `kind` on `store`'s board: where the tour's island has it, or where
-    /// a later step moves it from (`TourBlueprint.start`).
+    /// The tour's widget of `kind` on `store`'s board (`TourBlueprint.added`), or as near as there is room.
     private func place(_ kind: IslandWidgetKind, on store: WidgetStore) {
         let board = store.board
         // Once: a step taken again does not add a second.
         guard board.first(of: kind) == nil else { return }
-        if var widget = TourBlueprint.widget(kind) {
-            widget.id = WidgetID()
-            if let start = TourBlueprint.start(kind) { widget.frame = start }
-            if TourBlueprint.comesReset(kind) { widget.options = kind.defaultOptions }
-            if TourBlueprint.comesPlain(kind) { TourBlueprint.clearLooks(of: &widget) }
-            // The elements a later step switches, the other way for now: each one there to switch.
-            for element in TourFocus.switched(on: kind) {
-                if element.on { widget.options.remove(element.id) } else { widget.options.insert(element.id) }
-            }
+        if var widget = TourBlueprint.added(kind) {
             if !board.isFree(widget.frame, for: kind),
                let rect = board.placement(for: kind, size: widget.frame.size, near: widget.frame) ?? board.freeSlot(for: kind) {
                 widget.frame = rect
@@ -1247,12 +1234,9 @@ import Observation
             tourChoiceMade(on: focus, picked: String(localized: "“\(made.title)” page created"))
         case .openSize, .resizeIsland, .resizeWider, .applyAllPages, .resetSize, .openTopBar, .removeSiri, .shelfLast,
              .colourAll, .colourOne,
-             .customizeNowPlaying, .coverFit, .coverOpacity, .titleAutoSize, .titleAutoLines, .titleColour, .titlePlace, .titleLargest,
-             .artistAutoSize, .artistAutoLines, .artistBold, .artistPlace, .artistLargest, .progressColour, .playGlass, .previousGlass,
-             .previousShape, .previousPlace, .nextGlass, .nextShape, .nextPlace, .closeNowPlaying, .customizeTimer, .timerElements,
-             .rulerPlace, .timeSize, .timeAlign, .timePlace, .timerGlass, .timerShape, .timerColour,
-             .timerPlace, .cancelGlass, .cancelSize, .cancelSymbol, .cancelPlace, .closeTimer,
-             .customizeRecording, .recordingGlass, .recordingSize, .recordingSymbol, .recordingAutoSize, .recordingLines, .recordingSmallest, .recordingPlace, .closeRecording:
+             .customizeNowPlaying, .coverFit, .titleColour, .artistBold, .progressColour, .playPlace, .closeNowPlaying,
+             .customizeTimer, .timerElements, .cancelSize, .closeTimer,
+             .customizeRecording, .recordingColour, .recordingSymbol, .closeRecording:
             if let picked = tourGoal(focus) { tourChoiceMade(on: focus, picked: picked) }
         case .resizeChart, .moveBattery:
             let kind: IslandWidgetKind = focus == .resizeChart ? .batteryChart : .battery
@@ -1311,7 +1295,7 @@ import Observation
             return String(localized: "\(kind.title) is done")
         default:
             guard let kind = focus.customizes, let widget = boards.home.board.first(of: kind),
-                  TourBlueprint.isDone(focus, widget) else { return nil }
+                  TourBlueprint.isDone(focus, widget, in: editedRoom(of: widget)) else { return nil }
             return String(localized: "Done")
         }
     }

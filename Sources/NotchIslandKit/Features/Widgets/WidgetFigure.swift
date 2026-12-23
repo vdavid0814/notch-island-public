@@ -17,6 +17,9 @@ nonisolated struct WidgetFigure: Sendable, Codable, Hashable, Identifiable {
 
     var effectiveCorners: Corners { corners ?? kind.corners }
 
+    /// The same shape as it was added: in its own colour and corners, not filled, not turned.
+    var asAdded: WidgetFigure { WidgetFigure(id: id, kind: kind) }
+
     init(id: ElementID, kind: Kind, color: TextStyle.TextColor = .automatic, corners: Corners? = nil, isFilled: Bool = false,
          rotation: Double = 0) {
         self.id = id

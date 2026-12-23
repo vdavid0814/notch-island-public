@@ -34,6 +34,7 @@ notch app v0.8/
 ├── .claude/skills/whats-new/      ← how What's New and the release notes are written, every release
 ├── docs/
 │   ├── ARCHITECTURE.md            ← how the island, window, glass and Settings work — read this first
+│   ├── WIDGET-SYSTEM.md           ← how a widget is laid out, drawn and customized; how to add a kind
 │   ├── OPTIMIZATION-PLAYBOOK.md   ← how energy/FPS work is done here
 │   ├── ENERGY-LOG.md              ← measured numbers, before and after
 │   └── PERFORMANCE-TESTS.md       ← the tests behind those numbers

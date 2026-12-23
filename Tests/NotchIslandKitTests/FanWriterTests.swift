@@ -325,6 +325,16 @@ struct ReleaseNotesTests {
         #expect(Set(notes.highlights.map(\.title)).count == notes.highlights.count)
     }
 
+    /// The size the first page's slider says is the size the letters are, all the way.
+    @MainActor @Test func theTextSliderSetsTheLetters() throws {
+        for size in [TextSizeDemo.sizes.lowerBound, 30, 44, TextSizeDemo.sizes.upperBound] {
+            let widget = TextSizeDemo.widget(size)
+            let room = IslandWidgetView.room(widget, size: CGSize(width: 176, height: 84), board: nil)
+            let time = try #require(WidgetPlacement.parts(of: widget, in: room).first { $0.id == .readout })
+            #expect(abs(WidgetText.fitted(time, text: "9:41").points - size) < 0.6, "\(size)")
+        }
+    }
+
     @Test func thePageIsThePanelsButNeverInThePickerOrStored() {
         #expect(!ExpandedPage.allCases.contains(.whatsNew) && !ExpandedPage.whatsNew.isBoard && !ExpandedPage.whatsNew.isNoticeCard)
         #expect(ExpandedPage(rawValue: "whatsNew") == nil)

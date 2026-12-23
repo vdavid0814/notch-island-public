@@ -51,11 +51,14 @@ import Testing
     }
 
     @Test func whichLinesAreRings() {
-        let wide = CGSize(width: 240, height: 40), square = CGSize(width: 90, height: 90)
-        #expect(ProgressPartsPanel.isRing(.fanDial, inner: wide) && ProgressPartsPanel.isRing(.tempDial, inner: wide))
-        #expect(!ProgressPartsPanel.isRing(.cpuLoad, inner: wide) && ProgressPartsPanel.isRing(.cpuLoad, inner: square))
-        #expect(!ProgressPartsPanel.isRing(.levelSlider, inner: wide) && ProgressPartsPanel.isRing(.levelSlider, inner: square))
-        #expect(!ProgressPartsPanel.isRing(.progress, inner: square))
+        func isRound(_ kind: IslandWidgetKind, _ width: Int, _ height: Int, _ id: ElementID, on options: Set<ElementID> = []) -> Bool {
+            var widget = WidgetPlacementTests.widget(kind, GridSize(width: width, height: height))
+            widget.options.formUnion(options)
+            return EditedPartsTests.edited(widget, texts: [:]).isRound(id)
+        }
+        #expect(isRound(.fanControl, 4, 2, .fanDial) && isRound(.fanControl, 4, 2, .tempDial))
+        #expect(!isRound(.systemStats, 3, 1, .cpuLoad) && isRound(.systemStats, 3, 2, .cpuLoad) && isRound(.systemStats, 5, 2, .cpuLoad, on: [.statsDials]))
+        #expect(!isRound(.volume, 4, 1, .levelSlider) && !isRound(.nowPlaying, 7, 3, .progress))
     }
 
     @Test func fanControlKeepsItsDialsAndGraphsLooks() {

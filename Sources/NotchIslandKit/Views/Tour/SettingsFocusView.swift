@@ -521,9 +521,8 @@ final class SettingsFocusView: NSView {
         let cue = self.cue(for: focus)
         // In Customize the headline has the band under the editor.
         // (A button's symbol is set in the band: the headline at the top of the editor then.)
-        let content = focus.isInCustomize
-            ? TourAnchorView.shown(focus.lookPart?.row == .symbolSize ? .customizeEditor : .customizeBand, in: window).map { $0.convert($0.bounds, to: host) } ?? self.content
-            : self.content
+        let words: TourSpot? = !focus.isInCustomize ? nil : focus.lookPart?.row == .symbolSize ? .customizeEditor : .customizeBand
+        let content = words.flatMap { TourAnchorView.shown($0, in: window) }.map { $0.convert($0.bounds, to: host) } ?? self.content
         if rect != handsOnRect || extra != handsOnExtra || clear != handsOnClear || cue != handsOnCue || content != handsOnContent
             || placed != focus {
             handsOnRect = rect
@@ -779,12 +778,9 @@ private struct SettingsFocusLayer: View {
         case .welcome, .basics, .widgets, .pickAll, .plate, .newPage, .resizeChart, .moveBattery, .usageEnergy, .batteryParts: EmptyView()
         case .openSize, .resizeIsland, .resizeWider, .applyAllPages, .resetSize, .openTopBar, .removeSiri, .shelfLast,
              .timeShown, .colourAll, .colourOne: EmptyView()
-        case .customizeNowPlaying, .coverFit, .coverOpacity, .titleAutoSize, .titleAutoLines, .titleColour, .titlePlace, .titleLargest,
-             .artistAutoSize, .artistAutoLines, .artistBold, .artistPlace, .artistLargest, .progressColour, .playGlass, .previousGlass,
-             .previousShape, .previousPlace, .nextGlass, .nextShape, .nextPlace, .closeNowPlaying, .customizeTimer, .timerElements,
-             .rulerPlace, .timeSize, .timeAlign, .timePlace, .timerGlass, .timerShape, .timerColour,
-             .timerPlace, .cancelGlass, .cancelSize, .cancelSymbol, .cancelPlace, .closeTimer,
-             .customizeRecording, .recordingGlass, .recordingSize, .recordingSymbol, .recordingAutoSize, .recordingLines, .recordingSmallest, .recordingPlace, .closeRecording: EmptyView()
+        case .customizeNowPlaying, .coverFit, .titleColour, .artistBold, .progressColour, .playPlace, .closeNowPlaying,
+             .customizeTimer, .timerElements, .cancelSize, .closeTimer,
+             .customizeRecording, .recordingColour, .recordingSymbol, .closeRecording: EmptyView()
         }
     }
 }
@@ -1053,8 +1049,8 @@ private struct AddWidgetFocus: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        GalleryCard(kind: kind, grid: model.tourStore(for: focus).board.grid, isAdded: model.tour.hasChosen,
-                    add: { model.tourPlace(kind, on: focus) }, open: {})
+        GalleryCard(kind: kind, grid: model.tourStore(for: focus).board.grid, isAdded: model.tour.hasChosen, showsSizes: false,
+                    add: { _ in model.tourPlace(kind, on: focus) }, open: {})
             .overlay {
                 RoundedRectangle(cornerRadius: GalleryCard.radius, style: .continuous)
                     .strokeBorder(TourHeadline.gradient, lineWidth: 2)

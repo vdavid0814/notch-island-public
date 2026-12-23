@@ -26,6 +26,8 @@ import AppKit
     private(set) var lastPlayed: LastPlayedTrack?
     private(set) var lastPlayedArtwork: NSImage?
     private(set) var lastPlayedColor: ArtworkColor?
+    /// The colour of the cover shown: of what plays or, while nothing does, of the song played last.
+    var coverColor: ArtworkColor? { artworkColor ?? (item == nil ? lastPlayedColor : nil) }
     /// A new track began playing (`TrackAnnouncer`): called once its cover's colour is in, or
     /// `announceWait` later without it, so its title shows in that colour from the start.
     @ObservationIgnored var onTrackChange: (() -> Void)?

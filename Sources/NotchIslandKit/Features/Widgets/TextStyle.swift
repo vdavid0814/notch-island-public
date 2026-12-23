@@ -2,44 +2,55 @@ import CoreGraphics
 import Foundation
 
 /// How a text part of a widget (Now Playing's title, its artist) is set, from Customize's
-/// inspector. Every field left at its default is the part as the widget sets it on its own.
+/// inspector. Every field left at its default is the part as the widget sets it on its own
+/// (`TextSlot`): at the widget's size, or, in a box of its own, as large as fills the box (`TextFit`).
+///
+/// One size, one number of lines, and what gives where a text is too long for them: how small letters
+/// may get, and how large they grow in a box, is never set — it follows from the size (`TextSlot`).
 nonisolated struct TextStyle: Sendable, Codable, Hashable {
-    /// In points; nil: the size the widget picks for its room.
+    /// In points; nil: automatic, the widget's own size or as large as fills the text's box.
     var size: Double?
     var isBold = false
     var isItalic = false
     var isUnderlined = false
     var isStruckThrough = false
     var design: Design = .standard
-    /// At most this many lines; nil: the widget's own (one).
+    /// At most this many lines; nil: automatic, the widget's own number or as many as its box holds.
     var maxLines: Int?
-    /// As many lines as the box's height holds (Auto lines: only the user turns it on or off,
-    /// never a resize); `maxLines` is kept for when it is turned off.
-    var linesFillBox = false
-    var alignment: Alignment = .leading
-    /// What happens to text that does not fit.
-    var overflow: Overflow = .truncate
-    /// With `shrink`: the smallest the letters may get, as a share of their size; nil: half.
-    var minimumScale: Double?
-    /// With `shrink` in a box of its own: the largest the letters may grow to fill it, in points;
-    /// nil: as large as one line of them fits the box.
-    var maximumSize: Double?
-    /// With `shrink` in a box of its own: the smallest they may shrink to, in points; nil: its
-    /// smallest share (`minimumScale`) of its size.
-    var minimumSize: Double?
+    /// Across its room or box; nil: the widget's own (a time at a row's end to the right).
+    var alignment: Alignment?
+    /// Up and down in its room or box; nil: the widget's own.
+    var verticalAlignment: VerticalAlignment?
+    /// What gives where a text is too long for its room; nil: the widget's own (a title smaller, a list's lines cut).
+    var overflow: Overflow?
     var color: TextColor = .automatic
     /// A background of its own behind the text; nil: none.
     var background: ElementBackground?
-    /// The box the text is set in, when resized in the editor; nil: as wide as the widget gives it,
-    /// as tall as its lines.
+    /// The box the text is set in, when sized in the editor; nil: the room the widget gives it.
     var box: BoxSize?
+    /// How an earlier version limited its size and its lines, until it is said in today's terms.
+    var legacy: LegacySizing?
 
     static let plain = TextStyle()
 
     init() {}
 
+    init(isBold: Bool = false, color: TextColor = .automatic) { (self.isBold, self.color) = (isBold, color) }
+
+    /// Its typeface and how that is set, at no size, place or colour of its own: for what goes with a text
+    /// (a dial's word) in its type.
+    var typeOnly: TextStyle {
+        var type = TextStyle()
+        type.isBold = isBold
+        type.isItalic = isItalic
+        type.isUnderlined = isUnderlined
+        type.isStruckThrough = isStruckThrough
+        type.design = design
+        return type
+    }
+
     private enum CodingKeys: String, CodingKey {
-        case size, isBold, isItalic, isUnderlined, isStruckThrough, design, maxLines, linesFillBox, alignment, overflow, minimumScale, maximumSize, minimumSize, color, background, box
+        case size, isBold, isItalic, isUnderlined, isStruckThrough, design, maxLines, alignment, verticalAlignment, overflow, color, background, box
     }
 
     // Every field may be missing (a style stored before it existed): its default.
@@ -52,39 +63,36 @@ nonisolated struct TextStyle: Sendable, Codable, Hashable {
         isStruckThrough = try container.decodeIfPresent(Bool.self, forKey: .isStruckThrough) ?? false
         design = (try? container.decodeIfPresent(Design.self, forKey: .design)) ?? .standard
         maxLines = try container.decodeIfPresent(Int.self, forKey: .maxLines)
-        alignment = (try? container.decodeIfPresent(Alignment.self, forKey: .alignment)) ?? .leading
-        overflow = (try? container.decodeIfPresent(Overflow.self, forKey: .overflow)) ?? .truncate
-        minimumScale = try? container.decodeIfPresent(Double.self, forKey: .minimumScale)
-        maximumSize = (try? container.decodeIfPresent(Double.self, forKey: .maximumSize)).flatMap { $0 }
-        minimumSize = (try? container.decodeIfPresent(Double.self, forKey: .minimumSize)).flatMap { $0 }
+        alignment = (try? container.decodeIfPresent(Alignment.self, forKey: .alignment)).flatMap { $0 }
+        verticalAlignment = (try? container.decodeIfPresent(VerticalAlignment.self, forKey: .verticalAlignment)).flatMap { $0 }
+        overflow = (try? container.decodeIfPresent(Overflow.self, forKey: .overflow)).flatMap { $0 }
         color = (try? container.decodeIfPresent(TextColor.self, forKey: .color)) ?? .automatic
         background = try? container.decodeIfPresent(ElementBackground.self, forKey: .background)
         box = try? container.decodeIfPresent(BoxSize.self, forKey: .box)
-        // A box resized before its lines could follow it: they do.
-        linesFillBox = try container.decodeIfPresent(Bool.self, forKey: .linesFillBox) ?? (box != nil)
+        legacy = LegacySizing.read(from: decoder, hasBox: box != nil)
     }
 
-    static let sizes = 4.0...48.0
-    /// The smallest a text shrinks to on its own (where no smallest is set): smaller sizes are the
-    /// user's to set.
-    static let automaticLowest = 8.0
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(size, forKey: .size)
+        try container.encode(isBold, forKey: .isBold)
+        try container.encode(isItalic, forKey: .isItalic)
+        try container.encode(isUnderlined, forKey: .isUnderlined)
+        try container.encode(isStruckThrough, forKey: .isStruckThrough)
+        try container.encode(design, forKey: .design)
+        try container.encodeIfPresent(maxLines, forKey: .maxLines)
+        try container.encodeIfPresent(alignment, forKey: .alignment)
+        try container.encodeIfPresent(verticalAlignment, forKey: .verticalAlignment)
+        try container.encodeIfPresent(overflow, forKey: .overflow)
+        try container.encode(color, forKey: .color)
+        try container.encodeIfPresent(background, forKey: .background)
+        try container.encodeIfPresent(box, forKey: .box)
+        try legacy?.encode(to: encoder)
+    }
+
+    /// The sizes offered, in points.
+    static let sizes = 4.0...200.0
     static let lines = 1...6
-    static let minimumScales = 0.1...0.9
-    static let defaultMinimumScale = 0.5
-
-    var effectiveMinimumScale: Double { minimumScale ?? Self.defaultMinimumScale }
-
-    /// The lines the text may take, at `lineHeight` a line: as many as the box holds with
-    /// `linesFillBox`, `maxLines` otherwise.
-    func lineCount(lineHeight: CGFloat) -> Int {
-        let fixed = maxLines ?? 1
-        guard linesFillBox, let box, lineHeight > 0 else { return fixed }
-        // Half a point spare: a box resized to exactly its lines holds them.
-        return min(max(Int((CGFloat(box.height) + 0.5) / lineHeight), 1), Self.maxFilledLines)
-    }
-
-    /// The most lines a box fills: no more than a widget's height of small letters.
-    static let maxFilledLines = 20
 
     nonisolated enum Design: String, Sendable, Codable, CaseIterable, Identifiable {
         case standard, rounded, serif, monospaced
@@ -125,13 +133,35 @@ nonisolated struct TextStyle: Sendable, Codable, Hashable {
         }
     }
 
+    /// Where the text stands in its room, up and down.
+    nonisolated enum VerticalAlignment: String, Sendable, Codable, CaseIterable, Identifiable {
+        case top, center, bottom
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .top: "Top"
+            case .center: "Middle"
+            case .bottom: "Bottom"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            // The letters in their box, not the box in the widget (`AlignBar`).
+            case .top: "arrow.up.to.line"
+            case .center: "arrow.down.and.line.horizontal.and.arrow.up"
+            case .bottom: "arrow.down.to.line"
+            }
+        }
+    }
+
     nonisolated enum Overflow: String, Sendable, Codable, CaseIterable, Identifiable {
-        /// Smaller letters (down to half), then cut.
+        /// Its letters get as much smaller as it takes to show it whole; cut only where it could not be read any more.
         case shrink
-        /// Cut, ending in "…".
+        /// Every text at the one size: a longer one ends in "…".
         case truncate
-        /// On as many more lines as it takes.
-        case addLines
 
         var id: String { rawValue }
 
@@ -139,7 +169,6 @@ nonisolated struct TextStyle: Sendable, Codable, Hashable {
             switch self {
             case .shrink: "Shrink"
             case .truncate: "Cut"
-            case .addLines: "+ Line"
             }
         }
     }
@@ -155,16 +184,28 @@ nonisolated struct TextStyle: Sendable, Codable, Hashable {
     nonisolated struct BoxSize: Sendable, Codable, Hashable {
         var width: Double
         var height: Double
+        /// How tall its text's own room was: the letters are as much larger than the widget's own as the box is taller than that.
+        /// nil: they go by the room there is now (`TextSlot.most`).
+        var room: Double?
+        /// How large a song's letters were in it as it was made: it is no larger for another song than until that one's are
+        /// as large (`SongTexts`). nil: not made by hand at this size.
+        var letters: Double?
+        /// Which wording of that song was in it, told by a sum of its letters: that song has the same one again.
+        var words: Int?
+
+        /// It another size, the letters in it as much larger than the widget's own.
+        func sized(_ size: CGSize, letters: Double? = nil, words: Int? = nil) -> BoxSize {
+            BoxSize(width: Double(size.width), height: Double(size.height), room: room.map { $0 * Double(size.height) / height }, letters: letters, words: words)
+        }
     }
 
     /// Kept within what the inspector offers.
     mutating func sanitize() {
         size = size.map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) }
         maxLines = maxLines.map { min(max($0, Self.lines.lowerBound), Self.lines.upperBound) }
-        minimumScale = minimumScale.map { min(max($0, Self.minimumScales.lowerBound), Self.minimumScales.upperBound) }
-        maximumSize = maximumSize.map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) }
-        minimumSize = minimumSize.map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) }
         if let box, !(box.width.isFinite && box.height.isFinite && box.width > 0 && box.height > 0) { self.box = nil }
+        // (No widget is as large; a damaged board's number was more lines than can be counted.)
+        box = box.map { BoxSize(width: min($0.width, 4000), height: min($0.height, 4000), room: $0.room.flatMap { $0 > 0 ? $0 : nil }, letters: $0.letters, words: $0.words) }
         background?.sanitize()
     }
 }

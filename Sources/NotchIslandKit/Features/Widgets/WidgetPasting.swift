@@ -4,24 +4,23 @@ import Foundation
 nonisolated extension IslandWidget {
     // MARK: Clipboard's symbols
 
-    /// Clipboard's rows: as many as set, else one in a widget a row tall and three in a taller one.
-    var clipRowCount: Int { config.count ?? (frame.height <= 1 ? 1 : 3) }
+    /// Clipboard's rows, in all its columns: as many as set, or as many as its size holds.
+    var clipRowCount: Int { ClipboardLayout.count(self) }
 
-    /// The rows with a symbol, in order: none with Symbols off, the first alone until set, only
-    /// rows there are.
+    /// The rows with a symbol, in order: none with Symbols off, every one until set, only rows there are.
     var clipSymbolRows: [Int] {
         guard shows(.clipSymbols) else { return [] }
-        return (config.symbolRows ?? [1]).filter { $0 <= clipRowCount }
+        return (config.symbolRows ?? Array(1...clipRowCount)).filter { $0 <= clipRowCount }
     }
 
-    /// `rows` with a symbol, the first alone stored as nil.
+    /// `rows` with a symbol, all of them stored as nil.
     private mutating func setClipSymbolRows(_ rows: [Int]) {
         let rows = Array(Set(rows)).sorted()
-        config.symbolRows = rows == [1] ? nil : rows
+        config.symbolRows = rows == Array(1...clipRowCount) ? nil : rows
     }
 
     /// One row's symbol gone, how it was styled, moved and sized with it; the last one gone,
-    /// Symbols is off (on again, the first row has one).
+    /// Symbols is off (on again, every row has one).
     mutating func removeClipSymbol(_ row: Int) {
         let id = ElementID.clipSymbol(row)
         buttonLooks[id] = nil
@@ -58,6 +57,69 @@ nonisolated extension IslandWidget {
             scales[id] = source.scales[like]
         }
         return id
+    }
+
+    // MARK: As new
+
+    /// `part` as the widget has it of its own: its place, its size and its look (a graph's or a line's
+    /// texts with it).
+    mutating func resetPart(_ part: ElementID) {
+        letGo(part)
+        offsets[part] = nil
+        layers[part] = nil
+        scales[part] = nil
+        buttonLooks[part] = nil
+        progressLooks[part] = nil
+        rulerLooks[part] = nil
+        dayGridLooks[part] = nil
+        imageLooks[part] = nil
+        chartLooks[part] = nil
+        for text in [part] + textsWithin(part) { textStyles[text] = nil }
+        if let index = figures.firstIndex(where: { $0.id == part }) { figures[index] = figures[index].asAdded }
+        rejoin()
+    }
+
+    /// Anything Customize changed about `part` (`resetPart`).
+    func isPartChanged(_ part: ElementID) -> Bool {
+        if held.contains(part) {
+            // In the box the editor gave it, it has not been moved.
+            var own = self
+            own.letGo(part)
+            return own.isPartChanged(part)
+        }
+        return offsets[part] != nil || layers[part] != nil || scales[part] != nil || buttonLooks[part] != nil || progressLooks[part] != nil
+            || rulerLooks[part] != nil || dayGridLooks[part] != nil || imageLooks[part] != nil || chartLooks[part] != nil
+            || ([part] + textsWithin(part)).contains { textStyles[$0] != nil } || figure(part).map { $0 != $0.asAdded } == true
+    }
+
+    /// Back where the layout puts it and as large, its look kept.
+    mutating func putBack(_ part: ElementID) {
+        defer { rejoin() }
+        letGo(part)
+        // (Moved or sized, a picture was let go of the widget's edges.)
+        if offsets[part] != nil || scales[part] != nil, imageLooks[part]?.fit == .own { imageLooks[part]?.fit = kind.spec.standardImage(of: part).fit }
+        offsets[part] = nil
+        scales[part] = nil
+        guard var style = textStyles[part], style.box != nil || style.size != nil else { return }
+        (style.box, style.size) = (nil, nil)
+        setTextStyle(style, of: part)
+    }
+
+    /// Moved or sized by hand (`putBack`).
+    func isMoved(_ part: ElementID) -> Bool {
+        offsets[part] != nil && !held.contains(part) || scales[part] != nil
+            || textStyles[part].map { $0.box != nil && !held.contains(part) || $0.size != nil } == true
+    }
+
+    /// The texts drawn as a part of `part`: a graph's figures, a line's times, a ring's name and value.
+    func textsWithin(_ part: ElementID) -> [ElementID] {
+        switch part {
+        case .tempGraph: [.tempGraphText]
+        case .statsGraph: [.statsGraphText]
+        case .monthGrid: [.monthDays]
+        case .ruler: [.rulerUnit]
+        default: kind.spec.progressBars.contains(part) ? ProgressLook.Part.allCases.compactMap { $0.textID(in: part) } : []
+        }
     }
 
     // MARK: Copy and paste

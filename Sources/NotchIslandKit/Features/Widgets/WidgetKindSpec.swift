@@ -25,16 +25,20 @@ nonisolated struct WidgetKindSpec: Sendable {
     /// The movable parts that are buttons: Customize sets what each is made of, its shape, its fill
     /// and its symbol (`ButtonLook`).
     var buttons: [ElementID] = []
+    /// How the widget draws its buttons on its own, where that is not on Liquid Glass
+    /// (`ButtonLook.glass`): a symbol that is no button alone, a main button wider.
+    var standardLooks: [ElementID: ButtonLook] = [:]
+    /// The same for its texts, its lines and its pictures, where that is not the plain one: what "Automatic" is not,
+    /// and what a part put back as new has again.
+    var standardTexts: [ElementID: TextStyle] = [:]
+    var standardLines: [ElementID: ProgressLook] = [:]
+    var standardImages: [ElementID: ImageLook] = [:]
     /// The movable parts that are playback lines: Customize sets their colours, ends and knob
     /// (`ProgressLook`).
     var progressBars: [ElementID] = []
     /// Buttons with a ring round them (the battery's): the ring is drawn as a line is, by a
     /// `ProgressLook` of its own, set from the button's inspector.
     var rings: [ElementID] = []
-    /// The texts whose box of their own hangs from their top-trailing corner, not their top-leading
-    /// one (`WidgetLabel.hangsFromTrailing`): at a row's end (the timer's time), as the box grows it
-    /// grows to the left. Customize's editor sizes them so.
-    var trailingTexts: [ElementID] = []
     /// Texts inside a part (the times under a playback line): styled like a text part
     /// (`TextStyle`), from the part's inspector, never moved by themselves.
     var innerTexts: [ElementID] = []
@@ -55,7 +59,37 @@ nonisolated struct WidgetKindSpec: Sendable {
     /// Whether it works on this Mac: the gallery hides it when not.
     var isAvailable: @Sendable () -> Bool = { true }
 
+    func standardLook(of id: ElementID) -> ButtonLook { standardLooks[id] ?? .glass }
+    func standardText(of id: ElementID) -> TextStyle { standardTexts[id] ?? .plain }
+    func standardLine(of id: ElementID) -> ProgressLook { standardLines[id] ?? .plain }
+    func standardImage(of id: ElementID) -> ImageLook { standardImages[id] ?? .plain }
+
     func element(_ id: ElementID) -> ElementSpec? { elements.first { $0.id == id } }
+}
+
+nonisolated extension IslandWidget {
+    /// What `part` is called in Customize: a shape's sort, a part's own name, or one of a pair's (previous
+    /// and next are one element).
+    func title(of part: ElementID) -> String {
+        if let figure = figure(part) { return figure.kind.title }
+        return switch part {
+        case .previousButton: String(localized: "Previous")
+        case .nextButton: String(localized: "Next")
+        case .playbackButtons: String(localized: "Play / Pause")
+        case .seekBackButton: String(localized: "Back")
+        case .seekForwardButton: String(localized: "Forward")
+        case .stopwatchButton, .timerActions: String(localized: "Start / Pause")
+        case .timerCancel: String(localized: "Cancel")
+        case .addMinute: String(localized: "+1 Minute")
+        case .controlButton: kind.control?.title ?? String(localized: "Button")
+        case .batteryRing: String(localized: "Battery")
+        case .shelfTray: String(localized: "Tray")
+        case .shelfAirDrop: String(localized: "AirDrop")
+        case .shelfClear: String(localized: "Clear")
+        default: part.clipRow.map { part == .clipSymbol($0) ? String(localized: "Symbol \($0)") : String(localized: "Copy \($0)") }
+            ?? kind.spec.element(part)?.title ?? String(localized: "Part")
+        }
+    }
 }
 
 /// One element of a kind: its row in the editor, and whether it can be switched off.

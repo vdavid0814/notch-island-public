@@ -12,7 +12,7 @@ nonisolated struct GridSize: Sendable, Codable, Hashable {
 }
 
 /// Whole cells: column and row of the top-left cell, and the size in cells.
-nonisolated struct GridRect: Sendable, Codable, Hashable {
+nonisolated struct GridRect: Sendable, Hashable {
     var column: Int
     var row: Int
     var width: Int
@@ -29,6 +29,18 @@ nonisolated struct GridRect: Sendable, Codable, Hashable {
     /// Centred on the board's vertical centre line (the notch).
     func isHorizontallyCentred(in grid: BoardGrid) -> Bool { column * 2 + width == grid.columns }
     func isVerticallyCentred(in grid: BoardGrid) -> Bool { row * 2 + height == grid.rows }
+}
+
+extension GridRect: Codable {
+    private enum CodingKeys: CodingKey { case column, row, width, height }
+
+    /// Kept to numbers that can be reckoned with: a damaged board's put on the grid (`WidgetBoard`), not the app down
+    /// at every start.
+    nonisolated init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func cells(_ key: CodingKeys) throws -> Int { try min(max(c.decode(Int.self, forKey: key), -1000), 1000) }
+        self.init(column: try cells(.column), row: try cells(.row), width: try cells(.width), height: try cells(.height))
+    }
 }
 
 /// The board's cells: how many, and the space between them. Owned by the board (`WidgetBoard.grid`).
@@ -134,6 +146,13 @@ nonisolated struct WidgetBoardGeometry: Sendable, Equatable {
 
     func rowEdge(nearest y: CGFloat) -> Int {
         min(max(Int((y / (cellHeight + gap)).rounded()), 0), grid.rows)
+    }
+
+    /// The cell at `point`; nil: off the board.
+    func cell(at point: CGPoint) -> GridRect? {
+        let column = Int((point.x / (cellWidth + gap)).rounded(.down)), row = Int((point.y / (cellHeight + gap)).rounded(.down))
+        guard (0..<grid.columns).contains(column), (0..<grid.rows).contains(row) else { return nil }
+        return GridRect(column: column, row: row, width: 1, height: 1)
     }
 
     /// A widget of `size` dragged so its top-left corner is at `origin`: the nearest whole-cell

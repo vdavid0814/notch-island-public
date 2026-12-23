@@ -2,62 +2,32 @@ import SwiftUI
 
 /// A chart, the base of every widget that draws a series (Battery Chart first): today's charge in
 /// bars an hour wide, as the iPhone draws it — grey on battery, green while charging, red when low,
-/// hatched where nothing is known, faintly shaded where the displays were off — with the level and
-/// the day over it where there is room. The chart, the level and the caption are each moved in
-/// Customize; the two texts are styled there.
+/// hatched where nothing is known, faintly shaded where the displays were off — with its title, the
+/// level and the day over it, or on one row the title and the level beside it (`BatteryChartLayout`).
+/// Each is moved in Customize; the texts are styled there.
 struct BatteryChartWidget: View {
     let widget: IslandWidget
-    let size: CGSize
+    let room: WidgetRoom
 
     @Environment(AppModel.self) private var model
     @Environment(\.isWidgetPreview) private var isPreview
     @Environment(\.widgetDate) private var fixedDate
     @Environment(\.timeZone) private var timeZone
 
-    static let valuePoints: CGFloat = 12
-    static let captionPoints: CGFloat = 11
-
-    /// The level and the day over the chart, from a widget this tall.
-    static func showsHeader(_ widget: IslandWidget, inner: CGSize) -> Bool {
-        inner.height >= 70 && (widget.shows(.value) || widget.shows(.label))
-    }
+    nonisolated static var title: String { String(localized: "Battery") }
+    static var caption: String { String(localized: "Today") }
 
     var body: some View {
-        let header = Self.showsHeader(widget, inner: size)
-        let headerHeight: CGFloat = header ? (max(Self.valuePoints, Self.captionPoints) * 1.2).rounded(.up) + 3 : 0
-        let state = isPreview ? BatteryWidget.sample : model.power.state
-        VStack(alignment: .leading, spacing: 3) {
-            if header {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if widget.shows(.value) {
-                        let text = BatteryWidget.percentText(state)
-                        WidgetLabel(id: .value, text: text, widget: widget.withOwnDesign(.rounded, for: .value), size: Self.valuePoints,
-                                    weight: .semibold, isSecondary: false) {
-                            Text(text).font(.system(size: Self.valuePoints, weight: .semibold, design: .rounded).monospacedDigit())
-                        }
-                        .movableElement(.value, of: widget)
-                    }
-                    if widget.shows(.label) {
-                        WidgetLabel(id: .label, text: Self.caption, widget: widget, size: Self.captionPoints, weight: .medium,
-                                    isSecondary: true) {
-                            Text(Self.caption).font(.system(size: Self.captionPoints, weight: .medium)).foregroundStyle(.secondary)
-                        }
-                        .movableElement(.label, of: widget)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .lineLimit(1)
-                .frame(height: headerHeight - 3)
+        WidgetCanvas(widget: widget, room: room) { part in
+            switch part.id {
+            case .value: WidgetText(part: part, text: BatteryWidget.percentText(isPreview ? BatteryWidget.sample : model.power.state))
+            case .chartTitle: WidgetText(part: part, text: Self.title)
+            case .label: WidgetText(part: part, text: Self.caption)
+            default:
+                BatteryChartElement(size: part.frame.size, look: widget.chartLook(of: .chart), picture: isPreview, date: fixedDate, timeZone: timeZone)
             }
-            BatteryChartElement(size: CGSize(width: size.width - 4, height: max(size.height - headerHeight, 0)),
-                                look: widget.chartLook(of: .chart), picture: isPreview, date: fixedDate, timeZone: timeZone)
-                .movableElement(.chart, of: widget)
         }
-        .padding(.horizontal, 2)
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
-
-    static var caption: String { String(localized: "Today") }
 }
 
 /// The day's charge, as the history has it (the shapes built off the main thread and kept by
@@ -74,44 +44,42 @@ private struct BatteryChartElement: View {
 
     var body: some View {
         let battery = model.battery
-        // The percentages beside it and the hours under it at every size (the percentages where set
-        // to show any; the plot gives them room, and only 0 and 100 % are written where it is low).
-        // A chart a row tall writes them smaller, so the hours fit under it too.
-        let compact = size.height < BatteryChartPlot.compactBelow
-        let hoursHeight = BatteryChartPlot.hoursHeight(compact: compact)
-        let showsCaptions = !look.percentages.isEmpty && size.width >= BatteryChartPlot.percentWidth * 2
-        let colors = BatteryChartColors(look, model: model)
+        // The percentages beside it and the hours under it at every size: the plot gives them room.
+        // Each hour is centred on its line, 00 and 24 on the plot's ends: half an hour's room beside them.
+        // A small one shows the last hours alone, with no letters.
+        let hours = BatteryChartLayout.hours(in: size)
+        let axis = ChartAxis(size: size, percentages: !look.percentages.isEmpty, names: hours == 24, overhang: BatteryChartPlot.hourShare / 2)
         let cut = BatteryChartCut(corners: look.corners, mediumLevel: Double(ChartLook.mediumLevel),
                                   lines: look.percentages.isEmpty ? [0, 100] : look.percentages)
-        let showsHours = size.height >= hoursHeight + BatteryChartPlot.captionHeight(compact: compact) * 2
-        // Each hour is centred on its line, 00 and 24 on the plot's ends: half an hour's text of room
-        // beside them (on the trailing side the percentages' column is room enough).
-        let half = showsHours ? BatteryChartPlot.hourWidth(compact: compact) / 2 : 0
-        // 0 and 100 % centred on their lines too: half a percentage's line of room over the plot, and
-        // under it where no hours are (beside the hours, the 0 % is clear of the 24).
-        let top = showsCaptions ? BatteryChartPlot.captionHeight(compact: compact) / 2 : 0
-        let bottom = showsCaptions && !showsHours ? top : 0
-        let plot = CGSize(width: max(size.width - half - (showsCaptions ? BatteryChartPlot.percentWidth : half), 0),
-                          height: max(size.height - (showsHours ? hoursHeight : 0) - top - bottom, 0))
         Group {
+            // The day's shapes, as wide as they are where only `hours` of them are seen.
+            let day = CGSize(width: axis.plot.width * 24 / CGFloat(hours), height: axis.plot.height)
             if picture {
-                BatteryChartPlot(geometry: sample(plot, cut: cut), colors: colors, percentages: look.percentages,
-                                 showsCaptions: showsCaptions, size: plot, showsHours: showsHours, compact: compact,
-                                     lead: half, top: top)
+                plot(sample(day, cut: cut), axis: axis, day: day.width, now: date ?? Date())
             } else {
                 let bucket = BatteryChartRange.today.bucketSeconds
                 let start = Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / bucket).rounded(.down) * bucket)
                 PanelTimelineView(.periodic(from: start, by: bucket)) { _ in
-                    BatteryChartPlot(geometry: battery.chartGeometry(range: .today, style: .bars, size: plot, cut: cut),
-                                     colors: colors, percentages: look.percentages,
-                                     showsCaptions: showsCaptions, size: plot, showsHours: showsHours, compact: compact,
-                                     lead: half, top: top)
+                    plot(battery.chartGeometry(range: .today, style: .bars, size: day, cut: cut), axis: axis, day: day.width, now: Date())
                 }
             }
         }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
         .whileShown { if !picture { battery.acquire(.history) } } stop: { if !picture { battery.release(.history) } }
         .accessibilityLabel("Battery chart")
+    }
+
+    /// `day`: how wide the whole day is; where that is wider than the plot, the hours up to `now` are seen.
+    private func plot(_ geometry: BatteryChartGeometry?, axis: ChartAxis, day: CGFloat, now: Date) -> some View {
+        BatteryChartPlot(geometry: geometry, colors: BatteryChartColors(look, model: model), percentages: look.percentages, axis: axis,
+                         day: day, start: min(max(day * hourEnd(now) - axis.plot.width, 0), day - axis.plot.width))
+    }
+
+    /// Where `now`'s hour ends in its day, 0 to 1.
+    private func hourEnd(_ now: Date) -> CGFloat {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        guard let day = calendar.dateInterval(of: .day, for: now), let hour = calendar.dateInterval(of: .hour, for: now) else { return 1 }
+        return CGFloat(hour.end.timeIntervalSince(day.start) / day.duration)
     }
 
     /// The demo's day, up to the picture's moment (in its time zone, so a picture is the same on
@@ -149,72 +117,46 @@ struct BatteryChartColors {
     }
 }
 
-/// The shapes, the percentages and the hours, at `size` (the plot's own).
+/// The shapes, the percentages beside them and the hours under them, where `axis` puts them.
 struct BatteryChartPlot: View {
     @Environment(\.outlinesIslandText) private var edgesGrays
     let geometry: BatteryChartGeometry?
     let colors: BatteryChartColors
     /// Written beside the plot, low to high.
     let percentages: [Int]
-    var showsCaptions: Bool
-    let size: CGSize
-    /// The hours under the plot (a short widget leaves them out).
-    var showsHours = true
-    /// A chart a row tall: its percentages and hours smaller (`compactBelow`).
-    var compact = false
-    /// Room before the plot, for the first hour centred on its start.
-    var lead: CGFloat = 0
-    /// Room over the plot, for the 100 % centred on its line.
-    var top: CGFloat = 0
+    let axis: ChartAxis
+    /// How wide the shapes' whole day is, and where in it the plot starts: a narrow plot shows a part of it.
+    let day: CGFloat
+    let start: CGFloat
 
-    /// A chart lower than this (a widget a row tall) writes its percentages and hours smaller.
-    static let compactBelow: CGFloat = 44
-    static func hoursHeight(compact: Bool) -> CGFloat { compact ? 10 : 14 }
-    /// A percentage's line height.
-    static func captionHeight(compact: Bool) -> CGFloat { compact ? 9 : 12 }
-    /// Two digits' room in the hours' font.
-    static func hourWidth(compact: Bool) -> CGFloat { compact ? 10 : 13 }
-    /// The percentages beside the plot, where the captions are shown.
-    static let percentWidth: CGFloat = 30
+    /// Two digits' width at one point of size.
+    static let hourShare: CGFloat = 1.34
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 0) {
-                Color.clear.frame(width: lead, height: 1)
-                ZStack(alignment: .topLeading) {
-                    if let geometry { shapes(geometry) }
-                }
-                .frame(width: size.width, height: size.height, alignment: .topLeading)
-                if showsCaptions {
-                    ZStack(alignment: .topTrailing) {
-                        let line = Self.captionHeight(compact: compact)
-                        ForEach(Self.written(percentages, height: size.height, line: line), id: \.self) { value in
-                            Text(verbatim: IslandFormat.percent(Double(value) / 100))
-                                .frame(width: Self.percentWidth, height: line, alignment: .trailing)
-                                .offset(y: Self.captionTop(value, height: size.height, line: line))
-                        }
-                    }
-                    .frame(width: Self.percentWidth, height: size.height, alignment: .topTrailing)
-                }
+        ZStack(alignment: .topLeading) {
+            if let geometry {
+                let isWhole = day <= axis.plot.width
+                ZStack(alignment: .topLeading) { shapes(geometry) }
+                    .frame(width: day, height: axis.plot.height, alignment: .topLeading)
+                    .offset(x: -start)
+                    .frame(width: axis.plot.width, height: axis.plot.height, alignment: .topLeading)
+                    // (The whole day's lines stand half outside the plot.)
+                    .clipShape(.rect(cornerRadius: 0).inset(by: isWhole ? -2 : 0))
+                    .offset(x: axis.plot.minX, y: axis.plot.minY)
             }
-            if showsHours {
-                let height = Self.hoursHeight(compact: compact)
+            ChartPercentages(axis: axis, percentages: percentages)
+            if axis.showsNames {
                 // Every six hours, 00 to 24, each centred on its line (the hour its bar starts);
                 // every other one, or the ends alone, where they would run into each other.
-                ZStack(alignment: .topLeading) {
-                    ForEach(Self.labelled(geometry?.ticks ?? [], width: size.width, digits: Self.hourWidth(compact: compact)),
-                            id: \.x) { tick in
-                        Text(tick.x >= size.width - 0.5 ? "24" : Self.hour(tick.date))
-                            .fixedSize()
-                            .position(x: lead + tick.x, y: height / 2 + 1)
-                    }
+                ForEach(Self.labelled(geometry?.ticks ?? [], width: axis.plot.width, digits: axis.points * Self.hourShare), id: \.x) { tick in
+                    Text(tick.x >= axis.plot.width - 0.5 ? "24" : Self.hour(tick.date))
+                        .fixedSize()
+                        .position(x: axis.plot.minX + tick.x, y: axis.nameY)
                 }
-                .frame(width: lead + size.width, height: height, alignment: .topLeading)
             }
         }
-        .padding(.top, top)
-        .font(compact ? .system(size: 8).monospacedDigit() : .caption2.monospacedDigit())
-        .foregroundStyle(.tertiary)
+        .frame(width: axis.size.width, height: axis.size.height, alignment: .topLeading)
+        .chartAxisFont(axis)
     }
 
     static func hour(_ date: Date) -> String { date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted))) }
@@ -228,25 +170,23 @@ struct BatteryChartPlot: View {
         return ticks.enumerated().filter { $0.offset % stride == 0 || $0.offset == ticks.count - 1 }.map(\.element)
     }
 
-    /// A percentage's top: centred on its line, 0 and 100 % too (half of them over and under the
-    /// plot, in the room the chart leaves there).
-    static func captionTop(_ value: Int, height: CGFloat, line captionHeight: CGFloat = captionHeight(compact: false)) -> CGFloat {
-        height * (1 - CGFloat(value) / 100) - captionHeight / 2
-    }
-
-    /// The percentages that fit, each clear of the last one written: 0 and 100 % always, those
-    /// between where there is room (every 10 % on a low chart writes every other one, or fewer).
-    static func written(_ percentages: [Int], height: CGFloat, line: CGFloat = captionHeight(compact: false)) -> [Int] {
+    /// The percentages that fit, each a line's height clear of the last one written: 0 and 100 % always,
+    /// those between where there is room (every 10 % on a low chart writes every other one, or fewer).
+    static func written(_ percentages: [Int], height: CGFloat, line: CGFloat = 12) -> [Int] {
         guard let first = percentages.first, let last = percentages.last else { return [] }
-        func top(_ value: Int) -> CGFloat { captionTop(value, height: height, line: line) }
+        func isClear(_ value: Int, of other: Int) -> Bool { height * CGFloat(abs(value - other)) / 100 >= line }
         var kept: [Int] = [first]
-        for value in percentages.dropFirst() where value != last {
-            if abs(top(value) - top(kept.last!)) >= line, abs(top(value) - top(last)) >= line {
-                kept.append(value)
-            }
+        for value in percentages.dropFirst() where value != last && isClear(value, of: kept.last!) && isClear(value, of: last) {
+            kept.append(value)
         }
         if last != first { kept.append(last) }
         return kept
+    }
+
+    /// The cap over a charging run, as thin over a tall chart as over a low one: a line, not another bar.
+    private func thin(_ cap: Path) -> Path {
+        let height = cap.boundingRect.height, most: CGFloat = 1.5
+        return height > most ? cap.applying(CGAffineTransform(scaleX: 1, y: most / height)) : cap
     }
 
     @ViewBuilder private func shapes(_ geometry: BatteryChartGeometry) -> some View {
@@ -255,7 +195,7 @@ struct BatteryChartPlot: View {
         ChartShape(path: geometry.gaps).stroke(.white.opacity(0.2), lineWidth: 1)
         // Charging: a faint column up to full behind the bar, a cap along the top of the run.
         ChartShape(path: geometry.chargingBand).fill(colors.charging).opacity(0.18)
-        ChartShape(path: geometry.chargingCap).fill(colors.charging)
+        ChartShape(path: thin(geometry.chargingCap)).fill(colors.charging)
         ChartShape(path: geometry.level).fill(colors.high)
         ChartShape(path: geometry.medium).fill(colors.medium)
         ChartShape(path: geometry.charging).fill(colors.charging)

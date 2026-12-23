@@ -44,14 +44,15 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
     /// Button Colour: a colour for every button (nothing picked), then one button picked and
     /// coloured alone (`colourOneItem`, green).
     case colourAll, colourOne
-    /// Last, with the rest of the island done: Now Playing, Timer, then Screen Recording (System is as it comes), from as they come to as the
-    /// tour's island has them, by hand in Customize, every change a step of its own and nothing set
-    /// for the user (`TourBlueprint.look`). Hands on, over Customize, the headline in the band under the
-    /// editor: a part ringed in the editor until it is picked, then the row that sets it; a part to
-    /// move or size has its place outlined in the editor.
-    case customizeNowPlaying, coverFit, coverOpacity, artistAutoSize, artistAutoLines, artistBold, artistPlace, artistLargest, titleAutoSize, titleAutoLines, titleColour, titlePlace, titleLargest, progressColour, playGlass, previousGlass, previousShape, previousPlace, nextGlass, nextShape, nextPlace, closeNowPlaying
-    case customizeTimer, timerElements, rulerPlace, timePlace, timeSize, timeAlign, timerGlass, timerShape, timerColour, timerPlace, cancelGlass, cancelSize, cancelSymbol, cancelPlace, closeTimer
-    case customizeRecording, recordingGlass, recordingSize, recordingSymbol, recordingAutoSize, recordingLines, recordingSmallest, recordingPlace, closeRecording
+    /// Last, with the rest of the island done: Now Playing, Timer, then Screen Recording (System is as it
+    /// comes) changed by hand in Customize, a step for each thing it can set — a picture, letters, a line, a
+    /// button's size on the widget, its elements, a button's shape, colour and symbol — and each asking for
+    /// what the widget has not got as it comes (`TourBlueprint.look`). Hands on, over Customize, the headline
+    /// in the band under the editor: a part ringed in the editor until it is picked, then the row that sets
+    /// it; one to size there has where it goes outlined.
+    case customizeNowPlaying, coverFit, titleColour, artistBold, progressColour, playPlace, closeNowPlaying
+    case customizeTimer, timerElements, cancelSize, closeTimer
+    case customizeRecording, recordingColour, recordingSymbol, closeRecording
 
     /// The page of Settings it is on; nil: over the screen, Settings not needed.
     var pane: IslandSettingsPane? {
@@ -59,12 +60,9 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
         case .welcome: nil
         case .basics, .appearance, .size, .animation, .theme: .general
         case .widgets, .addNowPlaying, .nowPlayingSeek, .addTimer, .addRecording, .addSystem, .pickAll, .plate: .widgets
-        case .customizeNowPlaying, .coverFit, .coverOpacity, .titleAutoSize, .titleAutoLines, .titleColour, .titlePlace, .titleLargest,
-             .artistAutoSize, .artistAutoLines, .artistBold, .artistPlace, .artistLargest, .progressColour, .playGlass, .previousGlass,
-             .previousShape, .previousPlace, .nextGlass, .nextShape, .nextPlace, .closeNowPlaying, .customizeTimer, .timerElements,
-             .rulerPlace, .timeSize, .timeAlign, .timePlace, .timerGlass, .timerShape, .timerColour,
-             .timerPlace, .cancelGlass, .cancelSize, .cancelSymbol, .cancelPlace, .closeTimer,
-             .customizeRecording, .recordingGlass, .recordingSize, .recordingSymbol, .recordingAutoSize, .recordingLines, .recordingSmallest, .recordingPlace, .closeRecording: .widgets
+        case .customizeNowPlaying, .coverFit, .titleColour, .artistBold, .progressColour, .playPlace, .closeNowPlaying,
+             .customizeTimer, .timerElements, .cancelSize, .closeTimer,
+             .customizeRecording, .recordingColour, .recordingSymbol, .closeRecording: .widgets
         case .newPage, .addBatteryChart, .resizeChart, .addDailyUsage, .addAppUsage, .addBatteryLevel, .moveBattery,
              .batteryParts, .timeShown, .addBatteryHealth: .widgets
         case .usageEnergy: nil
@@ -82,12 +80,9 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
         case .widgets: .milliseconds(2600)
         case .appearance, .size, .animation, .theme: nil
         case .addNowPlaying, .nowPlayingSeek, .addTimer, .addRecording, .addSystem, .pickAll, .plate: nil
-        case .customizeNowPlaying, .coverFit, .coverOpacity, .titleAutoSize, .titleAutoLines, .titleColour, .titlePlace, .titleLargest,
-             .artistAutoSize, .artistAutoLines, .artistBold, .artistPlace, .artistLargest, .progressColour, .playGlass, .previousGlass,
-             .previousShape, .previousPlace, .nextGlass, .nextShape, .nextPlace, .closeNowPlaying, .customizeTimer, .timerElements,
-             .rulerPlace, .timeSize, .timeAlign, .timePlace, .timerGlass, .timerShape, .timerColour,
-             .timerPlace, .cancelGlass, .cancelSize, .cancelSymbol, .cancelPlace, .closeTimer,
-             .customizeRecording, .recordingGlass, .recordingSize, .recordingSymbol, .recordingAutoSize, .recordingLines, .recordingSmallest, .recordingPlace, .closeRecording: nil
+        case .customizeNowPlaying, .coverFit, .titleColour, .artistBold, .progressColour, .playPlace, .closeNowPlaying,
+             .customizeTimer, .timerElements, .cancelSize, .closeTimer,
+             .customizeRecording, .recordingColour, .recordingSymbol, .closeRecording: nil
         case .timeShown: .milliseconds(3500)
         case .newPage, .addBatteryChart, .resizeChart, .addDailyUsage, .addAppUsage, .usageEnergy, .addBatteryLevel, .moveBattery,
              .batteryParts, .addBatteryHealth: nil
@@ -121,20 +116,10 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
                       String(localized: "For example, lower the plate from 40 % to 20 %, for all of them at once."))
         case .customizeRecording: (String(localized: "Now"), String(localized: "Screen Recording"),
                                  String(localized: "Click Customize on Screen Recording."))
-        case .recordingGlass: (String(localized: "Put the Button"), String(localized: "on Glass"),
-                             String(localized: "Click the button, then Glass."))
-        case .recordingSize: (String(localized: "Make It"), String(localized: "Bigger"),
-                            String(localized: "Under Background, drag Size to 190 %."))
-        case .recordingSymbol: (String(localized: "Its Symbol"), String(localized: "Bigger Too"),
-                              String(localized: "In the panel under the editor, drag Size to 230 %."))
-        case .recordingAutoSize: (String(localized: "Let the Name"), String(localized: "Fit Itself"),
-                                String(localized: "Click the name, then turn on Auto size."))
-        case .recordingLines: (String(localized: "Give It"), String(localized: "Two Lines"),
-                             String(localized: "Under Lines, set 2 lines."))
-        case .recordingSmallest: (String(localized: "Let It Shrink"), String(localized: "to 4 pt"),
-                                String(localized: "Drag Smallest to 4 pt."))
-        case .recordingPlace: (String(localized: "Fit the Name"), String(localized: "to the Outline"),
-                             String(localized: "Drag it there, then drag its handles to the outline's size."))
+        case .recordingColour: (String(localized: "Make the Button"), String(localized: "Red"),
+                                String(localized: "Click the button, then Colour under Background, and pick red."))
+        case .recordingSymbol: (String(localized: "And Its Symbol"), String(localized: "Bigger"),
+                                String(localized: "With the button picked, drag the Size under the editor to 130 %."))
         case .closeRecording: (String(localized: "Screen Recording Is"), String(localized: "Done"),
                              String(localized: "Click Done."))
         case .newPage: (String(localized: "Home Is Done. Now a Page for"), String(localized: "Your Battery"),
@@ -176,74 +161,22 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
                                   String(localized: "Click Customize on Now Playing."))
         case .coverFit: (String(localized: "Grow the Cover"), String(localized: "to the Edges"),
                        String(localized: "Click the cover, then To Edges."))
-        case .coverOpacity: (String(localized: "Let the Cover"), String(localized: "Fade Back"),
-                           String(localized: "Drag Opacity down to 70 %."))
-        case .titleAutoSize: (String(localized: "Now the Title:"), String(localized: "Fit Itself"),
-                            String(localized: "Click the title, then turn on Auto size."))
-        case .titleAutoLines: (String(localized: "Let It Take"), String(localized: "More Lines"),
-                             String(localized: "Turn on Auto lines."))
-        case .titleColour: (String(localized: "Give It"), String(localized: "the Cover's Colour"),
-                          String(localized: "Under Colour, click Artwork."))
-        case .titlePlace: (String(localized: "Fit the Title"), String(localized: "to the Outline"),
-                         String(localized: "Drag it there, then drag its handles to the outline's size."))
-        case .titleLargest: (String(localized: "Limit the Title"), String(localized: "to 15 pt"),
-                           String(localized: "Drag Largest to 15 pt."))
-        case .artistAutoSize: (String(localized: "Let the Artist"), String(localized: "Fit Itself"),
-                             String(localized: "Click the artist, then turn on Auto size."))
-        case .artistAutoLines: (String(localized: "Let It Take"), String(localized: "More Lines"),
-                              String(localized: "Turn on Auto lines."))
-        case .artistBold: (String(localized: "Make It"), String(localized: "Bold"),
-                         String(localized: "Click B."))
-        case .artistPlace: (String(localized: "Fit the Artist"), String(localized: "to the Outline"),
-                          String(localized: "Drag it there, then drag its handles to the outline's size."))
-        case .artistLargest: (String(localized: "Limit the Artist"), String(localized: "to 15 pt"),
-                            String(localized: "Drag Largest to 15 pt."))
-        case .progressColour: (String(localized: "Give the Line"), String(localized: "the Cover's Colour"),
+        case .titleColour: (String(localized: "Match the Title"), String(localized: "to the Cover"),
+                            String(localized: "Click the title, then Artwork under Colour. It follows each song you play."))
+        case .artistBold: (String(localized: "Make the Artist"), String(localized: "Bold"),
+                           String(localized: "Click the artist, then B under Font."))
+        case .progressColour: (String(localized: "Match the Line"), String(localized: "to the Cover"),
                              String(localized: "Click the line, then Artwork under Progress."))
-        case .playGlass: (String(localized: "Put Play"), String(localized: "on Glass"),
-                        String(localized: "Click Play, then Glass."))
-        case .previousGlass: (String(localized: "Now Previous"), String(localized: "on Glass"),
-                            String(localized: "Click Previous, then Glass."))
-        case .previousShape: (String(localized: "Make It"), String(localized: "a Capsule"),
-                            String(localized: "Click Capsule."))
-        case .previousPlace: (String(localized: "Fit It"), String(localized: "to the Outline"),
-                            String(localized: "Drag it and its handles onto the outline."))
-        case .nextGlass: (String(localized: "Now Next"), String(localized: "on Glass"),
-                        String(localized: "Click Next, then Glass."))
-        case .nextShape: (String(localized: "Make It"), String(localized: "a Capsule"),
-                        String(localized: "Click Capsule."))
-        case .nextPlace: (String(localized: "Fit It"), String(localized: "to the Outline"),
-                        String(localized: "Drag it and its handles onto the outline."))
+        case .playPlace: (String(localized: "Make Play"), String(localized: "Bigger"),
+                          String(localized: "Click Play, then drag its corners onto the outline."))
         case .closeNowPlaying: (String(localized: "Now Playing Is"), String(localized: "Done"),
                               String(localized: "Click Done."))
         case .customizeTimer: (String(localized: "Now"), String(localized: "the Timer"),
                              String(localized: "Click Customize on the Timer."))
         case .timerElements: (String(localized: "Choose"), String(localized: "What It Shows"),
                             String(localized: "Turn on Set seconds, turn off Unit name."))
-        case .rulerPlace: (String(localized: "Make the Ruler"), String(localized: "Taller"),
-                         String(localized: "Click the ruler, then drag it and its handles onto the outline."))
-        case .timeSize: (String(localized: "Make the Time"), String(localized: "27 pt"),
-                       String(localized: "Drag Size to 27 pt."))
-        case .timeAlign: (String(localized: "Align It"), String(localized: "to the Right"),
-                        String(localized: "Under Lines, click the right-aligned button."))
-        case .timePlace: (String(localized: "Fit the Time"), String(localized: "to the Outline"),
-                        String(localized: "Click the time, drag it there, then drag its handles to the outline's size."))
-        case .timerGlass: (String(localized: "Put the Button"), String(localized: "on Glass"),
-                         String(localized: "Click the play button, then Glass."))
-        case .timerShape: (String(localized: "Make It"), String(localized: "a Capsule"),
-                         String(localized: "Click Capsule."))
-        case .timerColour: (String(localized: "Make It"), String(localized: "Orange"),
-                          String(localized: "Under Background click Colour, type FF9230 under Hex, press Return."))
-        case .timerPlace: (String(localized: "Move the Button"), String(localized: "Onto the Outline"),
-                         String(localized: "Drag it there."))
-        case .cancelGlass: (String(localized: "Now the ✕"), String(localized: "on Glass"),
-                          String(localized: "Click ✕, then Glass."))
-        case .cancelSize: (String(localized: "Make It"), String(localized: "Smaller"),
-                         String(localized: "Under Background, drag Size to 80 %."))
-        case .cancelSymbol: (String(localized: "Its Symbol"), String(localized: "a Little Bigger"),
-                           String(localized: "In the panel under the editor, drag Size to 105 %."))
-        case .cancelPlace: (String(localized: "Move It"), String(localized: "Onto the Outline"),
-                          String(localized: "Drag ✕ there."))
+        case .cancelSize: (String(localized: "Make Cancel"), String(localized: "Smaller"),
+                           String(localized: "Click ✕, shown while a timer runs, then drag Size to 80 %."))
         case .closeTimer: (String(localized: "The Timer Is"), String(localized: "Done"),
                          String(localized: "Click Done."))
         case .colourOne: (String(localized: "Or Colour"), String(localized: "Just One"),
@@ -278,19 +211,12 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
     /// Its stage's island as it began, for the size it wants (a row more, a column more each side).
     var resizes: Bool { self == .resizeIsland || self == .resizeWider }
 
-    /// Its headline inside its part, not over or under it: the stage in Size mode, tall, the
-    /// island at its top and the desktop free under it.
-    var headlineInside: Bool { resizes }
-
     /// The widget it changes in Customize.
     var customizes: IslandWidgetKind? {
         switch self {
-        case .customizeNowPlaying, .coverFit, .coverOpacity, .titleAutoSize, .titleAutoLines, .titleColour, .titlePlace, .titleLargest,
-             .artistAutoSize, .artistAutoLines, .artistBold, .artistPlace, .artistLargest, .progressColour, .playGlass, .previousGlass,
-             .previousShape, .previousPlace, .nextGlass, .nextShape, .nextPlace, .closeNowPlaying: .nowPlaying
-        case .customizeRecording, .recordingGlass, .recordingSize, .recordingSymbol, .recordingAutoSize, .recordingLines, .recordingSmallest, .recordingPlace, .closeRecording: .screenRecording
-        case .customizeTimer, .timerElements, .rulerPlace, .timeSize, .timeAlign, .timePlace, .timerGlass, .timerShape,
-             .timerColour, .timerPlace, .cancelGlass, .cancelSize, .cancelSymbol, .cancelPlace, .closeTimer: .timer
+        case .customizeNowPlaying, .coverFit, .titleColour, .artistBold, .progressColour, .playPlace, .closeNowPlaying: .nowPlaying
+        case .customizeTimer, .timerElements, .cancelSize, .closeTimer: .timer
+        case .customizeRecording, .recordingColour, .recordingSymbol, .closeRecording: .screenRecording
         default: nil
         }
     }
@@ -302,50 +228,19 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
     /// Done inside Customize, which is open for it.
     var isInCustomize: Bool { customizes != nil && !opensCustomize }
 
-    /// The part it sets in Customize, and the row of the panel beside the editor it is set in
+    /// The part it sets in Customize, and the row it is set in, beside the editor or under it
     /// (`place`: in the editor itself, onto an outline): the part is ringed in the editor until it is
     /// picked, then the row.
     var lookPart: (part: ElementID, row: TourRow)? {
         switch self {
         case .coverFit: (.artwork, .fit)
-        case .coverOpacity: (.artwork, .opacity)
-        case .titleAutoSize: (.trackInfo, .autoSize)
-        case .titleAutoLines: (.trackInfo, .autoLines)
         case .titleColour: (.trackInfo, .letterColour)
-        case .titlePlace: (.trackInfo, .place)
-        case .titleLargest: (.trackInfo, .largest)
-        case .artistAutoSize: (.artist, .autoSize)
-        case .artistAutoLines: (.artist, .autoLines)
         case .artistBold: (.artist, .bold)
-        case .artistPlace: (.artist, .place)
-        case .artistLargest: (.artist, .largest)
         case .progressColour: (.progress, .played)
-        case .playGlass: (.playbackButtons, .material)
-        case .previousGlass: (.previousButton, .material)
-        case .previousShape: (.previousButton, .shape)
-        case .previousPlace: (.previousButton, .place)
-        case .nextGlass: (.nextButton, .material)
-        case .nextShape: (.nextButton, .shape)
-        case .nextPlace: (.nextButton, .place)
-        case .rulerPlace: (.ruler, .place)
-        case .timeSize: (.readout, .size)
-        case .timeAlign: (.readout, .alignment)
-        case .timePlace: (.readout, .place)
-        case .timerGlass: (.timerActions, .material)
-        case .timerShape: (.timerActions, .shape)
-        case .timerColour: (.timerActions, .background)
-        case .timerPlace: (.timerActions, .place)
-        case .cancelGlass: (.timerCancel, .material)
+        case .playPlace: (.playbackButtons, .place)
         case .cancelSize: (.timerCancel, .background)
-        case .cancelSymbol: (.timerCancel, .symbolSize)
-        case .cancelPlace: (.timerCancel, .place)
-        case .recordingGlass: (.controlButton, .material)
-        case .recordingSize: (.controlButton, .background)
+        case .recordingColour: (.controlButton, .background)
         case .recordingSymbol: (.controlButton, .symbolSize)
-        case .recordingAutoSize: (.controlName, .autoSize)
-        case .recordingLines: (.controlName, .lines)
-        case .recordingSmallest: (.controlName, .smallest)
-        case .recordingPlace: (.controlName, .place)
         default: nil
         }
     }
@@ -427,9 +322,9 @@ nonisolated enum TourFocus: String, CaseIterable, Sendable, Equatable {
     }
 }
 
-/// A row of Customize's panel beside the editor that a step of the tour rings (`TourFocus.lookPart`).
+/// A row of Customize's panels, beside the editor or under it, that a step of the tour rings (`TourFocus.lookPart`).
 nonisolated enum TourRow: Hashable, Sendable {
-    case fit, opacity, autoSize, autoLines, largest, lines, smallest, letterColour, bold, size, alignment, played, material, shape, background, symbolSize, place
+    case fit, letterColour, bold, played, background, symbolSize, place
 }
 
 /// The tour through Settings, a step at a time (`TourFocus`): a welcome over the screen, then on

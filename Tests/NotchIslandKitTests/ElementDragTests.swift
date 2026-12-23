@@ -36,6 +36,26 @@ import Testing
         #expect(drag.stuckX == nil)
     }
 
+    /// Where the widget keeps its parts five points from each other, a dragged part and a dragged edge hold there too.
+    @Test func itHoldsFivePointsFromItsNeighbour() {
+        let other = CGRect(x: 60, y: 53, width: 40, height: 20), bounds = CGSize(width: 200, height: 100)
+        var drag = ElementDrag(id: .artwork, base: CGRect(x: 10, y: 10, width: 20, height: 10), start: .zero, others: [other], bounds: bounds, gap: 5)
+        #expect(drag.move(by: CGSize(width: 24, height: 0)) == .moved)
+        #expect(drag.move(by: CGSize(width: 25.2, height: 0)) == .snapped)
+        #expect(drag.frame.maxX == 55 && drag.move(by: CGSize(width: 28.5, height: 0)) == .none)
+        // On its other side; and its own gap is not held to from the wrong side.
+        drag.move(by: CGSize(width: 90, height: 0))
+        #expect(drag.move(by: CGSize(width: 95.3, height: 0)) == .snapped && drag.frame.minX == 105)
+
+        var resize = ElementResize(id: .artwork, horizontal: 1, vertical: 0, start: CGRect(x: 10, y: 10, width: 20, height: 10), others: [other], bounds: bounds, gap: 5)
+        resize.move(by: CGSize(width: 24, height: 0))
+        #expect(resize.move(by: CGSize(width: 25.3, height: 0)) == .snapped && resize.frame.maxX == 55)
+        // Without a gap of its own, a widget's parts hold to edges alone.
+        var plain = ElementDrag(id: .artwork, base: CGRect(x: 10, y: 10, width: 20, height: 10), start: .zero, others: [other], bounds: bounds)
+        plain.move(by: CGSize(width: 24, height: 0))
+        #expect(plain.move(by: CGSize(width: 25.2, height: 0)) == .moved)
+    }
+
     @Test func aLineJumpedOverIsCaught() {
         var drag = drag()
         // From 0 to 40 in one move: the right edge goes from 30 to 70, over 60.
@@ -85,29 +105,6 @@ import Testing
     }
 }
 
-@Suite struct ElementInkTests {
-    /// A 40 × 20 picture at scale 2 (a 20 × 10 widget) with a dot from (10, 6) to (13, 9) pixels.
-    private func picture() throws -> CGImage {
-        let context = try #require(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
-                                             space: CGColorSpaceCreateDeviceRGB(),
-                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        // Core Graphics counts from the bottom: rows 6…9 from the top are 10…13 from the bottom.
-        context.fill(CGRect(x: 10, y: 10, width: 4, height: 4))
-        return try #require(context.makeImage())
-    }
-
-    @Test func aPartIsWhereItsPixelsAre() throws {
-        let ink = ElementInk.bounds(in: try picture(), scale: 2, boxes: [.artwork: CGRect(x: 0, y: 0, width: 10, height: 10)])
-        #expect(ink[.artwork] == CGRect(x: 5, y: 3, width: 2, height: 2))
-    }
-
-    @Test func aPartWithNothingDrawnKeepsItsBox() throws {
-        let box = CGRect(x: 12, y: 0, width: 8, height: 10)
-        #expect(ElementInk.bounds(in: try picture(), scale: 2, boxes: [.artist: box])[.artist] == box)
-    }
-}
-
 @Suite struct ElementGapTests {
     @Test func theNearestFacingNeighbourOnEachSide() {
         // Previous, play, next on a row; the title above, facing play; a far part below, not facing.
@@ -153,10 +150,7 @@ import Testing
         #expect(widget.isDrawn(.previousButton, over: .artwork))
         widget.layers[.previousButton] = -1
         #expect(widget.isDrawn(.artwork, over: .previousButton))
-        // A row goes over or under as its part furthest from 0 does.
-        #expect(widget.layer(ofGroup: NowPlayingWidget.buttonParts) == -1)
         widget.layers[.nextButton] = 2
-        #expect(widget.layer(ofGroup: NowPlayingWidget.buttonParts) == 2)
         let decoded = try JSONDecoder().decode(IslandWidget.self, from: JSONEncoder().encode(widget))
         #expect(decoded.layers == [.previousButton: -1, .nextButton: 2])
     }
@@ -225,13 +219,28 @@ import Testing
         #expect(corner.frame == CGRect(x: 10, y: 10, width: 40, height: 20))
     }
 
-    @Test func theNewSizeIsAScaleAndAnOffset() {
-        let ink = CGRect(x: 12, y: 14, width: 20, height: 10), box = CGRect(x: 10, y: 10, width: 30, height: 20)
-        let target = CGRect(x: 5, y: 8, width: 30, height: 25)
-        let transform = ElementResize.transform(for: target, ink: ink, box: box)
-        #expect(transform.scale == ElementScale(x: 1.5, y: 2.5))
-        let drawn = transform.scale.applied(to: ink, in: box).offsetBy(dx: transform.offset.x, dy: transform.offset.y)
-        #expect(abs(drawn.minX - target.minX) < 0.001 && abs(drawn.maxY - target.maxY) < 0.001)
+    @Test func shiftStopsAtTheWidgetsEdge() {
+        var corner = resize(1, 1)
+        corner.move(by: CGSize(width: 0, height: 300), keepsRatio: true)
+        corner.move(by: CGSize(width: 0, height: 301), keepsRatio: true)
+        // Its bottom edge at the widget's, its width as much larger.
+        #expect(corner.frame == CGRect(x: 10, y: 10, width: 180, height: 90))
+        var side = resize(1, 0)
+        side.move(by: CGSize(width: 20, height: 0), keepsRatio: true)
+        // From a side the other axis grows about its middle.
+        #expect(side.frame == CGRect(x: 10, y: 5, width: 40, height: 20))
+    }
+
+    @Test func theWidgetsMarginsAreLinesToo() {
+        let margins = CGRect(x: 11, y: 11, width: 178, height: 78)
+        var right = ElementResize(id: .artwork, horizontal: 1, vertical: 0, start: CGRect(x: 10, y: 10, width: 20, height: 10), others: [],
+                                  bounds: CGSize(width: 200, height: 100), margins: margins)
+        #expect(right.move(by: CGSize(width: 159.2, height: 0)) == .snapped)
+        #expect(right.frame.maxX == 189)
+        var drag = ElementDrag(id: .artwork, base: CGRect(x: 40, y: 40, width: 20, height: 10), start: .zero, others: [],
+                               bounds: CGSize(width: 200, height: 100), margins: margins)
+        #expect(drag.move(by: CGSize(width: -29.3, height: 0)) == .snapped)
+        #expect(drag.frame.minX == 11)
     }
 }
 
@@ -273,8 +282,8 @@ import Testing
         #expect(kept.size == TextStyle.sizes.upperBound)
         #expect(kept.maxLines == TextStyle.lines.upperBound)
         #expect(kept.background?.opacity == 1)
-        // The plain style is no style at all.
-        widget.setTextStyle(.plain, of: .artist)
+        // The widget's own style is no style at all.
+        widget.setTextStyle(widget.kind.spec.standardText(of: .artist), of: .artist)
         #expect(widget.textStyles.isEmpty)
     }
 }
@@ -284,18 +293,18 @@ import Testing
                                      corners: RectangleCornerRadii(topLeading: 20, bottomLeading: 30, bottomTrailing: 40, topTrailing: 50))
 
     @Test func aBackgroundInTheWidgetsCornerTakesItsCorner() {
-        let radii = WidgetLabel<EmptyView>.radii(of: CGRect(x: 200, y: 0, width: 100, height: 30), own: 6, in: widget)
+        let radii = ElementPlate.radii(of: CGRect(x: 200, y: 0, width: 100, height: 30), own: 6, in: widget)
         #expect(radii == RectangleCornerRadii(topLeading: 6, bottomLeading: 6, bottomTrailing: 6, topTrailing: 50))
     }
 
     @Test func alongOneEdgeOnlyItKeepsItsOwn() {
-        let radii = WidgetLabel<EmptyView>.radii(of: CGRect(x: 100, y: 0, width: 100, height: 30), own: 6, in: widget)
+        let radii = ElementPlate.radii(of: CGRect(x: 100, y: 0, width: 100, height: 30), own: 6, in: widget)
         #expect(radii == .uniform(6))
     }
 
     @Test func aStyleStoredBeforeOverflowExistedDecodes() throws {
         let data = Data(#"{"isBold":true,"maxLines":2}"#.utf8)
         let style = try JSONDecoder().decode(TextStyle.self, from: data)
-        #expect(style.isBold && style.maxLines == 2 && style.overflow == .truncate && style.alignment == .leading)
+        #expect(style.isBold && style.maxLines == 2 && style.overflow == nil && style.alignment == nil)
     }
 }

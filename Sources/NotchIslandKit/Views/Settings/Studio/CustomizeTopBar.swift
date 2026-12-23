@@ -29,21 +29,18 @@ import SwiftUI
         }
         group = picked.count >= 2 ? picked : []
     }
-    /// Each part where it is drawn (its ink, with its offset), in the widget's points.
+    /// Each part where it is seen (`EditedParts.frames`), a drag's or a resize's steps included.
     var parts: [ElementID: CGRect] = [:]
-    /// Each part's layout box, which it is scaled from (`ElementScale.applied`).
-    var boxes: [ElementID: CGRect] = [:]
+    /// What the widget shows now, as the editor draws it.
+    var shown = ShownWidget()
     /// The saved versions' list, opened over the editor from the top bar.
     var showsVersions = false
-    /// The text tried on more lines in the editor (`LabelFit.preview`).
-    var linePreview: ElementID?
-    /// The part of a playback line picked in the panel under the editor (its line, a time).
-    var progressPart: ProgressLook.Part?
-    /// A part of a line is being dragged or sized in that panel now: the editor over it follows a
-    /// few times a second meanwhile (`WidgetElementEditor.pictureInterval`), the panel at every step.
-    var isPlacingLinePart = false
-    /// The ruler's unit name is picked in the panel under the editor (the inspector sets its type).
-    var picksRulerUnit = false
+    /// What is picked inside a line, a ring or a ruler, in the panel under the editor (the inspector sets a
+    /// text's type).
+    var innerPart: InnerPart?
+    /// That is being sized in the panel now: the editor over it follows a few times a second meanwhile
+    /// (`WidgetElementEditor.pictureInterval`), the panel at every step.
+    var isPlacingInnerPart = false
     /// A part's size as drawn, copied in the inspector to give another part (Paste Size).
     var copiedSize: CGSize?
     /// The widget as it was when Customize opened on it, and whether the editor shows it instead
@@ -63,6 +60,31 @@ import SwiftUI
     /// Changes this close together (a slider's steps) are one step back.
     static let coalescing: TimeInterval = 0.5
     static let limit = 100
+
+    /// `widget`'s parts as the editor and the panels round it place and size them.
+    func edited(_ widget: IslandWidget, in model: AppModel) -> EditedParts {
+        EditedParts(widget, room: room(of: widget, in: model), shown: shown.parts)
+    }
+
+    /// The room its parts are laid out in, with what it says of what it shows now: parts with nothing to show, how
+    /// large a song's title and artist are whole. (Without that, both were outlined beside where they are drawn.)
+    func room(of widget: IslandWidget, in model: AppModel) -> WidgetRoom {
+        var room = model.editedRoom(of: widget)
+        if let drawn = shown.room, drawn.size == room.size { (room.hidden, room.words, room.whole, room.song) = (drawn.hidden, drawn.words, drawn.whole, drawn.song) }
+        return room
+    }
+
+    /// The last text whose lines were set: the widget before the first of the clicks, and as the last one left it.
+    @ObservationIgnored private var tried: (id: ElementID, before: IslandWidget, after: IslandWidget)?
+
+    /// `widget` with `id` on `lines` lines. Clicked through, each number is what it is from where it began, not from the
+    /// one before: 1, 4, 1 comes back to the same box, wherever the widget's edge stopped it on the way.
+    func setting(lines: Int?, of id: ElementID, in widget: IslandWidget, _ model: AppModel) -> IslandWidget {
+        let before = tried.flatMap { $0.id == id && $0.after == widget ? $0.before : nil } ?? widget
+        let after = before.textStyle(of: id).maxLines == lines ? before : edited(before, in: model).styling(id) { $0.maxLines = lines }.widget
+        tried = (id, before, after)
+        return after
+    }
 
     /// The parts the picked one overlaps.
     var overlapping: [ElementID] {
@@ -134,7 +156,6 @@ struct CustomizeTopBar: View, Equatable {
     /// The version just saved: its button says so for a moment.
     @State private var justSaved: UUID?
 
-
     var body: some View {
         // As large as the band allows: never wider than it (it would push Customize's panels apart).
         ViewThatFits(in: .horizontal) {
@@ -180,35 +201,14 @@ struct CustomizeTopBar: View, Equatable {
             // Middle: the two resets, one over the other, as wide as each other.
             VStack(spacing: 8) {
                 Button {
-                    guard let selected else { return }
                     withAnimation(.spring(duration: 0.4, bounce: 0.18)) {
-                        update {
-                            $0.offsets[selected] = nil
-                            $0.layers[selected] = nil
-                            $0.scales[selected] = nil
-                            $0.textStyles[selected] = nil
-                            $0.buttonLooks[selected] = nil
-                            $0.progressLooks[selected] = nil
-                            $0.imageLooks[selected] = nil
-                            $0.chartLooks[selected] = nil
-                            // A graph's texts go back with it.
-                            if selected == .tempGraph { $0.textStyles[.tempGraphText] = nil }
-                            if selected == .statsGraph { $0.textStyles[.statsGraphText] = nil }
-                            // A line's times go back with it.
-                            if $0.kind.spec.progressBars.contains(selected) {
-                                for part in ProgressLook.Part.allCases {
-                                    if let inner = part.textID(in: selected) { $0.textStyles[inner] = nil }
-                                }
-                            }
-                        }
+                        update { widget in editing.picked.forEach { widget.resetPart($0) } }
                     }
                 } label: {
-                    Text("Reset Element").frame(maxWidth: .infinity)
+                    Text(editing.group.isEmpty ? "Reset Element" : "Reset Elements").frame(maxWidth: .infinity)
                 }
-                .disabled(selected.map { widget.offsets[$0] == nil && widget.layers[$0] == nil && widget.scales[$0] == nil
-                    && widget.textStyles[$0] == nil && widget.buttonLooks[$0] == nil && widget.progressLooks[$0] == nil
-                    && widget.imageLooks[$0] == nil && widget.chartLooks[$0] == nil } ?? true)
-                .help("Put the picked part back where the layout puts it, at its own size")
+                .disabled(!editing.picked.contains(where: widget.isPartChanged))
+                .help("Put the picked part back where the layout puts it, at its own size and look")
                 Button {
                     withAnimation(.spring(duration: 0.4, bounce: 0.18)) { update { $0 = Self.fresh(widget) } }
                 } label: {

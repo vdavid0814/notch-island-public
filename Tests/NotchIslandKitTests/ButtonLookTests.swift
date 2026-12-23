@@ -28,13 +28,13 @@ import Testing
         #expect(decoded == widget)
     }
 
-    /// The plain look is no look; a look on a part that is not a button, or a kind without
+    /// The widget's own look is no look; a look on a part that is not a button, or a kind without
     /// buttons, is dropped.
     @Test func onlyButtonsKeepALook() {
         var widget = widget()
         var look = ButtonLook()
         look.material = .solid
-        widget.setButtonLook(.plain, of: .playbackButtons)
+        widget.setButtonLook(.glass, of: .playbackButtons)
         #expect(widget.buttonLooks.isEmpty)
         widget.buttonLooks[.trackInfo] = look
         widget.buttonLooks[.nextButton] = look
@@ -74,38 +74,36 @@ import Testing
         #expect(ButtonLook.Corners.round.radius(height: 40) == 20)
     }
 
-    /// A button drawn past its widget's edge is moved in; one that fits stays over its symbol.
-    @MainActor @Test func aButtonStaysInsideItsWidget() {
-        let widget = CGSize(width: 300, height: 140)
-        var look = ButtonLook()
-        look.material = .solid
-        let middle = CGRect(x: 140, y: 60, width: 20, height: 20)
-        #expect(WidgetButtonLabel.shift(room: middle, drawn: CGSize(width: 34, height: 34), widget: widget) == .zero)
-        // At the bottom edge: 7 points past it, moved up to 3 points inside.
-        let bottom = CGRect(x: 140, y: 120, width: 20, height: 20)
-        let frame = WidgetButtonLabel.drawnFrame(of: look, points: 20, room: bottom, widget: widget)
-        #expect(frame.maxY == widget.height - WidgetButtonLabel.edgeInset)
-        #expect(frame.midX == bottom.midX)
-        // Regular: the symbol at its size, over its room.
-        look.material = .regular
-        look.iconScale = 2
-        #expect(WidgetButtonLabel.drawnFrame(of: look, points: 20, room: middle, widget: widget).size == CGSize(width: 40, height: 40))
+    /// The Play button of Now Playing 7 × 3 in `look`.
+    @MainActor private func play(_ change: (inout ButtonLook) -> Void) throws -> PlacedPart {
+        var widget = widget(), look = widget.buttonLook(of: .playbackButtons)
+        change(&look)
+        widget.setButtonLook(look, of: .playbackButtons)
+        return try #require(WidgetPlacement.parts(of: widget, in: WidgetLayoutTests.room(widget)).first { $0.id == .playbackButtons })
     }
 
-    /// A shape is about as large as the symbol alone was, and its symbol smaller inside it; the
-    /// shape's own size makes it larger without the symbol.
-    @MainActor @Test func aShapeKeepsTheButtonsSize() {
-        var look = ButtonLook()
-        look.material = .solid
-        let size = WidgetButtonLabel.size(of: look, points: 20)
-        #expect(size.width <= 28)
-        #expect(WidgetButtonLabel.iconScale(of: look, symbol: "play.fill") < 1)
-        look.size = 1.5
-        #expect(WidgetButtonLabel.size(of: look, points: 20).width > size.width)
-        #expect(WidgetButtonLabel.iconScale(of: look, symbol: "play.fill") == WidgetButtonLabel.shapedIcon)
+    /// A shape made larger is still inside its widget; about its middle as long as it fits.
+    @MainActor @Test func aButtonStaysInsideItsWidget() throws {
+        let room = WidgetLayoutTests.room(widget())
+        let own = try play { $0.material = .glass }, large = try play { $0.material = .glass; $0.size = 1.6 }
+        #expect(large.frame.width > own.frame.width)
+        #expect(large.frame.maxY <= room.height + room.padding - WidgetPlacement.edgeInset + 0.01)
+        #expect(abs(large.frame.midX - own.frame.midX) <= 1)
+    }
+
+    /// A symbol on a shape is smaller than one alone; the shape's own size makes the shape larger and
+    /// leaves the symbol; the whole button made larger takes both.
+    @MainActor @Test func aShapeKeepsItsSymbolsSize() throws {
+        let glass = try play { $0.material = .glass }, wide = try play { $0.material = .glass; $0.size = 1.5 }
+        let alone = try play { $0.material = .regular }
+        func points(_ part: PlacedPart, _ symbol: String = "play.fill") -> CGFloat { WidgetButton.symbolPoints(symbol, in: part) }
+        #expect(points(glass) < points(alone))
+        #expect(wide.frame.width > glass.frame.width && points(wide) == points(glass))
         // Back and forward, a circle with its seconds, fill their shape more.
-        #expect(WidgetButtonLabel.iconScale(of: look, symbol: "gobackward.15") == WidgetButtonLabel.shapedSeekIcon)
-        look.material = .regular
-        #expect(WidgetButtonLabel.iconScale(of: look, symbol: "play.fill") == 1)
+        #expect(points(glass, "gobackward.15") > points(glass))
+        var widget = widget()
+        widget.scales[.playbackButtons] = ElementScale(x: 1.5, y: 1.5)
+        let scaled = try #require(WidgetPlacement.parts(of: widget, in: WidgetLayoutTests.room(widget)).first { $0.id == .playbackButtons })
+        #expect(scaled.frame.width > glass.frame.width && points(scaled) > points(glass))
     }
 }

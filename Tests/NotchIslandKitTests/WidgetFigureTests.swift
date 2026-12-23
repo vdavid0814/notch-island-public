@@ -104,16 +104,4 @@ import Testing
         #expect(stored.seekSeconds == nil)
         #expect(NowPlayingWidget.seekSymbol(back: true, seconds: 30) == "gobackward.30")
     }
-
-    /// With back and forward the buttons get smaller until all five fit beside the cover; where
-    /// they would be under 11 pt, back and forward give way. Without them nothing changes.
-    @Test func backAndForwardFitTheRow() {
-        var stored = widget()
-        let inner = CGSize(width: 278, height: 116)
-        #expect(NowPlayingWidget.controlRow(stored, inner: inner) == (20, false))
-        stored.options.insert(.seekButtons)
-        let row = NowPlayingWidget.controlRow(stored, inner: inner)
-        #expect(row.showsSeek && row.points < 20 && row.points >= 11)
-        #expect(!NowPlayingWidget.controlRow(stored, inner: CGSize(width: 120, height: 30)).showsSeek)
-    }
 }

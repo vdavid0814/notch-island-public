@@ -25,7 +25,9 @@ nonisolated struct ElementID: RawRepresentable, Hashable, Codable, Sendable, Ide
     static let controlStatus = ElementID(rawValue: "controlStatus")
     // Volume.
     static let levelIcon = ElementID(rawValue: "levelIcon")
+    static let levelName = ElementID(rawValue: "levelName")
     static let levelValue = ElementID(rawValue: "levelValue")
+    /// (A readout's bar too, a share of a whole: a level's line, only read.)
     static let levelSlider = ElementID(rawValue: "levelSlider")
     // Date & Time and the stopwatch.
     static let readout = ElementID(rawValue: "readout")
@@ -64,12 +66,14 @@ nonisolated struct ElementID: RawRepresentable, Hashable, Codable, Sendable, Ide
     /// From two rows tall and wide enough: the loads' graph (as Fan Control's) and the switch that
     /// draws the loads as dials (as Fan Control's) beside it.
     static let statsGraph = ElementID(rawValue: "statsGraph")
+    static let statsValues = ElementID(rawValue: "statsValues")
     static let statsDials = ElementID(rawValue: "statsDials")
     /// The graph's texts (its percentages, the time and the key under it): one style for them all.
     static let statsGraphText = ElementID(rawValue: "statsGraph.text")
-    // A readout (World Clock and its kin): the value, its caption and its symbol.
+    // A readout (World Clock and its kin): the value, its caption, its symbol, and a second fact where there is room.
     static let value = ElementID(rawValue: "value")
     static let label = ElementID(rawValue: "label")
+    static let detail = ElementID(rawValue: "detail")
     static let symbol = ElementID(rawValue: "symbol")
     // Battery: the battery (or its ring), the percentage and the time left.
     static let batteryGlyph = ElementID(rawValue: "batteryGlyph")
@@ -77,8 +81,9 @@ nonisolated struct ElementID: RawRepresentable, Hashable, Codable, Sendable, Ide
     static let batteryRing = ElementID(rawValue: "batteryRing")
     static let percentage = ElementID(rawValue: "percentage")
     static let timeRemaining = ElementID(rawValue: "timeRemaining")
-    /// A chart (Battery Chart).
+    /// A chart (Battery Chart), and its title (the level is `value`, the day `label`).
     static let chart = ElementID(rawValue: "chart")
+    static let chartTitle = ElementID(rawValue: "chartTitle")
     // Clipboard: each copy's text and its symbol, a part of its own; the symbols' switch.
     static let clipSymbols = ElementID(rawValue: "clipSymbols")
     // Timer: the ruler (a scale to set by scrolling), the time (`readout`), its action (Start,
@@ -101,7 +106,7 @@ nonisolated struct ElementID: RawRepresentable, Hashable, Codable, Sendable, Ide
     static let shelfActions = ElementID(rawValue: "shelfActions")
     static let shelfAirDrop = ElementID(rawValue: "shelfActions.airDrop")
     static let shelfClear = ElementID(rawValue: "shelfActions.clear")
-    // Clock Face: the dial, its seconds hand's switch; the caption is `label`.
+    // Clock Face: the dial, its seconds hand's switch; the caption is `label`, the time in figures `readout`.
     static let face = ElementID(rawValue: "face")
     static let secondsHand = ElementID(rawValue: "secondsHand")
     // Calendar: the month's days (its name is `label`).
@@ -110,6 +115,9 @@ nonisolated struct ElementID: RawRepresentable, Hashable, Codable, Sendable, Ide
     static let monthDays = ElementID(rawValue: "monthGrid.days")
     /// The weekdays' letters over the days: a switch of the grid's.
     static let monthWeekdays = ElementID(rawValue: "monthGrid.weekdays")
+    /// Beside them in a wide calendar: today's weekday and its number, large.
+    static let todayWeekday = ElementID(rawValue: "monthToday.weekday")
+    static let todayNumber = ElementID(rawValue: "monthToday.day")
     // Daily Usage: the day picked under the percentage (the title is `label`, the bars `chart`).
     static let usageDay = ElementID(rawValue: "usageDay")
     /// Usage by App's rows.
@@ -140,5 +148,20 @@ nonisolated struct ElementID: RawRepresentable, Hashable, Codable, Sendable, Ide
             return Int(rawValue.dropFirst(prefix.count))
         }
         return nil
+    }
+}
+
+nonisolated extension ElementID {
+    /// The one switch of a pair of parts (previous and next), or of a part under another's name; nil
+    /// where `part` has a switch of its own, or none.
+    static func pairSwitch(of part: ElementID) -> ElementID? {
+        switch part {
+        case .previousButton, .nextButton: .skipButtons
+        case .seekBackButton, .seekForwardButton: .seekButtons
+        case .shelfTray: .shelfCount
+        case .shelfAirDrop, .shelfClear: .shelfActions
+        case .batteryRing: .batteryGlyph
+        default: part.rawValue.hasPrefix("clipSymbol") && part.clipRow != nil ? .clipSymbols : nil
+        }
     }
 }

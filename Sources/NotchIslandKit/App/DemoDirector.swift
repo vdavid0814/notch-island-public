@@ -237,6 +237,7 @@ import SwiftUI
         let style: IslandGlassStyle, scale: IslandScale, levelStyle: LevelHUDStyle
         let levelDuration: Double, powerDuration: Double, airPodsDuration: Double
         let showLevelHUD: Bool, showPowerAlerts: Bool, showNowPlaying: Bool, showAirPods: Bool
+        let page: ExpandedPage
     }
 
     /// The drawn desktop over whatever is on the screen (its menu bar included), under the island:
@@ -262,7 +263,7 @@ import SwiftUI
             levelDuration: preferences.levelDuration, powerDuration: preferences.powerDuration,
             airPodsDuration: preferences.airPodsDuration, showLevelHUD: preferences.showLevelHUD,
             showPowerAlerts: preferences.showPowerAlerts, showNowPlaying: preferences.showNowPlaying,
-            showAirPods: preferences.showAirPods))
+            showAirPods: preferences.showAirPods, page: model.island.page))
         model.isPictureScene = true
         // Every notice stays long enough to be photographed.
         preferences.levelDuration = Preferences.noticeDurationRange.upperBound
@@ -309,7 +310,8 @@ import SwiftUI
         placeBackdrop(overIsland: false)
         set(style, model: model)
         model.preferences.scale = scale
-        model.controller.expand(pinned: true, userInitiated: true)
+        // On Home, whichever page the island was left on: the user's battery page, with their apps on it, is no picture.
+        model.controller.expand(page: .home, pinned: true, userInitiated: true)
         // Its outline at this size, for the picture that grows the island out of the notch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak model] in
             guard let model, model.preferences.scale == scale else { return }
@@ -377,19 +379,20 @@ import SwiftUI
         model.pictureShowsWidgets = false
         scene.backdrop.close()
         model.controller.collapse()
+        // The page the island was left on, once it has closed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak model] in
+            guard let model, !model.isPictureScene, !model.island.presentation.isExpanded, model.availablePages.contains(old.page) else { return }
+            model.island.page = old.page
+        }
     }
 
     static let pictureAirPods = AirPodsInfo(name: "AirPods", model: .airPodsPro, left: 100, right: 100, chargingCase: 100)
 
     /// Now Playing's picture: a made-up track, its cover drawn here (nothing of the system's).
     private static func pictureTrack() -> NowPlayingItem {
-        let side = 256.0
-        let cover = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            NSGradient(starting: .systemPink, ending: .systemOrange)?.draw(in: rect, angle: -45)
-            return true
-        }
-        let data = cover.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
-        return NowPlayingItem(title: "Island Lights", artist: "The Notches", album: "Liquid Glass", duration: 214, artworkData: data)
+        var song = SampleSong.item
+        song.artworkData = SampleSong.cover.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
+        return song
     }
 
     private func beginDrop(_ model: AppModel) {
@@ -686,4 +689,15 @@ private struct PictureDesktop: View {
     /// The widest a live activity is in the notch: the menus keep clear of it.
     private static let activityRoom: CGFloat = 330
     private static let clock = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: .now) ?? .now
+}
+
+extension WidgetBoard {
+    /// The board on Settings' pictures of the open island (`demo/picturewidgets`), each widget as it is put down: the pictures
+    /// ship in the app.
+    static let pictured = WidgetBoard(widgets: [
+        (IslandWidgetKind.nowPlaying, GridRect(column: 0, row: 0, width: 7, height: 3)),
+        (.timer, GridRect(column: 7, row: 0, width: 5, height: 2)),
+        (.screenRecording, GridRect(column: 7, row: 2, width: 2, height: 1)),
+        (.systemStats, GridRect(column: 9, row: 2, width: 3, height: 1)),
+    ].map { IslandWidget(kind: $0.0, frame: $0.1, options: $0.0.defaultOptions) })
 }

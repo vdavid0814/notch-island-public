@@ -13,7 +13,6 @@ struct TickingClock: View {
     /// Counting up: the moment the clock read 0. Counting down: the moment it reaches 0.
     let anchor: Date
     let countsDown: Bool
-    var prefix = ""
     /// Minutes and seconds however long ("120:16", `IslandFormat.minutesClock`), never hours.
     var minutesOnly = false
 
@@ -22,10 +21,10 @@ struct TickingClock: View {
 
     var body: some View {
         if isPreview {
-            Text(prefix + format(Self.value(at: .now, anchor: anchor, countsDown: countsDown)))
+            Text(format(Self.value(at: .now, anchor: anchor, countsDown: countsDown)))
         } else {
             PanelTimelineView(.periodic(from: phase, by: 1)) { context in
-                Text(prefix + format(Self.value(at: context.date, anchor: anchor, countsDown: countsDown)))
+                Text(format(Self.value(at: context.date, anchor: anchor, countsDown: countsDown)))
             }
         }
     }
@@ -55,6 +54,61 @@ struct TickingClock: View {
             return max(0, (anchor.timeIntervalSince(date) - 0.01).rounded(.up))
         }
         return max(0, (date.timeIntervalSince(anchor) + 0.01).rounded(.down))
+    }
+}
+
+/// A running time given to `content` in whole seconds, once a second while it is on screen
+/// (`TickingClock`'s own clock); one that stands still once.
+struct TickingValue<Content: View>: View {
+    /// Counting up: the moment it read 0. Counting down: the moment it reaches 0. nil: `still`.
+    private let anchor: Date?
+    private let countsDown: Bool
+    private let still: TimeInterval
+    private let content: (TimeInterval) -> Content
+
+    @Environment(\.isWidgetPreview) private var isPreview
+
+    /// What is left, rounded up: 0:01 until it actually reaches zero.
+    init(countdown: CountdownState, @ViewBuilder content: @escaping (TimeInterval) -> Content) {
+        countsDown = true
+        self.content = content
+        switch countdown {
+        case .running(let endDate, _): (anchor, still) = (endDate, 0)
+        case .paused(let remaining, _): (anchor, still) = (nil, remaining.rounded(.up))
+        case .idle, .finished: (anchor, still) = (nil, 0)
+        }
+    }
+
+    /// From `anchor`, up or down; without one, `still`.
+    init(anchor: Date?, countsDown: Bool, still: TimeInterval, @ViewBuilder content: @escaping (TimeInterval) -> Content) {
+        self.anchor = anchor
+        self.countsDown = countsDown
+        self.still = still
+        self.content = content
+    }
+
+    init(stopwatch: StopwatchState, @ViewBuilder content: @escaping (TimeInterval) -> Content) {
+        countsDown = false
+        self.content = content
+        switch stopwatch {
+        case .running(let startDate, let accumulated): (anchor, still) = (startDate.addingTimeInterval(-accumulated), 0)
+        case .paused(let accumulated): (anchor, still) = (nil, accumulated)
+        case .idle: (anchor, still) = (nil, 0)
+        }
+    }
+
+    var body: some View {
+        if let anchor {
+            if isPreview {
+                content(TickingClock.value(at: .now, anchor: anchor, countsDown: countsDown))
+            } else {
+                PanelTimelineView(.periodic(from: anchor.addingTimeInterval(-TickingClock.phaseLead), by: 1)) { context in
+                    content(TickingClock.value(at: context.date, anchor: anchor, countsDown: countsDown))
+                }
+            }
+        } else {
+            content(still)
+        }
     }
 }
 
@@ -102,15 +156,18 @@ extension StopwatchState {
 }
 
 extension StatusTint {
-    /// The foreground for a status symbol. `.primary` unless the colour means something.
-    var style: AnyShapeStyle {
+    /// The colour that means something; nil: none does.
+    var color: Color? {
         switch self {
-        case .none: AnyShapeStyle(.primary)
-        case .charging: AnyShapeStyle(.green)
-        case .low: AnyShapeStyle(.red)
-        case .lowPower: AnyShapeStyle(.yellow)
+        case .none: nil
+        case .charging: .green
+        case .low: .red
+        case .lowPower: .yellow
         }
     }
+
+    /// The foreground for a status symbol. `.primary` unless the colour means something.
+    var style: AnyShapeStyle { color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary) }
 }
 
 extension PowerState {

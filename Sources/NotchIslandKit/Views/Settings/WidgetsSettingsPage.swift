@@ -124,7 +124,7 @@ struct WidgetsSettingsPage: View {
                             // mode or a picked widget is shown, but out of this page's graph.
                             GalleryHost(isShown: shown == .gallery, isShelf: model.studio.page == .shelf, height: galleryHeight,
                                         board: model.editedWidgets.board, model: model, visit: visit,
-                                        add: { add($0, scroller: scroller) },
+                                        add: { add($0, size: $1, scroller: scroller) },
                                         open: { kind in
                                             if let id = model.editedWidgets.board.first(of: kind)?.id { select(id, scroller: scroller) }
                                         },
@@ -305,9 +305,9 @@ struct WidgetsSettingsPage: View {
         withAnimation(.spring(duration: 0.4)) { scroller.scrollTo(StudioAnchor.stage, anchor: .top) }
     }
 
-    private func add(_ kind: IslandWidgetKind, scroller: ScrollViewProxy) {
+    private func add(_ kind: IslandWidgetKind, size: GridSize, scroller: ScrollViewProxy) {
         var added: WidgetID?
-        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { added = model.editedWidgets.add(kind) }
+        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { added = model.editedWidgets.add(kind, size: size) }
         if let added {
             select(added, scroller: scroller)
         } else {
@@ -371,7 +371,7 @@ private struct GalleryHost: NSViewRepresentable {
     let board: WidgetBoard
     let model: AppModel
     let visit: SettingsPageVisit?
-    let add: (IslandWidgetKind) -> Void
+    let add: (IslandWidgetKind, GridSize) -> Void
     let open: (IslandWidgetKind) -> Void
     /// Its content's height, as laid out.
     let measured: (CGFloat) -> Void
@@ -384,7 +384,7 @@ private struct GalleryHost: NSViewRepresentable {
 
     @MainActor final class Coordinator {
         fileprivate var input: Input?
-        var add: (IslandWidgetKind) -> Void = { _ in }
+        var add: (IslandWidgetKind, GridSize) -> Void = { _, _ in }
         var open: (IslandWidgetKind) -> Void = { _ in }
         var measured: (CGFloat) -> Void = { _ in }
         weak var view: GlidingHostingView?
@@ -449,7 +449,7 @@ private struct GalleryHost: NSViewRepresentable {
 
     private func root(_ coordinator: Coordinator) -> AnyView {
         AnyView(
-            WidgetStoreView(board: board, add: { coordinator.add($0) }, open: { coordinator.open($0) })
+            WidgetStoreView(board: board, add: { coordinator.add($0, $1) }, open: { coordinator.open($0) })
                 .allowsHitTesting(!isShelf)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
@@ -1501,7 +1501,7 @@ private struct WidgetInspector: View {
         let columns = fitsOneRow ? elements.count : (elements.count + 1) / 2
         let rows = stride(from: 0, to: elements.count, by: columns).map { Array(elements[$0..<min($0 + columns, elements.count)]) }
         // A part with no room at this size is not drawn: its tile is off, and says why.
-        let size = WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(model.studioLayout), grid: model.editedWidgets.board.grid).laidSize(for: widget.frame)
+        let size = model.editedSize(of: widget)
         return VStack(spacing: Self.spacing) {
             ForEach(rows.indices, id: \.self) { row in
                 HStack(spacing: Self.spacing) {
@@ -1760,7 +1760,7 @@ private struct WidgetStoreView: View {
     /// gallery stands still while it is kept unseen (a widget picked, another mode) and moving a
     /// widget on the stage does not go over its cards.
     let board: WidgetBoard
-    let add: (IslandWidgetKind) -> Void
+    let add: (IslandWidgetKind, GridSize) -> Void
     let open: (IslandWidgetKind) -> Void
 
     @Environment(AppModel.self) private var model
@@ -1868,7 +1868,7 @@ private struct GalleryCards: View {
     }
 
     let input: Input
-    let add: (IslandWidgetKind) -> Void
+    let add: (IslandWidgetKind, GridSize) -> Void
     let open: (IslandWidgetKind) -> Void
 
     private func matches(_ kind: IslandWidgetKind) -> Bool {
@@ -1905,7 +1905,7 @@ private struct GalleryCards: View {
             ForEach(kinds) { kind in
                 GalleryCard(kind: kind, grid: input.board.grid,
                             isAdded: input.board.contains(kind),
-                            add: { add(kind) }, open: { open(kind) })
+                            add: { add(kind, $0) }, open: { open(kind) })
                     // Another page's board: only the cards whose Add or Edit changes are worked
                     // out again. Its new closures alone had all 55 (and their buttons) updated,
                     // half of the ~80 ms a page switch stopped the page bar's slide for.
@@ -1985,13 +1985,15 @@ struct GalleryCard: View, Equatable {
     let kind: IslandWidgetKind
     let grid: BoardGrid
     let isAdded: Bool
+    /// Its picture at every size it can be added at (`GalleryPages`); without, at the one it comes in.
+    var showsSizes = true
     /// What it calls goes on through the gallery's coordinator (`GalleryHost`), whichever page
-    /// the card was last worked out for: they are left out of its equality.
-    let add: () -> Void
+    /// the card was last worked out for: they are left out of its equality. Added at the size its picture shows.
+    let add: (GridSize) -> Void
     let open: () -> Void
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.kind == b.kind && a.grid == b.grid && a.isAdded == b.isAdded
+        a.kind == b.kind && a.grid == b.grid && a.isAdded == b.isAdded && a.showsSizes == b.showsSizes
     }
 
     @Environment(AppModel.self) private var model
@@ -2000,6 +2002,12 @@ struct GalleryCard: View, Equatable {
     /// them stalled the frame Settings opened in; each now arrives a frame after the last
     /// (`GalleryPreviewQueue`), fading in on the render server (`WidgetPreview`).
     @State private var showsPreview = false
+    /// The size picked among its pictures; nil: the one it comes in.
+    @State private var picked: GridSize?
+
+    private var sizes: [GridSize] { showsSizes ? kind.gallerySizes(on: grid) : [] }
+    /// The size it is shown and added at: the one picked while the island's grid has it.
+    private var size: GridSize { picked.flatMap { sizes.contains($0) ? $0 : nil } ?? grid.defaultSize(for: kind) }
 
     /// The preview's well, and how far in it sits: the card's corners are concentric with it.
     static let wellRadius: CGFloat = 9
@@ -2010,12 +2018,17 @@ struct GalleryCard: View, Equatable {
         VStack(alignment: .leading, spacing: 9) {
             ZStack {
                 if showsPreview {
-                    WidgetPreview(kind: kind, grid: grid, maxSize: CGSize(width: 176, height: 60))
+                    if sizes.count > 1 {
+                        GalleryPages(kind: kind, grid: grid, sizes: sizes, shown: Binding { size } set: { picked = $0 }, isHovered: isHovered)
+                    } else {
+                        WidgetPreview(kind: kind, grid: grid, cells: size, maxSize: GalleryPages.picture)
+                    }
                 }
             }
                 .frame(maxWidth: .infinity)
-                .frame(height: 78)
+                .frame(height: GalleryPages.height)
                 .background(.black.opacity(0.32), in: .rect(cornerRadius: Self.wellRadius, style: .continuous))
+                .clipShape(.rect(cornerRadius: Self.wellRadius, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if isAdded {
                         Image(systemName: "checkmark.circle.fill")
@@ -2034,7 +2047,7 @@ struct GalleryCard: View, Equatable {
                     // A long name a little smaller rather than cut.
                     .minimumScaleFactor(0.72)
                 Spacer(minLength: 4)
-                AddWidgetButton(isAdded: isAdded, add: add, open: open)
+                AddWidgetButton(isAdded: isAdded, add: { add(size) }, open: open)
             }
             Text(kind.summary)
                 .font(.caption)
@@ -2052,10 +2065,10 @@ struct GalleryCard: View, Equatable {
         // card had been once it scrolled (another card's summary over this one).
         // Dragged up onto the stage's island: put where it is let go (`GalleryDrop`).
         .onDrag {
-            model.studio.draggedKind = kind
+            (model.studio.draggedKind, model.studio.draggedSize) = (kind, size)
             return NSItemProvider(object: GalleryDrop.payload(kind) as NSString)
         } preview: {
-            WidgetPreview(kind: kind, grid: grid, maxSize: CGSize(width: 176, height: 60))
+            WidgetPreview(kind: kind, grid: grid, cells: size, maxSize: GalleryPages.picture)
         }
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovered)
@@ -2143,7 +2156,8 @@ private struct AddWidgetButton: View {
     }
 }
 
-/// A live picture of the widget at its default size on the island's grid, scaled down to fit.
+/// A live picture of the widget, `cells` large on the island's grid, scaled down to fit, with something in it to look at
+/// (`isWidgetSample`).
 ///
 /// In a graph of its own that fades in on the render server as it appears: a fade driven by
 /// SwiftUI in the gallery's graph updated and redrew all of Settings at every frame, and the
@@ -2155,24 +2169,27 @@ struct WidgetPreview: View {
     let kind: IslandWidgetKind
     /// The board's, passed in: read here, every board change would redraw every preview.
     let grid: BoardGrid
+    let cells: GridSize
     let maxSize: CGSize
+    /// nil: there at once.
+    var fadeIn: TimeInterval? = Self.fadeIn
 
     @Environment(AppModel.self) private var model
+    @Environment(\.sharesWidgetPictures) private var isShared
 
     /// As long as the SwiftUI fade it replaces.
     static let fadeIn: TimeInterval = 0.2
 
     var body: some View {
         let geometry = WidgetBoardGeometry(size: WidgetsSettingsPage.boardSize(model.studioLayout), grid: grid)
-        let cells = grid.defaultSize(for: kind)
         let rect = GridRect(column: 0, row: 0, width: cells.width, height: cells.height)
         let size = geometry.frame(for: rect).size
         let scale = min(1, maxSize.width / size.width, maxSize.height / size.height)
-        if Self.sharesGraph {
+        if Self.sharesGraph || isShared {
             picture(rect: rect, size: size, scale: scale)
                 .accessibilityHidden(true)
         } else {
-            IsolatedFillHosting(input: PreviewInput(kind: kind, rect: rect, size: size, scale: scale), fadeIn: Self.fadeIn, isPicture: true,
+            IsolatedFillHosting(input: PreviewInput(kind: kind, rect: rect, size: size, scale: scale), fadeIn: fadeIn, isPicture: true,
                                 pausesWithSettings: true) {
                 picture(rect: rect, size: size, scale: scale)
             }
@@ -2187,6 +2204,7 @@ struct WidgetPreview: View {
     private func picture(rect: GridRect, size: CGSize, scale: CGFloat) -> some View {
         IslandWidgetView(widget: IslandWidget(kind: kind, frame: rect, options: kind.defaultOptions), size: size)
             .environment(\.isWidgetPreview, true)
+            .environment(\.isWidgetSample, true)
             .environment(\.colorScheme, .dark)
             .allowsHitTesting(false)
             .frame(width: size.width, height: size.height)

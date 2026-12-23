@@ -22,9 +22,6 @@ struct IslandWidgetView: View {
         let corners = Self.outerCorners(widget, size: size, board: board)
         content(inner)
             .frame(width: inner.width, height: inner.height)
-            .overlay {
-                if !widget.figures.isEmpty { WidgetFiguresLayer(widget: Self.adapted(widget, size: size)) }
-            }
             .controlSize(inner.height < WidgetMetrics.singleRowHeight ? .small : Metrics.Control.smaller(controlSize))
             .modifier(OptionalTint(color: accent))
             .padding(padding)
@@ -66,154 +63,51 @@ struct IslandWidgetView: View {
                                         boardCorner: board?.cornerRadius ?? WidgetMetrics.cornerRadius)
     }
 
-    /// `widget` with its pictures where their fit puts them (`ImageLook.Fit`), drawn `size` large:
-    /// the scale and offset that grow them to its edges or over all of it. As stored where they keep
-    /// their own size.
-    /// Adapted first to `size` where Customize placed its parts at another (`adapted(to:size:)`).
-    static func resolved(_ widget: IslandWidget, size: CGSize) -> IslandWidget {
-        var widget = adapted(widget, size: size)
-        // One cell that is its one part: that part where the widget puts it, as large as it makes it.
-        if widget.isOneElement {
-            widget.offsets = [:]
-            widget.scales = [:]
-        }
-        guard widget.imageLooks.values.contains(where: { $0.fit != .own }) else { return widget }
-        let padding = WidgetMetrics.padding(for: widget)
-        let inner = CGSize(width: max(0, size.width - 2 * padding), height: max(0, size.height - 2 * padding))
-        switch widget.kind {
-        case .nowPlaying: return NowPlayingWidget.placingArtwork(widget, inner: inner, padding: padding)
-        default: return widget
-        }
-    }
-
-    /// `widget`, drawn `size` large, with its parts as Customize placed them at its design size
-    /// taken along to this one (`IslandWidget.adapted(keepsPlacement:)`): kept where both sizes
-    /// are laid out alike, left to the layout where not.
-    static func adapted(_ widget: IslandWidget, size: CGSize) -> IslandWidget {
-        let design = widget.effectiveDesignSize
-        guard design != widget.frame.size, design.width > 0, design.height > 0,
-              widget.frame.width > 0, widget.frame.height > 0 else { return widget }
-        let padding = WidgetMetrics.padding(for: widget)
-        // The design size in points, from this one (cell for cell).
-        let inner = CGSize(width: max(0, size.width - 2 * padding), height: max(0, size.height - 2 * padding))
-        let designInner = CGSize(width: max(0, size.width * CGFloat(design.width) / CGFloat(widget.frame.width) - 2 * padding),
-                                 height: max(0, size.height * CGFloat(design.height) / CGFloat(widget.frame.height) - 2 * padding))
-        var designed = widget
-        designed.frame.width = design.width
-        designed.frame.height = design.height
-        let sameLayout = layout(of: widget, inner: inner) == layout(of: designed, inner: designInner)
-        var textWidth: Double?
-        if widget.kind == .nowPlaying {
-            let now = NowPlayingWidget.textColumnWidth(widget, inner: inner)
-            let then = NowPlayingWidget.textColumnWidth(widget, inner: designInner)
-            if then > 0 { textWidth = Double(now / then) }
-        }
-        return widget.adapted(keepsPlacement: sameLayout, textWidth: textWidth)
-    }
-
-    /// Which of its layouts a widget uses at its size (`inner`, inside its padding): Now Playing's
-    /// row or its column; a control's lone button, its wide tile or its tall one; a level's slider
-    /// or ring; the battery's ring, its row or its column; a readout's, the clock's and the
-    /// system's row or column. Where two sizes differ in it, parts moved at one are not taken along.
-    static func layout(of widget: IslandWidget, inner: CGSize) -> Int {
-        if widget.kind.control != nil {
-            let label = widget.shows(.controlName) || widget.shows(.controlStatus)
-            guard label, ControlWidget.hasTileRoom(widget, inner: inner) else { return 0 }
-            return inner.height >= ControlWidget.tallTileHeight && inner.width < inner.height * 1.6 ? 1 : 2
-        }
-        if widget.kind.level != nil { return LevelWidget.isRing(inner) ? 0 : 1 }
-        if widget.kind.isReadout { return ReadingWidget.isTall(inner) ? 0 : 1 }
-        switch widget.kind {
-        case .nowPlaying: return inner.height < WidgetMetrics.singleRowHeight ? 0 : 1
-        case .battery: return BatteryWidget.isRing(inner) ? 0 : BatteryWidget.isTall(inner) ? 1 : 2
-        case .dateTime: return DateTimeWidget.isTall(inner) ? 0 : 1
-        case .systemStats: return SystemStatsWidget.layoutIndex(widget, inner: inner)
-        case .timer: return TimerWidget.showsRuler(widget, inner: inner) ? 0 : 1
-        case .shelf: return ShelfWidget.hasPreviewRoom(inner: inner) ? 0 : 1
-        case .analogClock:
-            return switch ClockFaceWidget.captionPlace(widget, inner: inner) {
-            case .under: 0
-            case .beside: 1
-            case .none: 2
-            }
-        case .monthCalendar: return MonthCalendarWidget.hasTitleRoom(inner: inner) ? 0 : 1
-        case .fanControl:
-            // As many parts in the row as fit (both dials, one graph or two).
-            let layout = FanControlWidget.layout(widget, inner: inner)
-            return (layout.showsTempDial ? 1 : 0) + layout.graphs.count * 2
-        default: return 0
-        }
-    }
-
-    /// Whether `element` has room at this size: one switched on that has none is not drawn
-    /// (Customize shows it off then).
+    /// Whether `element` has room in `widget`, drawn `size` large (`WidgetLayouts.hasRoom`).
     static func hasRoom(for element: ElementID, in widget: IslandWidget, size: CGSize) -> Bool {
-        let padding = WidgetMetrics.padding(for: widget)
-        let inner = CGSize(width: max(0, size.width - 2 * padding), height: max(0, size.height - 2 * padding))
-        switch widget.kind {
-        case .nowPlaying:
-            if element == .seekButtons {
-                var shown = widget
-                shown.options.insert(.seekButtons)
-                return NowPlayingWidget.controlRow(shown, inner: inner).showsSeek
-            }
-            return NowPlayingWidget.hasRoom(for: element, inner: inner)
-        case .timer: return element != .ruler || TimerWidget.rulerSpace(inner: inner) > 0
-        case .shelf:
-            if element == .previews { return ShelfWidget.hasPreviewRoom(inner: inner) }
-            return element != .shelfActions || ShelfWidget.hasActionRoom(inner: inner)
-        case .analogClock:
-            if element != .label { return true }
-            var shown = widget
-            shown.options.insert(.label)
-            return ClockFaceWidget.captionPlace(shown, inner: inner) != .none
-        case .monthCalendar:
-            guard element == .label else { return true }
-            var shown = widget
-            shown.options.insert(.label)
-            return MonthCalendarWidget.showsTitle(shown, inner: inner)
-        case .fanControl: return FanControlWidget.hasRoom(for: element, in: widget, inner: inner)
-        case .systemStats: return SystemStatsWidget.hasRoom(for: element, in: widget, inner: inner)
-        default:
-            if widget.kind.control != nil { return ControlWidget.hasRoom(for: element, in: widget, inner: inner) }
-            if widget.kind.level != nil { return LevelWidget.hasRoom(for: element, inner: inner) }
-            return true
-        }
+        WidgetLayouts.hasRoom(for: element, in: widget, room: room(widget, size: size, board: nil))
+    }
+
+    /// The inside `widget` lays its parts out in, drawn `size` large on `board`: the one its editor and
+    /// inspector place them in too.
+    static func room(_ widget: IslandWidget, size: CGSize, board: WidgetBoardShape?) -> WidgetRoom {
+        var room = WidgetRoom(outer: size, padding: WidgetMetrics.padding(for: widget), corners: outerCorners(widget, size: size, board: board))
+        if let board { room.gap = board.grid.gap }
+        return room
     }
 
     @ViewBuilder private func content(_ inner: CGSize) -> some View {
+        let room = Self.room(widget, size: size, board: board), widget = WidgetPlacement.current(widget, in: room)
         switch widget.kind {
-        case .dateTime: DateTimeWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .stopwatch: StopwatchWidget(widget: Self.resolved(widget, size: size), size: inner)
+        case .dateTime: DateTimeWidget(widget: widget, room: room)
+        case .stopwatch: StopwatchWidget(widget: widget, room: room)
         case .nowPlaying:
-            NowPlayingWidget(widget: Self.resolved(widget, size: size), size: inner,
-                             outline: WidgetShape(size: size, corners: Self.outerCorners(widget, size: size, board: board)))
-        case .systemStats: SystemStatsWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .worldClock: WorldClockWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .clipboard: ClipboardWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .battery: BatteryWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .batteryChart: BatteryChartWidget(widget: Self.resolved(widget, size: size), size: inner)
+            NowPlayingWidget(widget: widget, room: room)
+        case .systemStats: SystemStatsWidget(widget: widget, room: room)
+        case .worldClock: WorldClockWidget(widget: widget, room: room)
+        case .clipboard: ClipboardWidget(widget: widget, room: room)
+        case .battery: BatteryWidget(widget: widget, room: room)
+        case .batteryChart: BatteryChartWidget(widget: widget, room: room)
         case .batteryTime, .batteryHealth, .batteryCycles, .batteryPower, .batteryTemperature, .charger, .batteryLastCharge:
-            BatteryFigureWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .uptime: UptimeWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .timer: TimerWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .shelf: ShelfWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .analogClock: ClockFaceWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .monthCalendar: MonthCalendarWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .batteryUsage: DailyUsageWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .diskSpace: DiskSpaceWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .memory: MemoryWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .chipTemperature: ChipTemperatureWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .fanControl: FanControlWidget(widget: Self.resolved(widget, size: size), size: inner)
-        case .appUsage: AppUsageWidget(widget: Self.resolved(widget, size: size), size: inner)
+            BatteryFigureWidget(widget: widget, room: room)
+        case .uptime: UptimeWidget(widget: widget, room: room)
+        case .timer: TimerWidget(widget: widget, room: room)
+        case .shelf: ShelfWidget(widget: widget, room: room)
+        case .analogClock: ClockFaceWidget(widget: widget, room: room)
+        case .monthCalendar: MonthCalendarWidget(widget: widget, room: room)
+        case .batteryUsage: DailyUsageWidget(widget: widget, room: room)
+        case .diskSpace: DiskSpaceWidget(widget: widget, room: room)
+        case .memory: MemoryWidget(widget: widget, room: room)
+        case .chipTemperature: ChipTemperatureWidget(widget: widget, room: room)
+        case .fanControl: FanControlWidget(widget: widget, room: room)
+        case .appUsage: AppUsageWidget(widget: widget, room: room)
         case .camera:
-            CameraWidget(widget: Self.resolved(widget, size: size), size: inner, outer: size,
-                         corners: Self.outerCorners(widget, size: size, board: board))
+            CameraWidget(widget: widget, room: room)
         default:
             if let control = widget.kind.control {
-                ControlWidget(control: control, widget: Self.resolved(widget, size: size), size: inner)
+                ControlWidget(control: control, widget: widget, room: room)
             } else if let level = widget.kind.level {
-                LevelWidget(level: level, widget: Self.resolved(widget, size: size), size: inner)
+                LevelWidget(level: level, widget: widget, room: room)
             }
         }
     }

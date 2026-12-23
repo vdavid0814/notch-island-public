@@ -9,7 +9,7 @@ events, volume/brightness and dropped files live there the rest of the time.
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.4 (.dmg)</a>
+  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.5 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Latest version · macOS 27 · MacBook with a notch (Apple silicon) · <a href="#download">How to install</a></sub>
@@ -23,6 +23,44 @@ How much energy each animation and the idle state take, measured before and afte
 Swift 6, SwiftUI, macOS 27.
 
 ---
+
+## What's new in v0.9.5
+
+Widgets were rebuilt: they fit every size, song titles show in full, and you can preview each size before adding a widget.
+
+### The biggest changes
+
+- **Widgets that fit every size.** Drag a corner of a widget in Settings ▸ Widgets and its text, buttons and graphs rearrange to fill the space, from a single row to the largest size. System, for example, goes from short bars to a full graph with every value beside it.
+- **Preview sizes in the gallery.** Each widget's card in the gallery now shows it at its different sizes. Swipe the card with two fingers, click the dots under it or use the arrows, and Add places the widget at the size you see.
+- **Full song titles.** On Now Playing, a long title gets smaller or takes another line instead of being cut off. Title and artist now have matching text sizes, with the same small gap between everything on the widget.
+- **Each size keeps its layout.** Move parts around at one size without changing the others. When you return to a size later, your arrangement is exactly as you left it.
+- **Simpler text settings.** Each text in Customize now has one Size and a number of Lines. For text that's too long, choose Shrink to keep it whole, or Cut to keep its size.
+
+### Features
+
+- **More detail at larger sizes.** Disk Space, Memory and Battery Health add a bar and a second fact when there is room. Clock Face adds the time in digits, and Calendar shows today's date large.
+- **Test short and long titles.** While you customize Now Playing, a panel under the editor shows it with a short title, the current one and a long one, so you can see how your changes work for any song.
+- **Widgets fit the free space.** Add or drop a widget where space is tight and it takes the largest size that fits there.
+- **Glass buttons on widgets.** Buttons on widgets now use Liquid Glass by default, and the main one, such as Play or Start, is tinted. You can still change each button in Customize.
+- **New Settings pictures.** The photographs of the island in Settings were retaken with the new widgets.
+
+### Fixes
+
+- **Graph names stay visible.** CPU, GPU and RAM no longer disappear from small graphs. The time labels get shorter first to make room for them.
+- **Captions show in full.** When space is tight, widgets use shorter wording or smaller letters instead of ending in the middle of a word.
+- **Aligned parts line up exactly.** Parts you center or align in Customize now share the same line. Before, they could be up to a point apart.
+- **One unit for app energy.** Usage by App shows every app's energy in the same unit, so you can compare the numbers at a glance.
+- **Page pop-ups stay in place.** The pop-ups for adding, editing and removing a page no longer drift from their button when Settings scrolls.
+- **Steady battery number.** The battery percentage in the top bar keeps the same digit style when you plug in or unplug your Mac.
+
+### Good to know
+
+- **Your arrangements stay.** Widgets you arranged by hand look the same after the update. Widgets you never customized use the new layouts.
+- **Trying the new layout.** To give a customized widget the new layout, open it in Customize and click Reset Widget. This clears your changes to that widget.
+- **Shared by all sizes.** Colors and fonts apply to every size of a widget. Only the positions and sizes of its parts belong to one size.
+- **One size for each text.** One Size setting replaces Largest and Smallest. Sizes you set in earlier versions are converted automatically.
+- **Now Playing at small sizes.** The smallest sizes show only the title and Play. Make the widget larger for the cover, the artist and the other buttons.
+- **When titles still get cut.** A text set to Cut keeps its size and ends in "…" when it's too long. Choose Shrink to see it whole.
 
 ## What's new in v0.9.4
 

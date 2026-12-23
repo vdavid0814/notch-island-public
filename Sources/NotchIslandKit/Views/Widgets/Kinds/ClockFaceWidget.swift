@@ -1,18 +1,16 @@
 import SwiftUI
 
-/// The clock face, the base of a dial: twelve ticks, the hour and minute hands and, switched on,
-/// the seconds hand, here or in the city set in Customize. The caption (the city, or the user's
-/// own) goes under the dial where the widget is tall enough, beside it where it is wide. Shapes
-/// only, drawn once a minute (once a second with the seconds hand), only while shown.
-///
-/// The dial is moved and sized in Customize as a part of its own (its look comes later), the
-/// caption as a text (`WidgetLabel`).
+/// The clock face, the base of a dial: its ticks, the hour and minute hands and, switched on, the
+/// seconds hand, here or in the city set in Customize; beside it the time in figures and its caption, the
+/// city or the user's own (`ClockFaceLayout`). Shapes only, drawn once a minute (once a second with the seconds hand), only
+/// while shown.
 struct ClockFaceWidget: View {
     let widget: IslandWidget
-    let size: CGSize
+    let room: WidgetRoom
 
     @Environment(\.widgetDate) private var fixedDate
     @Environment(\.timeZone) private var here
+    @Environment(\.locale) private var locale
 
     static func zone(_ config: WidgetConfig, here: TimeZone) -> TimeZone {
         config.timeZone.flatMap(TimeZone.init(identifier:)) ?? here
@@ -23,145 +21,140 @@ struct ClockFaceWidget: View {
         config.label ?? WorldClockWidget.city(zone(config, here: here))
     }
 
-    static func captionPoints(inner: CGSize) -> CGFloat {
-        WidgetMetrics.points(min(inner.width, inner.height), ratio: 0.12, min: 9, max: 13)
-    }
-
-    /// Where the caption goes: under the dial (tall), beside it (wide), or nowhere.
-    nonisolated enum CaptionPlace: Equatable {
-        case under, beside, none
-    }
-
-    static func captionPlace(_ widget: IslandWidget, inner: CGSize) -> CaptionPlace {
-        guard widget.shows(.label) else { return .none }
-        if inner.height >= 70, inner.width < inner.height * 1.8 { return .under }
-        if inner.width >= inner.height * 1.8 { return .beside }
-        return .none
-    }
-
-    /// The dial's diameter, with the caption's room taken out.
-    static func diameter(_ widget: IslandWidget, inner: CGSize) -> CGFloat {
-        let caption = (captionPoints(inner: inner) * 1.3).rounded(.up) + 2
-        return switch captionPlace(widget, inner: inner) {
-        case .under: max(min(inner.width, inner.height - caption), 8)
-        case .beside: max(min(inner.height, inner.width * 0.5), 8)
-        case .none: max(min(inner.width, inner.height), 8)
-        }
+    /// Shorter wordings of it, for a room it does not fit on one line: a word a line; and on a narrow row a
+    /// city's initials or first letters, as the iPhone's clocks have them (LA, TOK).
+    static func shorter(_ caption: String, isCity: Bool, width: CGFloat) -> [String] {
+        let words = caption.split(separator: " ")
+        let short = words.count > 1 ? String(words.compactMap(\.first)) : String(caption.prefix(3))
+        return (words.count == 2 ? [words.joined(separator: "\n")] : []) + (isCity && width < 60 ? [short.uppercased()] : [])
     }
 
     var body: some View {
-        let seconds = widget.shows(.secondsHand)
-        Group {
-            if let fixedDate {
-                content(fixedDate)
-            } else if seconds {
-                PanelTimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { content($0.date) }
-            } else {
-                PanelTimelineView(.everyMinute) { content($0.date) }
+        WidgetCanvas(widget: widget, room: room) { part in
+            switch part.id {
+            case .face: face(part)
+            case .readout: figures(part)
+            default: caption(part)
             }
         }
-        .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Clock"))
     }
 
-    @ViewBuilder private func content(_ date: Date) -> some View {
-        let diameter = Self.diameter(widget, inner: size)
-        let zone = Self.zone(widget.config, here: here)
-        let face = ClockFaceButton(date: date, zone: zone, showsSeconds: widget.shows(.secondsHand), diameter: diameter,
-                                   look: widget.buttonLook(of: .face))
-            .frame(width: diameter, height: diameter)
-            .movableElement(.face, of: widget)
-        let points = Self.captionPoints(inner: size)
-        let text = Self.caption(widget.config, here: here)
-        let caption = WidgetLabel(id: .label, text: text, widget: widget, size: points, weight: .medium, isSecondary: true) {
-            Text(text)
-                .font(.system(size: points, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+    /// The face alone goes with the time: a second goes over nothing else of the widget.
+    @ViewBuilder private func face(_ part: PlacedPart) -> some View {
+        if let fixedDate {
+            face(part, at: fixedDate)
+        } else if widget.shows(.secondsHand) {
+            PanelTimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { face(part, at: $0.date) }
+        } else {
+            PanelTimelineView(.everyMinute) { face(part, at: $0.date) }
         }
-        .movableElement(.label, of: widget)
-        switch Self.captionPlace(widget, inner: size) {
-        case .under:
-            VStack(spacing: 2) {
-                face
-                caption
+    }
+
+    /// The caption, whole: in the wording there is room for, the user's own name on the lines its layout divides it into; one
+    /// too long for that fades out at its end.
+    @ViewBuilder private func caption(_ part: PlacedPart) -> some View {
+        let caption = Self.caption(widget.config, here: here), isCity = widget.config.label == nil
+        let shorter = Self.shorter(caption, isCity: isCity, width: part.frame.width)
+        if let slot = part.text, !part.style.isPlaced {
+            let own = isCity ? nil : ClockFaceLayout.lines(of: caption, size: slot.size, weight: slot.weight, width: part.frame.width, most: slot.lines)
+            let (shown, text) = WidgetText.shown(part, own?.joined(separator: "\n") ?? caption, shorter: isCity ? shorter : [])
+            if WidgetText.fitted(shown, text: text).points >= ClockFaceLayout.leastCaption - 0.01, slot.overflow != .truncate {
+                WidgetText(part: shown, text: text)
+            } else {
+                FadingText(part: Self.fading(part), wording: ClipboardWording(file: caption))
             }
-        case .beside:
-            HStack(spacing: 8) {
-                face
-                caption
-                Spacer(minLength: 0)
-            }
-        case .none:
-            face
+        } else {
+            WidgetText(part: part, text: caption, shorter: shorter)
         }
+    }
+
+    /// `part` as a text that is not made smaller where it is too long, but fades out.
+    private static func fading(_ part: PlacedPart) -> PlacedPart {
+        guard var slot = part.text, slot.overflow != .truncate else { return part }
+        var part = part
+        (slot.size, slot.lines, slot.overflow) = (max(slot.size - 2, ClockFaceLayout.leastCaption), 1, .truncate)
+        part.slot.content = .text(slot)
+        return part
+    }
+
+    /// Once a minute, whatever the seconds hand does.
+    @ViewBuilder private func figures(_ part: PlacedPart) -> some View {
+        let zone = Self.zone(widget.config, here: here), isShort = part.slot.frame.width < 60 && part.text?.lines == 1
+        if let fixedDate {
+            TimeFigures(part: part, date: fixedDate, locale: locale, zone: zone, isShort: isShort)
+        } else {
+            PanelTimelineView(.everyMinute) { TimeFigures(part: part, date: $0.date, locale: locale, zone: zone, isShort: isShort) }
+        }
+    }
+
+    private func face(_ part: PlacedPart, at date: Date) -> some View {
+        ClockFaceButton(part: part, date: date, zone: Self.zone(widget.config, here: here), showsSeconds: widget.shows(.secondsHand))
     }
 }
 
 /// The dial as a button (`ButtonLook`, set in Customize as every button is): unstyled, the dial as
-/// the widget draws it; restyled, on the shape its look makes — Solid or Liquid Glass, its shape,
+/// the widget draws it; restyled, on the plate its look makes — Solid or Liquid Glass, its shape,
 /// corners, fill and size — the dial being its symbol: as large and as far from the middle as the
 /// symbol is set, its hands in the symbol's colour, with sharp ends where its edges are sharp.
 struct ClockFaceButton: View {
+    let part: PlacedPart
     let date: Date
     let zone: TimeZone
     let showsSeconds: Bool
-    let diameter: CGFloat
-    let look: ButtonLook
 
     @Environment(\.widgetLayerPass) private var layerPass
+    @Environment(\.isElementEditing) private var isEditing
     @Environment(AppModel.self) private var model
 
-    /// Its symbol's size, as a restyled button's is worked out: its shape as large as the dial;
-    /// without a shape, the dial's own.
-    static func points(diameter: CGFloat, look: ButtonLook) -> CGFloat {
-        look.material.hasShape ? (diameter / 1.35).rounded() : diameter
+    private var look: ButtonLook { part.look }
+
+    /// Its plate, in the part's own points: a circle as large as the part, or a capsule as wide. Without a
+    /// shape, the part.
+    private var plate: CGRect {
+        let whole = min(part.frame.width, part.frame.height), side = look.material.hasShape ? (whole * min(look.size, 1)).rounded() : whole
+        let height = look.material.hasShape && look.shape == .capsule ? (side / WidgetPlacement.capsuleRatio).rounded() : side
+        return CGRect(x: (part.frame.width - side) / 2, y: (part.frame.height - height) / 2, width: side, height: height)
     }
 
-    /// The dial's diameter on a button of `points`: as large as a symbol of those points is drawn
-    /// (`WidgetButtonLabel.iconScale`), so it fills the box Customize's Symbol panel shows.
-    static func dial(look: ButtonLook, points: CGFloat) -> CGFloat {
-        max(points * CGFloat(WidgetButtonLabel.iconScale(of: look, symbol: "clock")), 4)
+    /// The dial, in its plate's points: all of the plate at the symbol's own size, and never larger than it — the
+    /// plate fills the widget already.
+    private func dial(on plate: CGSize) -> CGRect {
+        let side = max(min(plate.width, plate.height) * (look.material.hasShape ? min(look.iconScale, 1) : look.iconScale), 4)
+        return CGRect(x: plate.width * (0.5 + look.iconOffset.x) - side / 2, y: plate.height * (0.5 + look.iconOffset.y) - side / 2, width: side, height: side)
     }
 
     var body: some View {
-        if look == .plain {
-            ClockDial(date: date, zone: zone, showsSeconds: showsSeconds, diameter: diameter)
-        } else {
-            let shaped = look.material.hasShape
-            let points = Self.points(diameter: diameter, look: look)
-            let shape = shaped ? WidgetButtonLabel.size(of: look, points: points) : CGSize(width: diameter, height: diameter)
-            // On a shape, the dial inside it (its face is the shape); alone, as large as it was.
-            let dial = Self.dial(look: look, points: points)
-            ZStack {
-                if shaped, layerPass == .all || (layerPass == .underlay) == ButtonLook.isGlass(look) {
-                    LookSurface(material: look.material, fill: look.fill, fillColor: look.fillColor,
-                                shape: WidgetButtonLabel.shape(of: look, size: shape))
-                        .frame(width: shape.width, height: shape.height)
+        let hasShape = look.material.hasShape, plate = plate, dial = dial(on: plate.size)
+        ClockDial(date: date, zone: zone, showsSeconds: showsSeconds, diameter: dial.width, hands: hands,
+                  // The widget itself is the face where it is one cell.
+                  drawsFace: !hasShape && part.button?.isWidget != true, hasSharpEnds: look.iconEdges == .sharp)
+            .opacity(layerPass == .underlay ? 0 : 1)
+            .position(x: dial.midX, y: dial.midY)
+            .frame(width: plate.width, height: plate.height)
+            .background {
+                if hasShape, layerPass == .all || (layerPass == .underlay) == ButtonLook.isGlass(look) {
+                    LookSurface(material: look.material, fill: look.fill, fillColor: look.fillColor, shape: WidgetButton.shape(of: look, size: plate.size))
                 }
-                ClockDial(date: date, zone: zone, showsSeconds: showsSeconds, diameter: dial, hands: hands,
-                          drawsFace: !shaped, cap: look.iconEdges == .sharp ? .butt : .round)
-                    .offset(x: look.iconOffset.x * shape.width, y: look.iconOffset.y * shape.height)
-                    .opacity(layerPass == .underlay ? 0 : 1)
             }
-            .frame(width: diameter, height: diameter)
-        }
+            .frame(width: part.frame.width, height: part.frame.height)
+            .shows(.button(symbol: "clock", part: part.inner(plate, part.button ?? ButtonSlot()), icon: dial), as: part.id, isEditing: isEditing)
     }
 
-    /// The hands in the symbol's colour: white, a colour, the cover's, or a faint grey outline.
+    /// The hands in the symbol's colour: white, a colour, the cover's, or a faint grey.
     private var hands: AnyShapeStyle {
         switch look.iconFill {
         case .automatic: AnyShapeStyle(.primary)
         case .colour: AnyShapeStyle((look.iconColor ?? model.preferences.theme.rgb).color)
-        case .none: AnyShapeStyle(WidgetButtonLabel.outline)
+        case .none: AnyShapeStyle(LookSurface.outline)
         case .artwork: AnyShapeStyle(model.media.artworkColor.map { Color($0) } ?? .islandAccent)
         }
     }
 }
 
-/// The dial at `date` in `zone`: the hands where they point then.
+/// The dial at `date` in `zone`: the hands where they point then. Large enough to tell them apart, it has a
+/// tick for every minute, and its hands stand on thin necks.
 struct ClockDial: View {
     let date: Date
     let zone: TimeZone
@@ -171,8 +164,10 @@ struct ClockDial: View {
     var hands = AnyShapeStyle(.primary)
     /// Its own faint face behind the hands (none on a button's shape).
     var drawsFace = true
-    /// The hands' and ticks' ends.
-    var cap: CGLineCap = .round
+    var hasSharpEnds = false
+
+    /// From here on the minutes have ticks and the hands necks.
+    private static let detailed: CGFloat = 54
 
     var body: some View {
         var calendar = Calendar(identifier: .gregorian)
@@ -180,50 +175,85 @@ struct ClockDial: View {
         let parts = calendar.dateComponents([.hour, .minute, .second], from: date)
         let seconds = Double(parts.second ?? 0), minutes = Double(parts.minute ?? 0) + (showsSeconds ? seconds / 60 : 0)
         let hours = Double((parts.hour ?? 0) % 12) + minutes / 60
-        let stroke = max(diameter * 0.045, 1.5)
+        let isDetailed = diameter >= Self.detailed
+        let width = max(diameter * 0.05, 2), neck = isDetailed ? max(diameter * 0.018, 1) : nil
+        let cap: CGLineCap = hasSharpEnds ? .butt : .round
         ZStack {
-            if drawsFace { Circle().fill(.white.opacity(0.06)) }
-            ClockTicks()
-                .stroke(hands.opacity(0.45), style: StrokeStyle(lineWidth: max(diameter * 0.02, 1), lineCap: cap))
-            ClockHand(length: 0.5)
-                .stroke(hands, style: StrokeStyle(lineWidth: stroke * 1.25, lineCap: cap))
-                .rotationEffect(.degrees(hours * 30))
-            ClockHand(length: 0.78)
-                .stroke(hands, style: StrokeStyle(lineWidth: stroke, lineCap: cap))
-                .rotationEffect(.degrees(minutes * 6))
+            if drawsFace { Circle().fill(.white.opacity(0.07)) }
+            if isDetailed {
+                ClockTicks(of: .minutes)
+                    .stroke(hands.opacity(0.28), style: StrokeStyle(lineWidth: max(diameter * 0.009, 0.6), lineCap: .butt))
+            }
+            ClockTicks(of: .hours)
+                .stroke(hands.opacity(isDetailed ? 0.62 : 0.5), style: StrokeStyle(lineWidth: max(diameter * 0.022, 1), lineCap: cap))
+            // Both and their hub in one shape: drawn over each other they showed through.
+            ClockHands(hours: .degrees(hours * 30), minutes: .degrees(minutes * 6), width: width, neck: neck, hasSharpEnds: hasSharpEnds)
+                .fill(hands)
             if showsSeconds {
-                ClockHand(length: 0.84)
-                    .stroke(Color.orange, style: StrokeStyle(lineWidth: max(stroke * 0.45, 1), lineCap: cap))
+                SecondsHand(width: max(diameter * 0.013, 0.8), hub: width)
+                    .fill(Color.orange)
                     .rotationEffect(.degrees(seconds * 6))
             }
-            Circle()
-                .fill(showsSeconds ? AnyShapeStyle(Color.orange) : hands)
-                .frame(width: stroke * 2, height: stroke * 2)
         }
         .frame(width: diameter, height: diameter)
     }
 }
 
-/// From the centre towards twelve, `length` of the radius.
-private nonisolated struct ClockHand: Shape {
-    let length: CGFloat
+/// The hour and the minute hand and the hub they turn on. On a `neck` a hand is thin from the hub to a
+/// little way out, as the iPhone's clock has them.
+private nonisolated struct ClockHands: Shape {
+    let hours: Angle
+    let minutes: Angle
+    let width: CGFloat
+    let neck: CGFloat?
+    let hasSharpEnds: Bool
 
     func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.midY - rect.height / 2 * length))
+        var path = hand(0.56, at: hours, in: rect)
+        path.addPath(hand(0.86, at: minutes, in: rect))
+        path.addEllipse(in: CGRect(x: rect.midX, y: rect.midY, width: 0, height: 0).insetBy(dx: -width * 0.75, dy: -width * 0.75))
+        return path
+    }
+
+    /// `length` of the radius long.
+    private func hand(_ length: CGFloat, at angle: Angle, in rect: CGRect) -> Path {
+        let radius = min(rect.width, rect.height) / 2
+        // Towards twelve from the centre, then turned.
+        let foot = neck == nil ? width / 2 : -radius * 0.17
+        let body = CGRect(x: -width / 2, y: -radius * length, width: width, height: foot + radius * length)
+        var path = hasSharpEnds ? Path(body) : Path(roundedRect: body, cornerRadius: width / 2, style: .circular)
+        if let neck { path.addRect(CGRect(x: -neck / 2, y: foot - width / 2, width: neck, height: width / 2 - foot)) }
+        return path.applying(CGAffineTransform(translationX: rect.midX, y: rect.midY).rotated(by: angle.radians))
+    }
+}
+
+/// The seconds hand at twelve, a little of it past its hub.
+private nonisolated struct SecondsHand: Shape {
+    let width: CGFloat
+    let hub: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let radius = min(rect.width, rect.height) / 2
+        var path = Path(CGRect(x: rect.midX - width / 2, y: rect.midY - radius * 0.9, width: width, height: radius * 1.1))
+        path.addEllipse(in: CGRect(x: rect.midX - hub / 2, y: rect.midY - hub / 2, width: hub, height: hub))
         return path
     }
 }
 
-/// Twelve ticks, the quarters longer.
+/// The twelve hours' ticks, the quarters longer, or the minutes' between them.
 private nonisolated struct ClockTicks: Shape {
+    enum Kind { case hours, minutes }
+
+    let kind: Kind
+
+    init(of kind: Kind) { self.kind = kind }
+
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let radius = min(rect.width, rect.height) / 2
-        for tick in 0..<12 {
-            let angle = Double(tick) * .pi / 6
-            let inner = radius * (tick % 3 == 0 ? 0.8 : 0.88), outer = radius * 0.94
+        let radius = min(rect.width, rect.height) / 2, outer = radius * 0.94
+        for minute in 0..<60 where (minute % 5 == 0) == (kind == .hours) {
+            let angle = Double(minute) * .pi / 30
+            let inner = radius * (kind == .minutes ? 0.89 : minute % 15 == 0 ? 0.8 : 0.85)
             path.move(to: CGPoint(x: rect.midX + sin(angle) * inner, y: rect.midY - cos(angle) * inner))
             path.addLine(to: CGPoint(x: rect.midX + sin(angle) * outer, y: rect.midY - cos(angle) * outer))
         }

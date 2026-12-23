@@ -19,9 +19,8 @@ nonisolated struct WidgetVersion: Sendable, Codable, Hashable, Identifiable {
 
     /// `widget` with this version's look: it stays the same widget, where and as large as it is.
     func applied(to widget: IslandWidget) -> IslandWidget {
-        var applied = self.widget
+        var applied = self.widget.landed(on: widget.frame)
         applied.id = widget.id
-        applied.frame = widget.frame
         applied.sanitize()
         return applied
     }

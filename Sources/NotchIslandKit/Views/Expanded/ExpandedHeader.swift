@@ -249,6 +249,7 @@ private struct HeaderOverflowMenu: View {
 
 /// The time, in the bar's type: a new minute redraws it, and nothing does while the panel is hidden.
 private struct HeaderClock: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.controlSize) private var controlSize
 
     /// Hours and minutes as the Mac shows them, without AM or PM: never wider than "88:88".
@@ -256,7 +257,9 @@ private struct HeaderClock: View {
 
     var body: some View {
         PanelTimelineView(.everyMinute) { context in
-            Text(context.date, format: Self.format)
+            // (Photographed for Settings: the time of the drawn menu bar beside it.)
+            Text(model.isPictureScene ? Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: context.date) ?? context.date : context.date,
+                 format: Self.format)
                 .font(Metrics.Control.font(controlSize))
                 .monospacedDigit()
                 .lineLimit(1)
