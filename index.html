@@ -81,7 +81,7 @@
   <div class="hero-copy">
     <p class="hero-name"><img src="media/icon-64.png" width="26" height="26" alt="">NotchIsland</p>
     <h1 id="hero-title">Put your notch to&nbsp;work.</h1>
-    <p class="lede">Point at the notch and it opens into an island with search, 58 widgets, your files and what you copied. Move away and it’s a notch again.</p>
+    <p class="lede">Point at it and it opens: search, 58 widgets, your files and what you copied.</p>
     <div class="actions">
       <a class="pill" href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">Download for Mac</a>
       <a class="more" href="features.html">See every feature</a>
@@ -93,15 +93,15 @@
 <section class="jobs wrap" aria-labelledby="jobs-title">
   <div class="head">
     <h2 id="jobs-title">Five things we didn’t find in other notch&nbsp;apps</h2>
-    <p>On 24 December 2026 we went through the pages of NotchNook, Alcove, DynamicLake, Boring Notch and Atoll, and none of these was on them. The <a href="#compare">comparison</a> also shows where they’re ahead.</p>
+    <p>We read the pages of five others on 24 December 2026. <a href="#compare">See the comparison</a>, with where they’re ahead.</p>
   </div>
   <ul class="joblist">
-    <li><a href="#search"><strong>Search in place of Spotlight</strong><span>⌘Space opens in the notch: apps, files, open windows, copies and settings.</span></a></li>
-    <li><a href="#widgets"><strong>Widgets that change with their size</strong><span>58 of them. The System widget is three numbers when it’s small and a graph when it’s large.</span></a></li>
-    <li><a href="#anchor"><strong>A window held under the notch</strong><span>Drag any app’s window there and it stays centred while you work.</span></a></li>
-    <li><a href="#mac"><strong>Battery use by app</strong><span>Which apps used it, for today and the seven days before.</span></a></li>
-    <li><a href="#mac"><strong>Fan control</strong><span>Set the speed yourself on a MacBook Pro. If the chip gets too hot, a heat guard hands it back to macOS.</span></a></li>
-    <li><a href="#live"><strong>And the usual things</strong><span>Music, volume and brightness, AirPods, timers, screen recording, a file shelf and clipboard history.</span></a></li>
+    <li><a href="#search"><img class="job-pic" src="media/scenes/search.png" width="1956" height="846" alt="" loading="lazy"><strong>Search in place of Spotlight</strong><span>Apps, files, windows, copies and settings, on ⌘Space.</span></a></li>
+    <li><a href="#widgets"><img class="job-pic on-dark" src="media/widgets/systemStats-6x3.png" width="560" height="272" alt="" loading="lazy"><strong>Widgets that change with their size</strong><span>Three numbers when small, a graph when large.</span></a></li>
+    <li><a href="#anchor"><img class="job-pic" src="media/scenes/anchor.png" width="1712" height="336" alt="" loading="lazy"><strong>A window held under the notch</strong><span>Drag one there and it stays while you work.</span></a></li>
+    <li><a href="#mac"><img class="job-pic on-dark" src="media/widgets/appUsage-6x3.png" width="560" height="272" alt="" loading="lazy"><strong>Battery use by app</strong><span>For today and the seven days before.</span></a></li>
+    <li><a href="#mac"><img class="job-pic on-dark" src="media/widgets/fanControl-6x3.png" width="560" height="272" alt="" loading="lazy"><strong>Fan control</strong><span>Yours to set on a MacBook Pro, with a heat guard.</span></a></li>
+    <li><a href="#live"><img class="job-pic" src="media/scenes/volume.png" width="1712" height="336" alt="" loading="lazy"><strong>And the usual things</strong><span>Music, volume, AirPods, timers, files and copies.</span></a></li>
   </ul>
 </section>
 
@@ -109,7 +109,7 @@
   <div class="island" id="widgets-island">
     <div class="wrap head">
       <h2 id="widgets-title">58 widgets that change with their&nbsp;size</h2>
-      <p>Make Battery square and it’s a ring. Make it wide and it draws the battery. System grows from three numbers to a graph. Drag the corner to try it.</p>
+      <p>Drag the corner and see.</p>
     </div>
     <div class="wrap">
       <div class="fit" id="fit">
@@ -133,86 +133,90 @@
     </div>
     <div class="wrap wall">
       <div class="wall-head">
-        <h3>All of them</h3>
-        <div class="filters" role="group" aria-label="Show widgets for">
-          <button type="button" data-filter="all" aria-pressed="true">All</button>
-          <button type="button" data-filter="media" aria-pressed="false">Media</button>
-          <button type="button" data-filter="time" aria-pressed="false">Time</button>
-          <button type="button" data-filter="controls" aria-pressed="false">Controls</button>
-          <button type="button" data-filter="battery" aria-pressed="false">Battery</button>
-          <button type="button" data-filter="system" aria-pressed="false">System</button>
-          <button type="button" data-filter="tools" aria-pressed="false">Tools</button>
-        </div>
+        <div><h3>Now fill your own</h3><p class="wall-lede">Pick widgets and they fly into the island.</p></div>
+      </div>
+      <div class="mine" id="mine" hidden>
+        <ul class="mine-island" id="mine-island" aria-label="Your island"><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li></ul>
+        <p class="mine-say" id="mine-say" aria-live="polite">Tap one to take it out.</p>
+      </div>
+      <div class="filters" role="group" aria-label="Show widgets for">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="media" aria-pressed="false">Media</button>
+        <button type="button" data-filter="time" aria-pressed="false">Time</button>
+        <button type="button" data-filter="controls" aria-pressed="false">Controls</button>
+        <button type="button" data-filter="battery" aria-pressed="false">Battery</button>
+        <button type="button" data-filter="system" aria-pressed="false">System</button>
+        <button type="button" data-filter="tools" aria-pressed="false">Tools</button>
       </div>
       <ul class="wall-grid" id="wall">
-          <li class="w" data-cat="media"><img src="media/widgets/nowPlaying-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Now Playing</strong><span>Artwork, track and playback controls.</span></li>
-          <li class="w" data-cat="media"><img src="media/widgets/volume-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Volume</strong><span>The output volume as a slider.</span></li>
-          <li class="w" data-cat="time"><img src="media/widgets/dateTime-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Date &amp; Time</strong><span>The time and today’s date.</span></li>
-          <li class="w" data-cat="time"><img src="media/widgets/stopwatch-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Stopwatch</strong><span>Start, pause and reset; it runs beside the notch.</span></li>
-          <li class="w" data-cat="time"><img src="media/widgets/worldClock-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>World Clock</strong><span>The time in another city.</span></li>
-          <li class="w" data-cat="time"><img src="media/widgets/timer-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Timer</strong><span>Scroll the ruler to a length and start it.</span></li>
-          <li class="w" data-cat="time"><img src="media/widgets/analogClock-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Clock Face</strong><span>An analog clock, here or in another city.</span></li>
-          <li class="w" data-cat="time"><img src="media/widgets/monthCalendar-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Calendar</strong><span>This month at a glance.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/wifi-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Wi-Fi</strong><span>Turn Wi-Fi on or off.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/bluetooth-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Bluetooth</strong><span>Turn Bluetooth on or off.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/airDrop-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>AirDrop</strong><span>Open AirDrop.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/darkMode-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Dark Mode</strong><span>Switch between Dark and Light Mode.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/nightShift-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Night Shift</strong><span>Warmer colours for the evening.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/keepAwake-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Keep Awake</strong><span>Keep the Mac and its display awake until you turn it off.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/microphone-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Microphone</strong><span>Mute or unmute the microphone.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/calculator-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Calculator</strong><span>Open Calculator.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/voiceMemos-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Voice Memos</strong><span>Open Voice Memos to record.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/screenshot-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Screenshot</strong><span>Take a screenshot or a screen recording.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/notes-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Notes</strong><span>Open Notes.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/lockScreen-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Lock Screen</strong><span>Lock the Mac at once.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/focus-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Focus</strong><span>Open Focus to choose one.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/clock-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Clock</strong><span>Open Clock for alarms and world time.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/home-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Home</strong><span>Open Home for your accessories.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/soundOutput-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Sound Output</strong><span>Choose where the sound plays.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/outputMute-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Mute</strong><span>Mute or unmute the sound.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/trueTone-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>True Tone</strong><span>Turn True Tone on or off.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/stageManager-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Stage Manager</strong><span>Turn Stage Manager on or off.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/lowPowerMode-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Low Power Mode</strong><span>Whether it is on; opens Battery settings.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/screenMirroring-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Screen Mirroring</strong><span>Mirror or extend to another display.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/missionControl-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Mission Control</strong><span>Show every open window at once.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/showDesktop-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Show Desktop</strong><span>Move the windows aside to show the desktop.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/appsLauncher-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Apps</strong><span>Open the Apps launcher.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/characterViewer-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Emoji &amp; Symbols</strong><span>Emoji and symbols, ready to type.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/displaySleep-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Display Sleep</strong><span>Put the display to sleep.</span></li>
-          <li class="w" data-cat="controls"><img src="media/widgets/screenRecording-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Screen Recording</strong><span>Record the screen, with the time and Stop at the notch.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/battery-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery</strong><span>Charge level and time remaining.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryChart-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery Chart</strong><span>Today’s charge level, like the iPhone’s battery chart.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryTime-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery Time</strong><span>Time left on the battery, or until it is charged.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryHealth-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery Health</strong><span>Maximum capacity and condition.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryCycles-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Charge Cycles</strong><span>How many charge cycles it has been through.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryPower-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Power</strong><span>What the Mac draws, or what the charger gives it.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryTemperature-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Temperature</strong><span>How warm the battery is.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/charger-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Charger</strong><span>The charger’s power and whether it is charging.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryLastCharge-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Last Charge</strong><span>When it was last charged, and to what level.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/batteryUsage-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Daily Usage</strong><span>How much battery each of the last eight days used.</span></li>
-          <li class="w" data-cat="battery"><img src="media/widgets/appUsage-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Usage by App</strong><span>Which apps used the most battery, today or on another day.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/systemStats-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>System</strong><span>Processor, graphics and memory load; larger, a graph of them.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/brightness-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Display Brightness</strong><span>The display brightness as a slider.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/keyboardBrightness-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Keyboard Brightness</strong><span>The keyboard backlight as a slider.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/uptime-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Uptime</strong><span>How long since the Mac started, and how warm it runs.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/diskSpace-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Disk Space</strong><span>Free space on the startup disk.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/memory-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Memory</strong><span>How much is in use, as Activity Monitor counts it.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/chipTemperature-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Chip Temperature</strong><span>The cores on average, and the hottest one.</span></li>
-          <li class="w" data-cat="system"><img src="media/widgets/fanControl-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Fan Control</strong><span>Fan speed and chip temperature; turn the dial to set it.</span></li>
-          <li class="w" data-cat="tools"><img src="media/widgets/assistant-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Siri</strong><span>Search apps and files, or ask, right in the notch.</span></li>
-          <li class="w" data-cat="tools"><img src="media/widgets/clipboard-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Clipboard</strong><span>The last things you copied; a click copies one again.</span></li>
-          <li class="w" data-cat="tools"><img src="media/widgets/shelf-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Shelf</strong><span>Files dropped on the notch, ready to drag out.</span></li>
-          <li class="w" data-cat="tools"><img src="media/widgets/camera-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Camera</strong><span>See yourself in the notch before a call.</span></li>
+          <li class="w" data-cat="media"><button type="button" aria-pressed="false"><img src="media/widgets/nowPlaying-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Now Playing</strong><span>Artwork, track and playback controls.</span></button></li>
+          <li class="w" data-cat="media"><button type="button" aria-pressed="false"><img src="media/widgets/volume-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Volume</strong><span>The output volume as a slider.</span></button></li>
+          <li class="w" data-cat="time"><button type="button" aria-pressed="false"><img src="media/widgets/dateTime-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Date &amp; Time</strong><span>The time and today’s date.</span></button></li>
+          <li class="w" data-cat="time"><button type="button" aria-pressed="false"><img src="media/widgets/stopwatch-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Stopwatch</strong><span>Start, pause and reset; it runs beside the notch.</span></button></li>
+          <li class="w" data-cat="time"><button type="button" aria-pressed="false"><img src="media/widgets/worldClock-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>World Clock</strong><span>The time in another city.</span></button></li>
+          <li class="w" data-cat="time"><button type="button" aria-pressed="false"><img src="media/widgets/timer-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Timer</strong><span>Scroll the ruler to a length and start it.</span></button></li>
+          <li class="w" data-cat="time"><button type="button" aria-pressed="false"><img src="media/widgets/analogClock-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Clock Face</strong><span>An analog clock, here or in another city.</span></button></li>
+          <li class="w" data-cat="time"><button type="button" aria-pressed="false"><img src="media/widgets/monthCalendar-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Calendar</strong><span>This month at a glance.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/wifi-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Wi-Fi</strong><span>Turn Wi-Fi on or off.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/bluetooth-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Bluetooth</strong><span>Turn Bluetooth on or off.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/airDrop-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>AirDrop</strong><span>Open AirDrop.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/darkMode-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Dark Mode</strong><span>Switch between Dark and Light Mode.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/nightShift-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Night Shift</strong><span>Warmer colours for the evening.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/keepAwake-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Keep Awake</strong><span>Keep the Mac and its display awake until you turn it off.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/microphone-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Microphone</strong><span>Mute or unmute the microphone.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/calculator-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Calculator</strong><span>Open Calculator.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/voiceMemos-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Voice Memos</strong><span>Open Voice Memos to record.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/screenshot-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Screenshot</strong><span>Take a screenshot or a screen recording.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/notes-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Notes</strong><span>Open Notes.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/lockScreen-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Lock Screen</strong><span>Lock the Mac at once.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/focus-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Focus</strong><span>Open Focus to choose one.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/clock-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Clock</strong><span>Open Clock for alarms and world time.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/home-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Home</strong><span>Open Home for your accessories.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/soundOutput-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Sound Output</strong><span>Choose where the sound plays.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/outputMute-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Mute</strong><span>Mute or unmute the sound.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/trueTone-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>True Tone</strong><span>Turn True Tone on or off.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/stageManager-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Stage Manager</strong><span>Turn Stage Manager on or off.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/lowPowerMode-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Low Power Mode</strong><span>Whether it is on; opens Battery settings.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/screenMirroring-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Screen Mirroring</strong><span>Mirror or extend to another display.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/missionControl-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Mission Control</strong><span>Show every open window at once.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/showDesktop-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Show Desktop</strong><span>Move the windows aside to show the desktop.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/appsLauncher-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Apps</strong><span>Open the Apps launcher.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/characterViewer-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Emoji &amp; Symbols</strong><span>Emoji and symbols, ready to type.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/displaySleep-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Display Sleep</strong><span>Put the display to sleep.</span></button></li>
+          <li class="w" data-cat="controls"><button type="button" aria-pressed="false"><img src="media/widgets/screenRecording-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Screen Recording</strong><span>Record the screen, with the time and Stop at the notch.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/battery-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery</strong><span>Charge level and time remaining.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryChart-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery Chart</strong><span>Today’s charge level, like the iPhone’s battery chart.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryTime-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery Time</strong><span>Time left on the battery, or until it is charged.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryHealth-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Battery Health</strong><span>Maximum capacity and condition.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryCycles-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Charge Cycles</strong><span>How many charge cycles it has been through.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryPower-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Power</strong><span>What the Mac draws, or what the charger gives it.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryTemperature-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Temperature</strong><span>How warm the battery is.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/charger-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Charger</strong><span>The charger’s power and whether it is charging.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryLastCharge-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Last Charge</strong><span>When it was last charged, and to what level.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/batteryUsage-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Daily Usage</strong><span>How much battery each of the last eight days used.</span></button></li>
+          <li class="w" data-cat="battery"><button type="button" aria-pressed="false"><img src="media/widgets/appUsage-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Usage by App</strong><span>Which apps used the most battery, today or on another day.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/systemStats-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>System</strong><span>Processor, graphics and memory load; larger, a graph of them.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/brightness-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Display Brightness</strong><span>The display brightness as a slider.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/keyboardBrightness-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Keyboard Brightness</strong><span>The keyboard backlight as a slider.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/uptime-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Uptime</strong><span>How long since the Mac started, and how warm it runs.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/diskSpace-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Disk Space</strong><span>Free space on the startup disk.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/memory-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Memory</strong><span>How much is in use, as Activity Monitor counts it.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/chipTemperature-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Chip Temperature</strong><span>The cores on average, and the hottest one.</span></button></li>
+          <li class="w" data-cat="system"><button type="button" aria-pressed="false"><img src="media/widgets/fanControl-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Fan Control</strong><span>Fan speed and chip temperature; turn the dial to set it.</span></button></li>
+          <li class="w" data-cat="tools"><button type="button" aria-pressed="false"><img src="media/widgets/assistant-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Siri</strong><span>Search apps and files, or ask, right in the notch.</span></button></li>
+          <li class="w" data-cat="tools"><button type="button" aria-pressed="false"><img src="media/widgets/clipboard-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Clipboard</strong><span>The last things you copied; a click copies one again.</span></button></li>
+          <li class="w" data-cat="tools"><button type="button" aria-pressed="false"><img src="media/widgets/shelf-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Shelf</strong><span>Files dropped on the notch, ready to drag out.</span></button></li>
+          <li class="w" data-cat="tools"><button type="button" aria-pressed="false"><img src="media/widgets/camera-4x2.png" width="368" height="176" alt="" loading="lazy"><strong>Camera</strong><span>See yourself in the notch before a call.</span></button></li>
       </ul>
       <button class="wall-more" type="button" id="wall-more" hidden>Show all 58 widgets</button>
-      <p class="note">Fan Control needs a Mac with a fan, so a MacBook Air offers 57. The battery widgets, Camera and True Tone also appear only on Macs that have them.</p>
+      <p class="note">Fan Control needs a Mac with a fan, so a MacBook Air offers 57. Battery, Camera and True Tone appear on Macs that have them.</p>
     </div>
     <div class="wrap">
       <ul class="also also-dark">
-        <li><strong>Pages.</strong> Home, Shelf, Timer and Battery to start with, and up to three more of your own. Home comes filled; Timer and Battery are empty until you add widgets to them, and the Timer page at the top of this site is one we filled. Swipe between them with two fingers.</li>
-        <li><strong>The board.</strong> Arrange it in Settings, on a copy of your island. Widgets snap to a grid, show where they’ll land, and 60 steps can be undone.</li>
-        <li><strong>The size of it all.</strong> From one row of four columns to six rows of eighteen, as many as your screen takes, set for each page on its own.</li>
-        <li><strong>The top bar.</strong> Fifteen buttons to put on either side of the notch, in your order and colours.</li>
+        <li><strong>Up to seven pages.</strong> Swipe between them with two fingers. Home comes filled, the rest is yours.</li>
+        <li><strong>Drag to arrange.</strong> On a copy of your island in Settings, with 60 steps of undo.</li>
+        <li><strong>As big as you like.</strong> From one row of four columns to six rows of eighteen.</li>
+        <li><strong>Your top bar.</strong> Fifteen buttons for either side of the notch.</li>
       </ul>
     </div>
   </div>
@@ -221,12 +225,12 @@
 <section class="customize wrap split" id="take-apart" data-name="Customize" aria-labelledby="customize-title">
   <div class="split-copy">
     <h2 id="customize-title">Take a widget&nbsp;apart</h2>
-    <p>Open any widget large, then move, resize and restyle the pieces: a title, a button, the progress line. They snap to each other and to the margins, and each size keeps its own arrangement.</p>
+    <p>Move, resize and restyle every piece of it. Each size keeps its own arrangement.</p>
     <dl class="facts">
-      <div><dt>Text</dt><dd>Size, typeface, colour, alignment and lines, with a short and a long title to test it on.</dd></div>
-      <div><dt>Buttons</dt><dd>Symbol, solid or glass, round or a capsule, in any size and colour.</dd></div>
-      <div><dt>Graphs</dt><dd>A colour for each line, and the time shown from ten seconds to ten minutes.</dd></div>
-      <div><dt>Second thoughts</dt><dd>A hundred steps of undo, a before-and-after button, and versions to save.</dd></div>
+      <div><dt>Text</dt><dd>Size, typeface, colour, alignment, lines</dd></div>
+      <div><dt>Buttons</dt><dd>Solid or glass, round or a capsule, any colour</dd></div>
+      <div><dt>Graphs</dt><dd>A colour for each line, ten seconds to ten minutes</dd></div>
+      <div><dt>Second thoughts</dt><dd>A hundred steps back, and versions to save</dd></div>
     </dl>
   </div>
   <figure class="shot"><img src="media/scenes/customize.png" width="1760" height="1320" loading="lazy" alt="The Customize editor: the Now Playing widget with its Pause button picked, the button’s size and place, and its material, shape and corners"></figure>
@@ -236,7 +240,7 @@
   <img class="bg" src="media/desk-dark.jpg" width="1600" height="1104" loading="lazy" alt="">
   <div class="search-top wrap">
     <h2 id="search-title">Press ⌘Space and search opens in the&nbsp;notch</h2>
-    <p>Type an app, a file, a window’s title or a sum. From the same field you can switch <span class="nb">Wi-Fi</span>, run a Shortcut or paste something you copied this morning. Switch it off and Spotlight has its shortcut back.</p>
+    <p>Apps, files, windows, switches and answers in one field.</p>
   </div>
   <div class="search-media" id="search-media"><div class="scr is-dark" style="--span:1000;--tall:340" data-opens><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-dark-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:584;--h:278;--r:28;--s:10"><div class="isle-body"><img class=is-on data-scene="search" data-w="584" data-h="278" data-r="28" data-s="10" style="--iw:652" src="media/scenes/search.png" width="1956" height="846" loading=lazy alt="Search with “saf” typed, listing Safari and two emoji, and ways to ask Siri AI, the web or ChatGPT"><img data-scene="sum" data-w="584" data-h="210" data-r="28" data-s="10" style="--iw:652" src="media/scenes/sum.png" width="1956" height="642" loading=lazy alt="Search with “200 + 10%” typed and the answer, 220"><img data-scene="zone" data-w="584" data-h="210" data-r="28" data-s="10" style="--iw:652" src="media/scenes/zone.png" width="1956" height="642" loading=lazy alt="Search with “15:00 london in budapest” typed and the answer, 16:00"><img data-scene="emoji" data-w="584" data-h="166" data-r="28" data-s="10" style="--iw:652" src="media/scenes/emoji.png" width="1956" height="510" loading=lazy alt="Search with “party” typed among the emoji, listing a party popper and a party face"></div></div></div></div>
     <div class="search-tabs seg" role="group" aria-label="Example searches">
@@ -248,89 +252,94 @@
   <div class="wrap search-grid">
     <div>
       <h3>What it searches</h3>
-      <ul class="keys">
-        <li><kbd>⌘1</kbd><span><strong>Applications</strong> as a grid of icons or a list by category</span></li>
-        <li><kbd>⌘2</kbd><span><strong>Files</strong> by name, with Quick Look on Space</span></li>
-        <li><kbd>⌘3</kbd><span><strong>Actions</strong> of the island, and every Shortcut you’ve made</span></li>
-        <li><kbd>⌘4</kbd><span><strong>Clipboard</strong> history</span></li>
-        <li><kbd>⌘5</kbd><span><strong>System</strong> switches, commands and about 65 settings pages</span></li>
-        <li><kbd>⌘6</kbd><span><strong>Windows</strong> that are open, by title</span></li>
-        <li><kbd>⌘7</kbd><span><strong>Emoji</strong> by name, or by words like “party”</span></li>
-        <li><kbd>⌘8</kbd><span><strong>People & Calendar</strong> to call, write to or look up</span></li>
+      <ul class="keys" id="keys">
+        <li><button type="button" aria-pressed="true"><kbd>⌘1</kbd><strong>Applications</strong><span>A grid of icons, or a list by category.</span></button></li>
+        <li><button type="button" aria-pressed="false"><kbd>⌘2</kbd><strong>Files</strong><span>By name, with Quick Look on Space.</span></button></li>
+        <li><button type="button" aria-pressed="false"><kbd>⌘3</kbd><strong>Actions</strong><span>The island’s own, and every Shortcut you’ve made.</span></button></li>
+        <li><button type="button" aria-pressed="false"><kbd>⌘4</kbd><strong>Clipboard</strong><span>The last 50 things you copied.</span></button></li>
+        <li><button type="button" aria-pressed="false"><kbd>⌘5</kbd><strong>System</strong><span>Switches, commands and about 65 settings pages.</span></button></li>
+        <li><button type="button" aria-pressed="false"><kbd>⌘6</kbd><strong>Windows</strong><span>The open ones, by title.</span></button></li>
+        <li><button type="button" aria-pressed="false"><kbd>⌘7</kbd><strong>Emoji</strong><span>By name, or by words like “party”.</span></button></li>
+        <li><button type="button" aria-pressed="false"><kbd>⌘8</kbd><strong>People &amp; Calendar</strong><span>To call, write to or look up.</span></button></li>
       </ul>
+      <p class="keys-say" id="keys-say" aria-live="polite" hidden></p>
     </div>
     <div>
       <h3>What it answers</h3>
-      <dl class="asks">
-        <div><dt>200 + 10%</dt><dd>220, copied when you press Return</dd></div>
-        <div><dt>15:00 london in budapest</dt><dd>The time there</dd></div>
-        <div><dt>100 usd in eur</dt><dd>At the European Central Bank’s daily rate, once you turn currency on</dd></div>
-        <div><dt>days until christmas</dt><dd>Counted for you</dd></div>
-        <div><dt>timer 10</dt><dd>Ten minutes, started</dd></div>
-        <div><dt>sfr</dt><dd>Safari, if you turn on fuzzy matching</dd></div>
-      </dl>
+      <form class="ask" id="ask" hidden>
+        <label class="sr" for="ask-field">Type a question</label>
+        <input id="ask-field" type="text" value="200 + 10%" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <output id="ask-out" for="ask-field">220</output>
+      </form>
+      <ul class="chips" id="chips">
+        <li><button type="button">200 + 10%</button></li>
+        <li><button type="button">15:00 london in tokyo</button></li>
+        <li><button type="button">days until christmas</button></li>
+        <li><button type="button">timer 10</button></li>
+        <li><button type="button">100 usd in eur</button></li>
+      </ul>
+      <p class="note ask-note" id="ask-note" hidden>This field runs on the page and knows a few of the app’s answers.</p>
     </div>
-    <p class="note">The shortcut needs the Accessibility and Input Monitoring permissions. To leave ⌘Space to Spotlight, choose ⌥Space or ⌃Space instead; they need the same two.</p>
+<details class="fold"><summary>Keep Spotlight, or its shortcut</summary><p>Choose ⌥Space or ⌃Space and Spotlight keeps ⌘Space. Any of the three needs the Accessibility and Input Monitoring permissions. Switch it off and everything is as before.</p></details>
   </div>
   <div class="wrap siri split">
     <figure class="shot"><div class="scr is-dark" style="--span:664;--tall:350" data-opens><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-dark-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:584;--h:288;--r:28;--s:10"><div class="isle-body"><img class=is-on data-scene="siri" data-w="584" data-h="288" data-r="28" data-s="10" style="--iw:652" src="media/scenes/siri.png" width="1956" height="876" loading=lazy alt="An answer about the distance of the Moon, with links, sources and buttons under it"></div></div></div></div></figure>
     <div class="split-copy">
       <h3 class="h-sub">Ask Siri AI and keep your place</h3>
-      <p>The answer is laid out in the island, with its links, pictures and cards, while your window stays where it was. Type again to carry on the conversation.</p>
-      <p>Shorter questions can go to Apple Intelligence on the Mac itself with ⌘Return.</p>
-      <p class="note">The answer shown is an example. Siri AI answers need Apple Intelligence turned on, Siri AI on your Mac and the Accessibility permission. Questions are typed, not spoken.</p>
+      <p>The answer opens in the island, with its links, pictures and cards. Your window stays where it was.</p>
+<details class="fold"><summary>What it needs</summary><p>Siri AI on your Mac with Apple Intelligence turned on, and the Accessibility permission. Questions are typed, not spoken. Short ones can go to Apple Intelligence on the Mac itself with ⌘Return. The answer shown is an example.</p></details>
     </div>
   </div>
 </section>
 
 <section class="anchor wrap split" id="anchor" data-name="Window Anchor" aria-labelledby="anchor-title">
   <figure class="shot"><div class="scr anchor-scr is-held" style="--span:760;--tall:500" role="img" aria-label="A Notes window dragged to the notch, let go, and held centred right under it"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="win" aria-hidden="true"><div class="win-bar"><i></i><i></i><i></i><b>Notes</b></div><div class="win-body"><b>Call with the printers</b><p>Paper: is the 120 g one back in stock?</p><p>Proofs by Thursday, or Friday at the latest</p><p>Ask who signs off the colours</p><p>Invoice goes to the new address</p></div></div>
-      <svg class="pointer" viewBox="0 0 18 26" aria-hidden="true"><path d="M1.5 1.2v19.6l4.7-4.4 3 7 3.3-1.4-3-6.9h6.4z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg><div class="isle" style="--w:364;--h:80;--r:24;--s:8"><div class="isle-body"><img class=is-on data-scene="anchor" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/anchor.png" width="1712" height="336" loading=lazy alt="The notch open to take a window: Let Go to Anchor Under the Notch"></div></div></div></div><button type="button" class="again" id="anchor-again" hidden>Play again</button></figure>
+      <svg class="pointer" viewBox="0 0 18 26" aria-hidden="true"><path d="M1.5 1.2v19.6l4.7-4.4 3 7 3.3-1.4-3-6.9h6.4z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg><div class="isle" style="--w:364;--h:80;--r:24;--s:8"><div class="isle-body"><img class=is-on data-scene="anchor" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/anchor.png" width="1712" height="336" loading=lazy alt="The notch open to take a window: Let Go to Anchor Under the Notch"></div></div></div></div><p class="try" id="anchor-try" hidden>Drag the window to the notch</p><button type="button" class="again" id="anchor-again" hidden>Show me</button></figure>
   <div class="split-copy">
     <h2 id="anchor-title">Keep a window right under the&nbsp;notch</h2>
-    <p>Drag a window to the notch and let go. It stays centred there while you work around it: notes during a call, a chat, a timetable. Nudge it and it comes back. Pull it well away and it’s free.</p>
-    <p>Pull its tab and the window rises beside the notch, into the menu bar’s space, as a live copy you can click and scroll. It stays there over full-screen apps too.</p>
-    <p class="note">One window at a time, and not with Stage Manager on. Needs Accessibility; the live copy also needs Screen Recording. Over a full-screen app, typing stays with that app, some windows ignore clicks and a video in Safari shows black.</p>
+    <p>Drag it there and let go. Nudge it and it comes back; pull it well away and it’s free. Try it with this one.</p>
+    <p>It can also rise beside the notch as a live copy, over full-screen apps too.</p>
+<details class="fold"><summary>Where it stops</summary><p>One window at a time, and not with Stage Manager on. Needs Accessibility; the live copy also needs Screen Recording. Over a full-screen app, typing stays with that app, some windows ignore clicks and a video in Safari shows black.</p></details>
   </div>
 </section>
 
 <section class="mac" id="mac" data-name="Your Mac" aria-labelledby="mac-title">
   <div class="wrap head">
     <h2 id="mac-title">See which app drains the battery, and set the&nbsp;fans</h2>
-    <p>With processor load, memory and chip temperature beside them, so you don’t have to open Activity Monitor or a separate fan utility.</p>
+    <p>Load, memory and heat are right beside them.</p>
   </div>
   <div class="wrap mac-grid">
     <article class="mac-a">
       <div class="on-black"><img src="media/widgets/appUsage-6x3.png" width="560" height="272" loading="lazy" alt="Usage by App widget listing apps with their share of the battery used"></div>
       <h3>Which app used the battery</h3>
-      <p>A list like the one on an iPhone, for today or a day you pick in Daily Usage. Click its title to see the energy itself, on battery or on the charger. The rows add up to what the Mac really used, so “macOS” and “Not measured” are shown too.</p>
+      <p>Like the list on an iPhone, for today or any of the last eight days.</p>
     </article>
     <article class="mac-b">
       <div class="on-black"><img src="media/widgets/fanControl-6x3.png" width="560" height="272" loading="lazy" alt="Fan Control widget with a fan speed dial and a chip temperature dial"></div>
       <h3>The fans, by hand</h3>
-      <p>Turn the dial on a MacBook Pro to hold a speed, up to the fan’s maximum. If the hottest core stays at 105 °C, macOS takes the fans back. It does the same if NotchIsland quits.</p>
+      <p>Turn the dial on a MacBook Pro. If the hottest core stays at 105 °C, macOS takes them back.</p>
     </article>
     <article class="mac-c">
       <div class="on-black"><img src="media/widgets/systemStats-6x3.png" width="560" height="272" loading="lazy" alt="System widget with a graph of processor and memory load"></div>
       <h3>Load and heat</h3>
-      <p>Processor, graphics and memory as numbers, dials or a graph going back ten minutes. Chip temperature works on Macs without a fan as well.</p>
+      <p>Numbers, dials, or a graph of the last ten minutes.</p>
     </article>
     <article class="mac-d">
       <div class="on-black"><img src="media/widgets/batteryUsage-6x3.png" width="560" height="272" loading="lazy" alt="Daily Usage widget with a bar for each of the last eight days"></div>
       <h3>The battery, from every side</h3>
-      <p>What each of the last eight days used, today’s charge by the hour, time left, health, cycles, temperature and watts in and out. Eleven widgets in all.</p>
+      <p>Eight days, health, cycles, heat and watts. Eleven widgets in all.</p>
     </article>
   </div>
   <div class="wrap storage">
     <div>
       <h3 class="h-sub">What’s filling the disk, and what can go</h3>
-      <p>The Storage page in Settings sorts it into Safe to Delete, Think First, Leave Alone and Your Files. Each item says what it is and what happens if you remove it, and most show how big they are; your own folders, the Trash, Messages leftovers and iPhone backups need Full Disk Access for that. What you clear goes to the Trash first. Only emptying the Trash is final.</p>
+      <p>Storage sorts it for you and says what happens if you remove something. What you clear goes to the Trash first.</p>
     </div>
     <dl class="facts sorted">
-      <div><dt>Safe to Delete</dt><dd>App caches, logs, Xcode build files, simulator caches, iPhone updates, Messages leftovers, the Trash</dd></div>
-      <div><dt>Think First</dt><dd>iPhone backups, Xcode archives, Time Machine snapshots, data of apps</dd></div>
-      <div><dt>Leave Alone</dt><dd>Spotlight’s index, memory on disk, system logs, temporary files</dd></div>
-      <div><dt>Your Files</dt><dd>Apps, documents, downloads, photos, movies and music. Measured, never touched</dd></div>
+      <div><dt>Safe to Delete</dt><dd>Caches, logs, Xcode build files, iPhone updates, the Trash</dd></div>
+      <div><dt>Think First</dt><dd>iPhone backups, Xcode archives, Time Machine snapshots</dd></div>
+      <div><dt>Leave Alone</dt><dd>Spotlight’s index, memory on disk, system logs</dd></div>
+      <div><dt>Your Files</dt><dd>Measured, never touched</dd></div>
     </dl>
   </div>
 </section>
@@ -338,45 +347,45 @@
 <section class="live" id="live" data-name="At the notch" aria-labelledby="live-title">
   <div class="wrap head">
     <h2 id="live-title">It widens when there’s something to&nbsp;say</h2>
-    <p>Closed, the notch is just the notch. When a song changes, a charger goes in or a timer runs, it grows enough to tell you, then closes again.</p>
+    <p>The rest of the time it’s just the notch.</p>
   </div>
   <div class="wrap live-grid">
     <div class="live-stage" id="live-stage" aria-hidden="true"><div class="scr " style="--span:420;--tall:180"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:244;--h:32;--r:16;--s:6"><div class="isle-body"><img class=is-on data-scene="music" data-w="244" data-h="32" data-r="16" data-s="6" style="--iw:304" src="media/scenes/music.png" width="1216" height="144" loading=lazy alt="The closed notch with a cover on the left and music bars on the right"><img data-scene="track" data-w="312" data-h="62" data-r="21" data-s="8" style="--iw:376" src="media/scenes/track.png" width="1504" height="264" loading=lazy alt="The title of the next song under the notch"><img data-scene="volume" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/volume.png" width="1712" height="336" loading=lazy alt="A volume slider under the notch"><img data-scene="brightness" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/brightness.png" width="1712" height="336" loading=lazy alt="A brightness slider under the notch"><img data-scene="airpods" data-w="236" data-h="95" data-r="25" data-s="10" style="--iw:304" src="media/scenes/airpods.png" width="1216" height="396" loading=lazy alt="AirPods Pro, connected, with their battery"><img data-scene="noise" data-w="236" data-h="95" data-r="25" data-s="10" style="--iw:304" src="media/scenes/noise.png" width="1216" height="396" loading=lazy alt="AirPods Pro switched to Transparency"><img data-scene="power" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/power.png" width="1712" height="336" loading=lazy alt="Charging, 76 percent, and the time until full"><img data-scene="low" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/low.png" width="1712" height="336" loading=lazy alt="A low battery warning at 10 percent"><img data-scene="timer" data-w="244" data-h="32" data-r="16" data-s="6" style="--iw:304" src="media/scenes/timer.png" width="1216" height="144" loading=lazy alt="A timer counting down beside the notch"><img data-scene="timerdone" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/timerdone.png" width="1712" height="336" loading=lazy alt="Timer Finished, with buttons for one more minute and Done"><img data-scene="recording" data-w="276" data-h="32" data-r="16" data-s="6" style="--iw:336" src="media/scenes/recording.png" width="1344" height="144" loading=lazy alt="How long the screen has been recorded, beside the notch"></div></div></div></div></div>
     <ol class="live-steps">
       <li data-shows="music track"><div class="scr step-media" style="--span:420;--tall:160"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:312;--h:62;--r:21;--s:8"><div class="isle-body"><img class=is-on data-scene="track" data-w="312" data-h="62" data-r="21" data-s="8" style="--iw:376" src="media/scenes/track.png" width="1504" height="264" loading=lazy alt="The title of the next song under the notch"></div></div></div></div>
         <h3>Music on both sides of the notch</h3>
-        <p>The cover sits on one side. On the other, five bars take their height, pace and beat from the sound itself, in the cover’s colours. When the next song starts, its title drops in below, alone or with the artist and album. Works with Music, Spotify, video in your browser, VLC, IINA and more.</p>
-        <p class="note">The bars need the System Audio Recording permission to follow the sound. They listen in short turns to save energy, and nothing is recorded.</p>
+        <p>Five bars move with the sound itself, in the cover’s colours. Music, Spotify, your browser and more.</p>
+        <p class="note">Needs System Audio Recording. Nothing is recorded.</p>
       </li>
       <li data-shows="volume brightness"><div class="scr step-media" style="--span:420;--tall:160"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:364;--h:80;--r:24;--s:8"><div class="isle-body"><img class=is-on data-scene="volume" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/volume.png" width="1712" height="336" loading=lazy alt="A volume slider under the notch"></div></div></div></div>
         <h3>Volume and brightness, without the big card</h3>
-        <p>Press the keys and a slider appears at the notch instead of the macOS card. Drag it, or click the speaker to mute.</p>
+        <p>A slider at the notch. Drag it, or click the speaker to mute.</p>
         <p class="note">Brightness is for the built-in display.</p>
       </li>
       <li data-shows="airpods noise"><div class="scr step-media" style="--span:420;--tall:160"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:236;--h:95;--r:25;--s:10"><div class="isle-body"><img class=is-on data-scene="airpods" data-w="236" data-h="95" data-r="25" data-s="10" style="--iw:304" src="media/scenes/airpods.png" width="1216" height="396" loading=lazy alt="AirPods Pro, connected, with their battery"></div></div></div></div>
         <h3>AirPods, as they connect</h3>
-        <p>Their picture, name and battery, in place of the macOS card, and the noise control mode when you change it. The battery shown is the lower earbud’s.</p>
+        <p>Name, battery and noise control mode.</p>
       </li>
       <li data-shows="power low"><div class="scr step-media" style="--span:420;--tall:160"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:364;--h:80;--r:24;--s:8"><div class="isle-body"><img class=is-on data-scene="power" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/power.png" width="1712" height="336" loading=lazy alt="Charging, 76 percent, and the time until full"></div></div></div></div>
         <h3>Charging, full, running low</h3>
-        <p>The time until full when you plug in. A warning at 20, 10 and 5 percent.</p>
+        <p>Time until full, and a warning at 20, 10 and 5 percent.</p>
       </li>
       <li data-shows="timer timerdone"><div class="scr step-media" style="--span:420;--tall:160"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:244;--h:32;--r:16;--s:6"><div class="isle-body"><img class=is-on data-scene="timer" data-w="244" data-h="32" data-r="16" data-s="6" style="--iw:304" src="media/scenes/timer.png" width="1216" height="144" loading=lazy alt="A timer counting down beside the notch"></div></div></div></div>
         <h3>A timer you can see running</h3>
-        <p>Scroll the ruler to a length and start it. The countdown stays beside the notch, with one more minute a click away when it ends.</p>
+        <p>It counts down beside the notch. One more minute is a click away.</p>
       </li>
       <li data-shows="recording"><div class="scr step-media" style="--span:420;--tall:160"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:276;--h:32;--r:16;--s:6"><div class="isle-body"><img class=is-on data-scene="recording" data-w="276" data-h="32" data-r="16" data-s="6" style="--iw:336" src="media/scenes/recording.png" width="1344" height="144" loading=lazy alt="How long the screen has been recorded, beside the notch"></div></div></div></div>
         <h3>Screen recording, with Stop in reach</h3>
-        <p>One click records the whole display at up to 60 frames a second. The notch shows how long, and the island stays out of the movie.</p>
+        <p>Records the whole display, and stays out of the movie itself.</p>
         <p class="note">No sound is recorded.</p>
       </li>
     </ol>
   </div>
   <div class="wrap">
     <ul class="also also-three">
-      <li><strong>Quiet during films.</strong> While a video plays in full screen, only the AirPods card comes up by itself. The notch still opens when you point at it.</li>
-      <li><strong>On a monitor too.</strong> Choose the screen it lives on. Where there is no notch, it draws one and leaves a faint line to find it by.</li>
-      <li><strong>Your timing.</strong> Set how long it waits before it opens, how fast it opens, how much it bounces, and how long each notice stays.</li>
+      <li><strong>Quiet during films.</strong> In a full-screen video, only the AirPods card comes up by itself.</li>
+      <li><strong>On a monitor too.</strong> No notch there? It draws its own.</li>
+      <li><strong>Your timing.</strong> Set the wait, the speed, the bounce and how long notices stay.</li>
     </ul>
   </div>
 </section>
@@ -384,31 +393,27 @@
 <section class="files" id="files" data-name="Files and copies" aria-labelledby="files-title">
   <div class="wrap head">
     <h2 id="files-title">A shelf for files, a history of what you&nbsp;copied</h2>
-    <p>For the file you need in another window, and the text you copied an hour ago.</p>
+    <p>Try the first one: drag the file to the notch.</p>
   </div>
   <div class="wrap pair">
     <article>
-      <figure class="shot"><div class="scr " style="--span:664;--tall:320" data-opens data-first="drop"><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:584;--h:184;--r:28;--s:10"><div class="isle-body"><img class=is-on data-scene="shelf" data-w="584" data-h="184" data-r="28" data-s="10" style="--iw:652" src="media/scenes/shelf.png" width="1956" height="564" loading=lazy alt="The Shelf holding two pictures, a PDF and a text file, with AirDrop, Share and Clear"><img data-scene="drop" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/drop.png" width="1712" height="336" loading=lazy alt="The notch open to take a file: Drop to Keep on the Shelf"></div></div></div></div></figure>
+      <figure class="shot"><div class="scr " style="--span:664;--tall:320" id="shelf-scr"><div class="scr-in"><button class="file" id="file" type="button" hidden><i></i><span>Weekend plan.pdf</span></button><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:584;--h:184;--r:28;--s:10"><div class="isle-body"><img class=is-on data-scene="shelf" data-w="584" data-h="184" data-r="28" data-s="10" style="--iw:652" src="media/scenes/shelf.png" width="1956" height="564" loading=lazy alt="The Shelf holding two pictures, a PDF and a text file, with AirDrop, Share and Clear"><img data-scene="drop" data-w="364" data-h="80" data-r="24" data-s="8" style="--iw:428" src="media/scenes/drop.png" width="1712" height="336" loading=lazy alt="The notch open to take a file: Drop to Keep on the Shelf"></div></div></div></div><button type="button" class="again" id="shelf-again" hidden>Once more</button></figure>
       <h3>The Shelf</h3>
-      <p>Start dragging a file and the notch opens to catch it. Click one to see it large, drag it out anywhere, or send it with AirDrop.</p>
+      <p>The notch opens to catch what you drag. Drag it out anywhere, or AirDrop it.</p>
       <ul class="plain">
-        <li>Takes files, folders, links, pictures and text</li>
+        <li>Files, folders, links, pictures and text</li>
         <li>Copies the subject or the text out of a picture</li>
-        <li>Combines PDFs and moves files to a folder</li>
-        <li>Never moves or deletes your own files by itself</li>
-        <li>Empties itself after an hour, a day or a week, if you like; text and pictures that were never files go with it</li>
+        <li>Combines PDFs, moves files to a folder</li>
       </ul>
     </article>
     <article>
       <figure class="shot"><div class="scr " style="--span:664;--tall:320" data-opens><div class="scr-in"><img class="scr-desk" src="media/scenes/desk-light-0.jpg" width="2560" height="1600" loading="lazy" alt=""><div class="isle" style="--w:584;--h:268;--r:28;--s:10"><div class="isle-body"><img class=is-on data-scene="clipboard" data-w="584" data-h="268" data-r="28" data-s="10" style="--iw:652" src="media/scenes/clipboard.png" width="1956" height="816" loading=lazy alt="Clipboard history with a message, a link, a colour, an address and a note, and the app each came from"></div></div></div></div></figure>
       <h3>Clipboard history</h3>
-      <p>⌘4 in search lists the last 50 things you copied: text, pictures and files, with the app they came from. Return pastes into the window you were in.</p>
+      <p>The last 50 things you copied, on ⌘4 in search. Return pastes them.</p>
       <ul class="plain">
         <li>Pin what you paste often</li>
-        <li>Paste as plain text with ⌥Return</li>
-        <li>Links open, addresses go to Maps, colours show a swatch</li>
+        <li>Links open, addresses go to Maps, colours show</li>
         <li>Skips what password managers mark as private</li>
-        <li>Leaves out the apps you choose, and forgets when you say</li>
       </ul>
     </article>
   </div>
@@ -417,7 +422,7 @@
 <section class="look" id="look" data-name="Looks" aria-labelledby="look-title">
   <div class="wrap head">
     <h2 id="look-title">Clear, Fade or&nbsp;Black</h2>
-    <p>See through it, let it fade into your desktop, or match the notch exactly. Try them here on screenshots of the app.</p>
+    <p>Try them on screenshots of the app.</p>
   </div>
   <div class="wrap look-stage">
     <figure class="look-shot"><img id="look-img" src="media/looks/systemLight-fade-compact.jpg" width="720" height="405" alt="The open island in the Fade look, Standard size, on a light desktop" loading="lazy"></figure>
@@ -443,7 +448,7 @@
             <button type="button" data-value="system" aria-pressed="false">Dark</button>
           </div></fieldset>
       </div>
-      <p class="look-more">In Clear you also set how much of the desktop is blurred. Pick one of 14 accent colours or mix two, and save the whole thing as a style to come back to.</p>
+      <p class="look-more">Plus 14 accent colours, mixes of two, and styles you can save.</p>
     </div>
   </div>
 </section>
@@ -452,23 +457,22 @@
   <div class="wrap energy-grid">
     <div class="split-copy">
       <h2 id="energy-title">Next to nothing while it&nbsp;waits</h2>
-      <p>NotchIsland is always running, so it has to cost little. macOS tells it when most things change, so it rarely has to check. Readings slow down or stop when you can’t see them. macOS plays the opening animation, so the app doesn’t redraw every frame.</p>
-      <p>Many changes are measured against the release before. The results are public, and the ones that came out worse are in there too.</p>
+      <p>It’s always running, so it has to cost little. Changes are measured against the release before, and the results are public, the worse ones too.</p>
       <p><a class="more" href="https://github.com/vdavid0814/notch-island-public/blob/main/docs/ENERGY-LOG.md">Read the energy log</a></p>
     </div>
     <dl class="figures">
-      <div><dt>Less than 0.1 %</dt><dd>of a MacBook Air’s battery for the app itself, over ten hours with 50 openings and 10 searches. Music is not included</dd></div>
-      <div><dt>Below 0.5</dt><dd>Energy Impact in Activity Monitor, closed on a quiet Mac with nothing playing</dd></div>
-      <div><dt>About 50 MB</dt><dd>of memory after launch, up to 200 MB with every Settings page open, and around 100 MB a minute after</dd></div>
+      <div><dt>Less than 0.1 %</dt><dd>of a MacBook Air’s battery for the app itself in ten hours, with 50 openings and 10 searches, without music</dd></div>
+      <div><dt>Below 0.5</dt><dd>Energy Impact in Activity Monitor, closed and with nothing playing</dd></div>
+      <div><dt>About 50 MB</dt><dd>of memory after launch, up to 200 MB with every Settings page open</dd></div>
     </dl>
-    <p class="note energy-note">Measured in October 2026 with versions 0.8.6 (energy) and 0.8.7 (memory) on a MacBook with an M5 chip, on the charger. On 22 December the widgets rebuilt for 0.9.5 used the same energy as those in 0.9.4. The day is added up from those measurements, not run as one; it leaves out music, Window Anchor, time in Settings and what macOS itself spends drawing the island. Your Mac will differ.</p>
+<details class="fold energy-note"><summary>How this was measured</summary><p>Measured in October 2026 with versions 0.8.6 (energy) and 0.8.7 (memory) on a MacBook with an M5 chip, on the charger. On 22 December the widgets rebuilt for 0.9.5 used the same energy as those in 0.9.4. The day is added up from those measurements, not run as one; it leaves out music, Window Anchor, time in Settings and what macOS itself spends drawing the island. Your Mac will differ.</p></details>
   </div>
 </section>
 
 <section class="compare" id="compare" data-name="Compare" aria-labelledby="compare-title">
   <div class="wrap head">
     <h2 id="compare-title">How it differs from the other notch&nbsp;apps</h2>
-    <p>Several of them are good. This is what each one’s own site or release notes listed on 24 December 2026. The rows where they’re ahead are in it too.</p>
+    <p>Several of them are good. This is what their own pages listed on 24 December 2026.</p>
   </div>
   <div class="wrap">
     <p class="with"><label for="with">Compare with</label>
@@ -514,11 +518,11 @@
 <section class="privacy wrap" id="privacy" data-name="Privacy" aria-labelledby="privacy-title">
   <div class="head">
     <h2 id="privacy-title">What it asks for, and what it&nbsp;sends</h2>
-    <p>NotchIsland works without any permission. Each one only turns on the features named beside it, and Settings lists all but Camera, Photos and the folders.</p>
+    <p>It works without any permission. Each one only turns on its own features.</p>
   </div>
   <div class="privacy-grid">
-    <table class="perms">
-      <caption>Permissions</caption>
+<details class="fold perms-fold"><summary>Every permission, and what it’s for</summary><table class="perms">
+      <caption class="sr">Permissions</caption>
       <tbody>
         <tr><th scope="row">Accessibility</th><td>Volume and brightness keys, search by shortcut, Window Anchor, pasting for you, Siri AI</td></tr>
         <tr><th scope="row">Input Monitoring</th><td>The search shortcut. It reacts to nothing else you type, and stores no keys</td></tr>
@@ -529,14 +533,15 @@
         <tr><th scope="row">Desktop, Documents, Downloads, iCloud Drive</th><td>Finding files by name, and saving screen recordings. macOS asks for each folder the first time</td></tr>
         <tr><th scope="row">Full Disk Access</th><td>Measuring your documents, downloads, photos, movies and music and the data of other apps, and measuring and clearing Messages’ leftovers, the Trash and iPhone backups</td></tr>
       </tbody>
-    </table>
+    </table></details>
     <div class="sends">
       <h3>Diagnostics are on until you turn them off</h3>
-      <p>One switch in Settings ▸ About stops all of it, and Preview Report beside it shows what a full report holds. Your clipboard and passwords are never part of it.</p>
-      <p>After launch and once an hour the app sends how it runs: energy, errors, features in use and your Mac’s model, under a random ID and to servers in the EU.</p>
+      <p>The app sends how it runs, and a fuller report after a crash or fault. That one can include what you typed into search and the names of files on the Shelf. Never your clipboard or passwords.</p>
+      <p>One switch in Settings ▸ About stops all of it.</p>
+      <details class="fold"><summary>Exactly what, and when</summary><p>After launch and once an hour: energy, errors, features in use and your Mac’s model, under a random ID and to servers in the EU. Preview Report in Settings shows what a full report holds.</p>
       <p>After a crash, a fault, unusual energy or memory use or a missing Accessibility permission it sends a full report. That can include what you typed into search, the files on the Shelf with their folders, your Mac’s user name, Bluetooth devices, the song playing and the apps you have. Detailed Diagnostics, off unless you turn it on, sends a full one every hour. If you fill in your name, it goes along too.</p>
-      <p>The app looks for new versions on GitHub twice a day, and about once an hour while diagnostics are on. It also fetches exchange rates from the European Central Bank if you turn them on, the pictures in Siri’s answers from Wikipedia and, when macOS doesn’t hand it over, the cover of a song playing in Spotify from Spotify’s servers.</p>
-      <p>There is no account, nothing to buy and no advertising. The source is on <a href="https://github.com/vdavid0814/notch-island-public">GitHub</a> for anyone to read.</p>
+      <p>The app looks for new versions on GitHub twice a day, and about once an hour while diagnostics are on. It also fetches exchange rates from the European Central Bank if you turn them on, the pictures in Siri’s answers from Wikipedia and, when macOS doesn’t hand it over, the cover of a song playing in Spotify from Spotify’s servers.</p></details>
+      <p>No account, nothing to buy, no advertising. The source is on <a href="https://github.com/vdavid0814/notch-island-public">GitHub</a> for anyone to read.</p>
     </div>
   </div>
 </section>
@@ -545,17 +550,17 @@
   <div class="wrap install-grid">
     <div>
       <h2 id="install-title">One extra step, the first time&nbsp;only</h2>
-      <p>NotchIsland isn’t notarized by Apple yet, so the first time you open it macOS says it can’t verify the app. You allow it once and it doesn’t ask again, updates included.</p>
+      <p>NotchIsland isn’t notarized by Apple yet, so macOS can’t verify it. You allow it once, updates included.</p>
       <div class="actions">
         <a class="pill" href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">Download for Mac</a>
         <a class="more" href="https://github.com/vdavid0814/notch-island-public/releases">All releases</a>
       </div>
     </div>
     <ol class="steps">
-      <li><strong>Drag it to Applications.</strong> Open the disk image and drop NotchIsland on the folder beside it.</li>
-      <li><strong>Open it once.</strong> macOS says it can’t verify the app. Click Done.</li>
-      <li><strong>Allow it.</strong> In System Settings, go to Privacy & Security, scroll down, click Open Anyway and confirm.</li>
-      <li><strong>Point at the notch.</strong> Give it the permissions you want, now or later. If you’d rather send no diagnostics, turn them off in Settings ▸ About. New versions install from Settings with one click.</li>
+      <li><strong>Drag it to Applications.</strong> Straight from the disk image.</li>
+      <li><strong>Open it once.</strong> macOS can’t verify it. Click Done.</li>
+      <li><strong>Allow it.</strong> System Settings ▸ Privacy & Security, scroll down, Open Anyway.</li>
+      <li><strong>Point at the notch.</strong> Permissions and diagnostics are yours to set in Settings.</li>
     </ol>
   </div>
 </section>
@@ -579,7 +584,7 @@
   <div class="last-in">
     <img src="media/icon-256.png" width="112" height="112" loading="lazy" alt="NotchIsland app icon">
     <h2 id="last-title">The notch is already&nbsp;there</h2>
-    <p>Put search, your files and 58 widgets in it. It’s free, and if you don’t like it, the notch goes back to being a&nbsp;notch.</p>
+    <p>It might as well do something.</p>
     <a class="pill pill-light" href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">Download for Mac</a>
     <p class="fine">macOS 27, Apple silicon. <a href="#install">How to open it the first time</a></p>
   </div>

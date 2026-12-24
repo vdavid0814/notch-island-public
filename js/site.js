@@ -84,6 +84,17 @@
       // It closes when the pointer goes, and is back by itself for whoever reads on.
       $(".isle-body", isle).addEventListener("pointerleave", () => { if (inside) { inside = false; wait(350, () => { shut(); wait(2600, () => go(page)); }); } });
     }
+    // A finger turns the pages, as two do on the Mac.
+    const pages = ["home", "shelf", "timerpage", "search"];
+    let from = null;
+    hero.addEventListener("pointerdown", (e) => { from = e.pointerType === "mouse" || e.target.closest("button") ? null : [e.clientX, e.clientY]; });
+    hero.addEventListener("pointerup", (e) => {
+      if (!from) return;
+      const dx = e.clientX - from[0], dy = e.clientY - from[1]; from = null;
+      if (Math.abs(dx) < 36 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      clearTimeout(timer);
+      go(pages[Math.max(0, Math.min(pages.length - 1, pages.indexOf(page) + (dx < 0 ? 1 : -1)))]);
+    });
     if (still.matches) go("home");
     // Home first, then search by itself once, unless somebody has taken over.
     else { shut(); hero.classList.remove("is-shut"); wait(650, () => { go("home"); wait(2800, () => go("search")); }); }
@@ -127,31 +138,115 @@
     // From the start once it can be seen.
     const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); const i = on; on = -1; pick(i); } }, { threshold: 0.5 });
     seen.observe(stage.closest(".scr"));
-    const middle = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) pick(steps.indexOf(e.target));
-    }, { rootMargin: "-46% 0px -46% 0px" });
-    steps.forEach((s) => middle.observe(s));
+    // Down the page beside the picture; on a phone, cards under it that go sideways.
+    const list = steps[0].parentElement, narrow = matchMedia("(max-width: 900px)");
+    let middle;
+    const watch = () => {
+      middle?.disconnect();
+      middle = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) pick(steps.indexOf(e.target));
+      }, narrow.matches ? { root: list, rootMargin: "0px -49% 0px -49%" } : { rootMargin: "-46% 0px -46% 0px" });
+      steps.forEach((s) => middle.observe(s));
+    };
+    watch();
+    narrow.addEventListener("change", watch);
   }
 
-  /* ── A window, dragged to the notch and held ─────────────── */
+  /* ── Things to drag to the notch ─────────────────────────── */
+  // `moved` gets the way so far in the Mac's points; a press without a move is `tapped`.
+  const drag = (thing, scr, { start, moved, ended, tapped }) => {
+    thing.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      const pt = scr.clientWidth / parseFloat(getComputedStyle(scr).getPropertyValue("--span")), x = e.clientX, y = e.clientY;
+      let far = false;
+      try { thing.setPointerCapture(e.pointerId); } catch {}
+      const move = (m) => {
+        const dx = (m.clientX - x) / pt, dy = (m.clientY - y) / pt;
+        if (!far && Math.hypot(dx, dy) < 5) return;
+        if (!far) { far = true; start(); }
+        moved(dx, dy);
+      };
+      const end = () => {
+        thing.removeEventListener("pointermove", move);
+        thing.removeEventListener("pointerup", end);
+        thing.removeEventListener("pointercancel", end);
+        if (far) ended(); else tapped?.();
+      };
+      thing.addEventListener("pointermove", move);
+      thing.addEventListener("pointerup", end);
+      thing.addEventListener("pointercancel", end);
+    });
+  };
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+
+  /* A window, held under the notch */
   const anchor = $(".anchor-scr");
   if (anchor) {
-    const held = $(".isle", anchor), again = $("#anchor-again");
-    let turns = [];
-    const at = (place) => ["is-away", "is-near", "is-held"].forEach((c) => anchor.classList.toggle(c, c === place));
-    held.classList.add("is-closed");
-    if (!still.matches) at("is-away");
-    const run = () => {
-      turns.forEach(clearTimeout);
-      at("is-away"); held.classList.add("is-closed");
-      turns = [[600, () => at("is-near")], [1250, () => held.classList.remove("is-closed")], [2900, () => { at("is-held"); held.classList.add("is-closed"); }]].map(([ms, f]) => setTimeout(f, ms));
+    const held = $(".isle", anchor), again = $("#anchor-again"), hint = $("#anchor-try"), win = $(".win", anchor);
+    let turns = [], at = [0, 32], from = at, near = false;
+    const stop = () => { turns.forEach(clearTimeout); turns = []; };
+    const place = (name) => {
+      ["is-away", "is-near", "is-held"].forEach((c) => anchor.classList.toggle(c, c === name));
+      win.style.translate = ""; const css = getComputedStyle(anchor); at = { "is-away": [+css.getPropertyValue("--ax"), +css.getPropertyValue("--ay")], "is-near": [26, 98], "is-held": [0, 32] }[name];
+      hint.textContent = name === "is-held" ? "Held. Pull it away and it’s free" : "Drag the window to the notch";
     };
+    const run = () => {
+      stop(); place("is-away"); held.classList.add("is-closed");
+      turns = [[600, () => place("is-near")], [1250, () => held.classList.remove("is-closed")], [2900, () => { place("is-held"); held.classList.add("is-closed"); }]].map(([ms, f]) => setTimeout(f, ms));
+    };
+    held.classList.add("is-closed");
+    hint.hidden = again.hidden = false;
+    place(still.matches ? "is-held" : "is-away");
+    again.addEventListener("click", run);
+    drag(win, anchor, {
+      start: () => { stop(); from = at; near = false; anchor.classList.remove("is-away", "is-near", "is-held"); anchor.classList.add("is-dragging"); },
+      moved: (dx, dy) => {
+        at = [clamp(from[0] + dx, -300, 300), clamp(from[1] + dy, 32, 330)];
+        win.style.translate = `calc(${at[0]} * var(--pt)) calc(${at[1]} * var(--pt))`;
+        near = at[1] < 112 && Math.abs(at[0]) < 150;
+        held.classList.toggle("is-closed", !near);
+        hint.textContent = near ? "Now let go" : "Drag the window to the notch";
+      },
+      ended: () => {
+        anchor.classList.remove("is-dragging"); held.classList.add("is-closed");
+        if (near) place("is-held");
+      },
+    });
     if (!still.matches) {
-      again.hidden = false;
-      again.addEventListener("click", run);
-      const come = new IntersectionObserver(([e]) => { if (e.isIntersecting) { come.disconnect(); run(); } }, { threshold: 0.6 });
+      const come = new IntersectionObserver(([e]) => { if (e.isIntersecting) { come.disconnect(); if (anchor.matches(".is-away")) turns = [setTimeout(run, 2200)]; } }, { threshold: 0.6 });
       come.observe(anchor);
     }
+  }
+
+  /* A file, for the Shelf */
+  const shelf = $("#shelf-scr");
+  if (shelf) {
+    const isle = $(".isle", shelf), file = $("#file"), again = $("#shelf-again");
+    let turns = [], near = false;
+    const stop = () => { turns.forEach(clearTimeout); turns = []; };
+    const put = (x, y) => { file.style.translate = `calc(${x} * var(--pt)) calc(${y} * var(--pt))`; };
+    const wait = () => { stop(); turn(isle, null); put(0, 0); file.classList.remove("is-kept"); file.disabled = false; again.hidden = true; };
+    const keep = () => { file.classList.add("is-kept"); file.disabled = true; turn(isle, "shelf"); again.hidden = false; };
+    const alone = () => {
+      stop(); file.classList.add("is-gliding"); put(0, -150);
+      turns = [setTimeout(() => turn(isle, "drop"), 420), setTimeout(() => { file.classList.remove("is-gliding"); keep(); }, still.matches ? 0 : 1500)];
+    };
+    file.hidden = false;
+    wait();
+    again.addEventListener("click", () => { wait(); file.focus({ preventScroll: true }); });
+    file.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alone(); } });
+    drag(file, shelf, {
+      start: () => { stop(); near = false; file.classList.remove("is-gliding"); file.classList.add("is-dragging"); },
+      moved: (dx, dy) => {
+        const x = clamp(dx, -290, 290), y = clamp(dy, -200, 30);
+        put(x, y);
+        const now = y < -70 && Math.abs(x) < 190;
+        if (now !== near) { near = now; turn(isle, near ? "drop" : null); }
+      },
+      ended: () => { file.classList.remove("is-dragging"); if (near) keep(); else { file.classList.add("is-gliding"); put(0, 0); } },
+      tapped: alone,
+    });
   }
 
   /* ── Resize a widget ─────────────────────────────────────── */
@@ -263,7 +358,7 @@
   if (wall) {
     const all = $$(".w", wall), more = $("#wall-more");
     let filter = "all", whole = false;
-    const first = () => (innerWidth < 640 ? 12 : innerWidth < 900 ? 15 : innerWidth < 1160 ? 20 : 25);
+    const first = () => (innerWidth < 641 ? 58 : innerWidth < 900 ? 15 : innerWidth < 1160 ? 20 : 25);
     const show = () => {
       let n = 0;
       all.forEach((w) => {
@@ -271,7 +366,8 @@
         if (match) n++;
         w.hidden = !match || (!whole && filter === "all" && n > first());
       });
-      more.hidden = whole || filter !== "all";
+      more.hidden = whole || filter !== "all" || n <= first();
+      wall.scrollLeft = 0;
       if (window.ScrollTrigger) ScrollTrigger.refresh();
     };
     // On the first page, a mix of all sorts rather than 27 switches in a row.
@@ -282,8 +378,127 @@
       $$(".filters button").forEach((o) => o.setAttribute("aria-pressed", o === b));
       filter = b.dataset.filter; show();
     }));
-    more.addEventListener("click", () => { whole = true; const next = all.find((w) => w.hidden); show(); if (next) { next.tabIndex = -1; next.focus({ preventScroll: true }); } });
+    more.addEventListener("click", () => { whole = true; const next = all.find((w) => w.hidden); show(); if (next) $("button", next).focus({ preventScroll: true }); });
     show();
+
+    // An island to fill: a widget picked below flies into it, one tapped there goes.
+    const mine = $("#mine"), slots = $$(".slot", mine), say = $("#mine-say"), picked = Array(6).fill(null);
+    const nameOf = (w) => $("strong", w).textContent;
+    const flat = () => window.gsap && !still.matches;
+    const draw = (i) => {
+      const w = picked[i], slot = slots[i];
+      slot.replaceChildren();
+      if (!w) return;
+      const b = document.createElement("button"), img = new Image(368, 176);
+      b.type = "button"; b.setAttribute("aria-label", `Take out ${nameOf(w)}`);
+      img.src = $("img", w).src; img.alt = ""; b.append(img); slot.append(b);
+      b.addEventListener("click", () => { out(i); say.textContent = `${nameOf(w)} is out. Pick another one below.`; });
+    };
+    const out = (i) => { $("button", picked[i]).setAttribute("aria-pressed", "false"); picked[i] = null; draw(i); };
+    let oldest = 0;
+    const into = (w, fly) => {
+      let i = picked.indexOf(null);
+      if (i < 0) { i = oldest; oldest = (oldest + 1) % 6; out(i); }
+      picked[i] = w; draw(i);
+      $("button", w).setAttribute("aria-pressed", "true");
+      if (!fly) return;
+      say.replaceChildren(Object.assign(document.createElement("strong"), { textContent: nameOf(w) }), " " + $("span", w).textContent);
+      if (!flat()) return;
+      const img = $("img", slots[i]), a = $("img", w).getBoundingClientRect(), b = img.getBoundingClientRect();
+      // Over everything on its way, as the island cuts off what leaves it.
+      const ghost = img.cloneNode();
+      Object.assign(ghost.style, { position: "fixed", zIndex: 30, left: b.left + "px", top: b.top + "px", width: b.width + "px", height: b.height + "px", maxWidth: "none", borderRadius: getComputedStyle(img).borderRadius, transformOrigin: "0 0", pointerEvents: "none" });
+      document.body.append(ghost); img.style.opacity = 0;
+      gsap.fromTo(ghost, { x: a.left - b.left, y: a.top - b.top, scale: a.width / b.width }, { x: 0, y: 0, scale: 1, duration: .6, ease: "back.out(1.15)", onComplete: () => { img.style.opacity = ""; ghost.remove(); } });
+    };
+    mine.hidden = false;
+    ["nowPlaying", "monthCalendar", "systemStats", "batteryChart"].forEach((k) => into(all.find((w) => $("img", w).src.includes(`/${k}-`))));
+    all.forEach((w) => $("button", w).addEventListener("click", () => {
+      const i = picked.indexOf(w);
+      if (i < 0) into(w, true); else { out(i); say.textContent = `${nameOf(w)} is out.`; }
+    }));
+  }
+
+  /* ── What each key searches ──────────────────────────────── */
+  const keys = $("#keys");
+  if (keys) {
+    const say = $("#keys-say"), all = $$("button", keys);
+    const pick = (b) => { all.forEach((o) => o.setAttribute("aria-pressed", o === b)); say.textContent = $("span", b).textContent; };
+    say.hidden = false; pick(all[0]);
+    all.forEach((b) => b.addEventListener("click", () => pick(b)));
+  }
+
+  /* ── A field that answers ────────────────────────────────── */
+  const ask = $("#ask");
+  if (ask) {
+    const field = $("#ask-field"), out = $("#ask-out");
+    const zones = { london: "Europe/London", budapest: "Europe/Budapest", paris: "Europe/Paris", berlin: "Europe/Berlin", madrid: "Europe/Madrid", rome: "Europe/Rome", vienna: "Europe/Vienna", istanbul: "Europe/Istanbul", dubai: "Asia/Dubai", delhi: "Asia/Kolkata", singapore: "Asia/Singapore", "hong kong": "Asia/Hong_Kong", tokyo: "Asia/Tokyo", seoul: "Asia/Seoul", sydney: "Australia/Sydney", "new york": "America/New_York", chicago: "America/Chicago", "los angeles": "America/Los_Angeles", "san francisco": "America/Los_Angeles", toronto: "America/Toronto", "sao paulo": "America/Sao_Paulo" };
+    const name = (c) => c.replace(/\b\w/g, (l) => l.toUpperCase());
+    // Minutes a zone is ahead of UTC today.
+    const ahead = (zone) => {
+      const d = new Date(), p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(d).map((x) => [x.type, +x.value]));
+      return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - d) / 60000);
+    };
+    // Plus and minus, times and divided by, brackets; a percentage after + or − is of what came before.
+    const sum = (text) => {
+      const s = text.replace(/[×x]/g, "*").replace(/[÷:]/g, "/").replace(/−/g, "-").replace(/,/g, ".").replace(/\s/g, "");
+      if (!/^[\d.+\-*/()%]+$/.test(s) || !/\d/.test(s)) return null;
+      let i = 0;
+      const one = () => {
+        if (s[i] === "-") { i++; return { v: -one().v }; }
+        let v;
+        if (s[i] === "(") { i++; v = plus(); if (s[i++] !== ")") throw 0; }
+        else { const m = /^\d*\.?\d+/.exec(s.slice(i)); if (!m) throw 0; i += m[0].length; v = +m[0]; }
+        if (s[i] === "%") { i++; return { v: v / 100, percent: true }; }
+        return { v };
+      };
+      const times = () => { let a = one(); while (s[i] === "*" || s[i] === "/") { const o = s[i++], b = one(); a = { v: o === "*" ? a.v * b.v : a.v / b.v }; } return a; };
+      const plus = () => { let v = times().v; while (s[i] === "+" || s[i] === "-") { const o = s[i++], b = times(), n = b.percent ? v * b.v : b.v; v = o === "+" ? v + n : v - n; } return v; };
+      try { const v = plus(); return i === s.length && Number.isFinite(v) ? v : null; } catch { return null; }
+    };
+    const answer = (typed) => {
+      const q = typed.trim().toLowerCase().replace(/\s+/g, " ");
+      if (!q) return "Type a sum, a time in a city, or a date";
+      const n = sum(q);
+      if (n !== null) return new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(n);
+      let m = /^(\d{1,2})(?::(\d\d))? ?(am|pm)? (?:in )?([a-z ]+?) (?:in|to) ([a-z ]+)$/.exec(q);
+      if (m && zones[m[4]] && zones[m[5]]) {
+        const h = m[3] ? (+m[1] % 12) + (m[3] === "pm" ? 12 : 0) : +m[1];
+        if (h > 23 || +(m[2] ?? 0) > 59) return "There’s no such time";
+        const t = h * 60 + +(m[2] ?? 0) + ahead(zones[m[5]]) - ahead(zones[m[4]]), day = Math.floor(t / 1440), at = t - day * 1440;
+        return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")} in ${name(m[5])}${day ? (day > 0 ? ", the next day" : ", the day before") : ""}`;
+      }
+      m = /^days until (.+)$/.exec(q);
+      if (m) {
+        const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()), months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+        const d = /^(\d{1,2}) ([a-z]{3})[a-z]*$/.exec(m[1]);
+        const on = m[1] === "christmas" ? [11, 25] : /^new year/.test(m[1]) ? [0, 1] : d && months.includes(d[2]) && +d[1] >= 1 && +d[1] <= 31 ? [months.indexOf(d[2]), +d[1]] : null;
+        if (on) {
+          let then = Date.UTC(now.getFullYear(), ...on); if (then < today) then = Date.UTC(now.getFullYear() + 1, ...on);
+          const n = Math.round((then - today) / 864e5);
+          return n ? `${n} ${n === 1 ? "day" : "days"}` : "Today";
+        }
+      }
+      m = /^timer (\d{1,3})(?: ?min(?:utes?)?)?$/.exec(q);
+      if (m) return `${m[1]} ${m[1] === "1" ? "minute" : "minutes"}, counting down beside the notch`;
+      if (/^[\d.,]+ ?[a-z]{3} (?:in|to) [a-z]{3}$/.test(q)) return "In the app: at the European Central Bank’s daily rate, if you turn it on";
+      return "In the app, this searches your apps, files and windows";
+    };
+    const run = () => { out.textContent = answer(field.value); };
+    ask.hidden = false; $("#ask-note").hidden = false;
+    ask.addEventListener("submit", (e) => e.preventDefault());
+    field.addEventListener("input", run);
+    let typing;
+    field.addEventListener("pointerdown", () => clearInterval(typing));
+    field.addEventListener("keydown", () => clearInterval(typing));
+    $$("#chips button").forEach((b) => b.addEventListener("click", () => {
+      clearInterval(typing);
+      const text = b.textContent; let n = 0;
+      if (still.matches) { field.value = text; return run(); }
+      field.value = ""; out.textContent = "…";
+      typing = setInterval(() => { field.value = text.slice(0, ++n); if (n >= text.length) { clearInterval(typing); run(); } }, 28);
+    }));
+    run();
   }
 
   /* ── The table in a narrow window: one app beside NotchIsland ────── */
