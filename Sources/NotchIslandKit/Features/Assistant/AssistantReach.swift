@@ -114,9 +114,18 @@ nonisolated struct ContactAction: Sendable, Hashable, Identifiable {
         }
     }
 
+    /// A number's digits to dial, without an extension after it ("555 1234 ext. 89"): run together
+    /// with the number it rang someone else.
+    static func dialled(_ number: String) -> String {
+        let main = number.replacing(/(?i)\s*(ext|x\.?\s*[0-9]|mell|[#;,]).*$/, with: "")
+        let digits = main.filter { $0.isNumber || $0 == "+" }
+        // Nothing before it: a code ("#31#…"), not an extension.
+        return digits.isEmpty ? number.filter { $0.isNumber || $0 == "+" } : digits
+    }
+
     /// What opening it hands to the system; nil for copying.
     var url: URL? {
-        let digits = value.filter { $0.isNumber || $0 == "+" }
+        let digits = Self.dialled(value)
         switch kind {
         case .call: return URL(string: "tel:\(digits)")
         case .message: return URL(string: "sms:\(digits)")

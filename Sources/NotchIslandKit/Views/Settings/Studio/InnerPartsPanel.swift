@@ -397,10 +397,10 @@ struct InnerPartsPanel: View {
                     }
                 }
                 Group {
-                    FrameNumbers(values: [("W", frame?.width, { size(part, width: $0, stage, isRing: isRing) }),
-                                          ("H", frame?.height, { size(part, height: $0, stage, isRing: isRing) })])
-                    FrameNumbers(values: [("X", frame?.minX, { x in frame.map { old in change { move(part, by: CGSize(width: x - old.minX, height: 0), in: &$0) } } }),
-                                          ("Y", frame?.minY, { y in frame.map { old in change { move(part, by: CGSize(width: 0, height: y - old.minY), in: &$0) } } })])
+                    FrameNumbers(part: part, values: [("W", frame?.width, { size(part, width: $0, stage, isRing: isRing) }),
+                                                      ("H", frame?.height, { size(part, height: $0, stage, isRing: isRing) })])
+                    FrameNumbers(part: part, values: [("X", frame?.minX, { x in frame.map { old in change { move(part, by: CGSize(width: x - old.minX, height: 0), in: &$0) } } }),
+                                                      ("Y", frame?.minY, { y in frame.map { old in change { move(part, by: CGSize(width: 0, height: y - old.minY), in: &$0) } } })])
                 }
                 .disabled(frame == nil)
                 sizes(of: part, isRing: isRing)

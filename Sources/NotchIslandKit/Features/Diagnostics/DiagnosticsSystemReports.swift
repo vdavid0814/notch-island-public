@@ -8,10 +8,10 @@ import MetricKit
 nonisolated enum DiagnosticsSystemReports {
     /// Attachments with this prefix are the system's reports, not crash reports (`.ips`).
     static let prefix = "system-"
-    /// Reports kept for a report, and how much of each is attached.
+    /// Reports kept for a report, how many go with one, and the largest that is attached.
     static let keptLimit = 20
     static let attachedLimit = 4
-    static let perFile = 200_000
+    static let perFile = 500_000
 
     static var folder: URL? {
         DiagnosticsCenter.supportFolder?.appendingPathComponent("SystemDiagnostics", isDirectory: true)
@@ -36,7 +36,8 @@ nonisolated enum DiagnosticsSystemReports {
 
     static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        // Compact: laid out, the call stacks' indentation is most of the file.
+        encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }()
@@ -142,35 +143,56 @@ nonisolated enum DiagnosticsSystemReports {
         return lines
     }
 
-    /// The report's section and attachments: every waiting report summed up, the newest attached.
-    static func collect() -> (section: DiagnosticsReport.Section, attachments: [DiagnosticsReport.Attachment], count: [String: Int]) {
+    /// The report's section and attachments: the newest waiting reports, summed up and attached.
+    /// More than one report carries (`attachedLimit`) go with the next ones.
+    static func collect(in folder: URL? = folder) -> (section: DiagnosticsReport.Section, attachments: [DiagnosticsReport.Attachment], count: [String: Int]) {
         var section = DiagnosticsReport.Section(title)
-        let files = pending()
+        let waiting = pending(in: folder)
+        let files = waiting.suffix(attachedLimit)
         var counts: [String: Int] = [:]
         var attachments: [DiagnosticsReport.Attachment] = []
-        section.add("Waiting", files.isEmpty ? "none (macOS reported no hang, crash or CPU/disk exception)" : "\(files.count)")
+        section.add("Waiting", waiting.isEmpty ? "none (macOS reported no hang, crash or CPU/disk exception)"
+            : waiting.count > files.count ? "\(waiting.count) (the newest \(files.count) here, the others with the next reports)" : "\(waiting.count)")
         for file in files {
             guard let data = try? Data(contentsOf: file) else { continue }
             guard let report = try? decoder.decode(DiagnosticReport.self, from: data) else {
-                section.add(file.lastPathComponent, "unreadable")
+                section.add(file.lastPathComponent, unreadable)
                 continue
             }
             counts[kind(report.result), default: 0] += 1
             var lines = [headline(report)]
             if let tree = tree(report.result) { lines += heaviestPath(tree).map { "  " + $0 } }
+            // Written again: the ones kept by an earlier version are laid out, and so four times the size.
+            if let attachment = attachment(file.lastPathComponent, (try? encoder.encode(report)) ?? data) {
+                attachments.append(attachment)
+            } else {
+                lines.append("  " + tooLarge)
+            }
             section.add(file.lastPathComponent, lines.joined(separator: "\n"))
         }
         if !counts.isEmpty {
             section.entries.insert(.init(key: kindsKey, value: counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }
                 .joined(separator: ", ")), at: 1)
         }
-        for file in files.suffix(attachedLimit) {
-            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            attachments.append(.init(name: file.lastPathComponent, text: String(text.prefix(perFile))))
-        }
         return (section, attachments, counts)
     }
 
+    /// The whole of a report, or nothing when it is too large: cut, it is no JSON any more, and
+    /// neither Sentry's event (`NativeCrash`) nor anyone else can read it.
+    static func attachment(_ name: String, _ data: Data) -> DiagnosticsReport.Attachment? {
+        data.count > perFile ? nil : .init(name: name, text: String(decoding: data, as: UTF8.self))
+    }
+
+    /// What a delivered report is done with: the reports attached to it, and the ones no report can
+    /// attach (what its section says is all there is to send of them). The others wait.
+    static func carried(by report: DiagnosticsReport) -> [String] {
+        let listed = report.sections.first { $0.title == title }?.entries ?? []
+        return report.attachments.map(\.name).filter { $0.hasPrefix(prefix) }
+            + listed.filter { $0.key.hasPrefix(prefix) && ($0.value == unreadable || $0.value.hasSuffix(tooLarge)) }.map(\.key)
+    }
+
+    private static let unreadable = "unreadable"
+    private static let tooLarge = "(too large to attach)"
     static let title = "System diagnostics (MetricKit)"
     static let kindsKey = "Kinds"
 }

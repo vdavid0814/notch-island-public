@@ -295,7 +295,7 @@ private func scratchDefaults() -> (UserDefaults, String) {
             == [.dateTime, .stopwatch, .nowPlaying, .systemStats, .worldClock, .clipboard, .battery, .batteryChart,
                 .batteryTime, .batteryHealth, .batteryCycles, .batteryPower, .batteryTemperature, .charger, .batteryLastCharge,
                 .uptime, .diskSpace, .timer, .shelf, .analogClock, .monthCalendar, .batteryUsage, .memory, .chipTemperature,
-                .fanControl, .appUsage])
+                .fanControl, .appUsage, .upNext, .lyrics])
         // The figures are readouts as World Clock is: its parts, styled as its are.
         for kind in IslandWidgetKind.allCases where kind.isReadout {
             #expect(kind.spec.texts == [.value, .label, .detail] && kind.spec.buttons == [.symbol], "\(kind)")
@@ -323,9 +323,9 @@ private func scratchDefaults() -> (UserDefaults, String) {
 
     @Test func todaysElementsAreUnchanged() {
         #expect(IslandWidgetKind.nowPlaying.options == [.artwork, .trackInfo, .artist, .progress, .playbackButtons, .skipButtons,
-                                                        .seekButtons])
+                                                        .seekButtons, .lyrics])
         // Back and forward are there to be switched on, not on in a new widget.
-        #expect(IslandWidgetKind.nowPlaying.defaultOptions == Set(IslandWidgetKind.nowPlaying.options).subtracting([.seekButtons]))
+        #expect(IslandWidgetKind.nowPlaying.defaultOptions == Set(IslandWidgetKind.nowPlaying.options).subtracting([.seekButtons, .lyrics]))
         #expect(IslandWidgetKind.stopwatch.defaultOptions == [.readout, .resetButton])
         // Those always drawn (a start button, a slider) have no switch.
         #expect(!IslandWidgetKind.stopwatch.options.contains(.stopwatchButton))

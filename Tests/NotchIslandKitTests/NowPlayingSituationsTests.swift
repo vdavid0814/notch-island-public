@@ -9,7 +9,7 @@ import Testing
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["NI_DRIVE"] != nil)) @MainActor struct NowPlayingSituationsTests {
     typealias Song = SharedTitlesTests.Song
     typealias Shown = NowPlayingLayoutTests.Shown
-    nonisolated static let halo = Song(title: "Halo", artist: "Sia"), long = Song(title: "Hírek, Game Awards és GTA VI | APUTEST Podcast - S06E11", artist: "APUTEST Gaming")
+    nonisolated static let halo = Song(title: "Halo", artist: "Sia"), long = Song(title: "Hírek, Film Díjak és ABC VI | PÉLDATÁR Podcast - S02E04", artist: "PÉLDATÁR Gaming")
     nonisolated static let magic = Song(title: "Every Little Thing She Does Is Magic", artist: "Florence + the Machine & Calvin Harris")
     nonisolated static let orchestra = Song(title: "Bohemian Rhapsody", artist: "Royal Philharmonic Orchestra & London Symphony Orchestra")
     private static let sizes = NowPlayingLayoutTests.sizes, buttons: Set<ElementID> = [.seekBackButton, .previousButton, .playbackButtons, .nextButton, .seekForwardButton]
@@ -24,7 +24,8 @@ import Testing
                 return frame.insetBy(dx: -insets.width, dy: -insets.height)
             }
             let frame = round(id, own)
-            if !(id == .artwork && part.frame == part.slot.edges), !whole.insetBy(dx: edge, dy: edge).contains(frame) { return "\(now.name): \(id.rawValue) \(frame) in \(whole.size)" }
+            // (The words go to the widget's top and bottom, softly.)
+            if !(id == .artwork && part.frame == part.slot.edges), !whole.insetBy(dx: edge, dy: id == .lyrics ? min(edge, 1.9) : edge).contains(frame) { return "\(now.name): \(id.rawValue) \(frame) in \(whole.size)" }
             for other in ids.dropFirst(index + 1) {
                 guard let near = now.frame(other).map({ round(other, $0) }) else { continue }
                 let off = max(near.minX - frame.maxX, frame.minX - near.maxX, near.minY - frame.maxY, frame.minY - near.maxY)

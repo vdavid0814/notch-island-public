@@ -54,6 +54,33 @@ import Testing
         #expect(ledger.days.count == 1 && ledger.apps.keys.sorted() == ["b"])
     }
 
+    /// The days are kept by the midnight where the Mac was: read back in another time zone, and
+    /// counted on there, they are the same days.
+    @Test(arguments: ["America/New_York", "Asia/Tokyo", "Europe/London"]) func daysAreFoundInAnotherTimeZone(_ zone: String) throws {
+        func midnight(_ day: Int, in zone: String) throws -> Date {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try #require(TimeZone(identifier: zone))
+            return try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: day)))
+        }
+        let apps = ["a": AppEnergyApp(name: "Alpha", path: nil)]
+        var ledger = AppEnergyLedger()
+        for day in 20...22 {
+            ledger.add(["a": Double(day)], apps: apps, on: try midnight(day, in: "Europe/Budapest"))
+            ledger.addEnergy(["a": Double(day)], apps: apps, on: try midnight(day, in: "Europe/Budapest"))
+        }
+        for day in 20...22 {
+            #expect(ledger.rows(on: try midnight(day, in: zone)).map(\.points) == [Double(day)])
+            #expect(ledger.energyRows(on: try midnight(day, in: zone)).map(\.joules) == [Double(day)])
+        }
+        // The rest of the last day, there: one day, not two.
+        ledger.add(["a": 3], apps: apps, on: try midnight(22, in: zone))
+        ledger.addEnergy(["a": 3], apps: apps, on: try midnight(22, in: zone))
+        #expect(ledger.days.count == 3 && ledger.energy.count == 3)
+        #expect(ledger.rows(on: try midnight(22, in: zone)).map(\.points) == [25])
+        #expect(ledger.rows(on: try midnight(23, in: zone)).isEmpty)
+        #expect(ledger.energyRows(on: try midnight(19, in: zone)).isEmpty)
+    }
+
     @Test func energyByAppCountsEveryJouleOfTheDay() throws {
         var ledger = AppEnergyLedger()
         let day = Date(timeIntervalSince1970: 1_000_000)

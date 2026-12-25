@@ -13,10 +13,13 @@ nonisolated extension IslandWidget {
         return (config.symbolRows ?? Array(1...clipRowCount)).filter { $0 <= clipRowCount }
     }
 
-    /// `rows` with a symbol, all of them stored as nil.
+    /// `rows`, of those there are, with a symbol; the ones a larger widget would have as well stay as they were. All of them
+    /// are stored as nil, and so are all there are where none beyond them was known to have one.
     private mutating func setClipSymbolRows(_ rows: [Int]) {
-        let rows = Array(Set(rows)).sorted()
-        config.symbolRows = rows == Array(1...clipRowCount) ? nil : rows
+        let count = clipRowCount, rows = Array(Set(rows)).sorted()
+        let beyond = (config.symbolRows ?? Array(ClipboardLayout.rows)).filter { $0 > count }
+        let isAll = rows == Array(1...count) && (beyond.isEmpty || beyond == ClipboardLayout.rows.filter { $0 > count })
+        config.symbolRows = isAll ? nil : rows + beyond
     }
 
     /// One row's symbol gone, how it was styled, moved and sized with it; the last one gone,
@@ -43,7 +46,7 @@ nonisolated extension IslandWidget {
         var rows = clipSymbolRows
         if !shows(.clipSymbols) {
             options.insert(.clipSymbols)
-            rows = []
+            (rows, config.symbolRows) = ([], [])
         }
         guard let row = (1...max(clipRowCount, 1)).first(where: { !rows.contains($0) }) else {
             setClipSymbolRows(rows)

@@ -18,6 +18,8 @@ often `ThriftWatch` gave the priority back. A turn over 250 ms is a visible stop
 hang reports count.
 """
 import os, re, subprocess, sys, time, datetime
+# The demo, tour and diagnostics links work only on a Mac marked as the reference (as publish-baseline.sh does).
+subprocess.run(["defaults", "write", "com.davidvarga.notchisland", "ni2.diagnostics.reference", "-bool", "true"])
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.environ.get("NI_APP", os.path.normpath(os.path.join(HERE, "../../build/NotchIsland.app")))
 BINARY = APP + "/Contents/MacOS/NotchIsland"

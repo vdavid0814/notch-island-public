@@ -327,9 +327,15 @@ private struct LoadGraphPart: View {
 
     var body: some View {
         HistoryGraph(widget: widget, picture: picture, size: part.frame.size) { setHistory in
-            let look = widget.chartLook(of: .statsGraph), now = fixedDate ?? .now
-            LoadGraph(series: series(look, now: now), now: now, window: TimeInterval(FanControlWidget.seconds(widget)),
-                      look: look, isNamed: SystemStatsLayout.namesLines(widget, room), size: part.frame.size, textStyle: part.texts[.statsGraphText], setHistory: setHistory)
+            let look = widget.chartLook(of: .statsGraph)
+            ReadWhileShown {
+                let now = fixedDate ?? .now
+                return (now: now, series: series(look, now: now))
+            } content: { read in
+                LoadGraph(series: read.series, now: read.now, window: TimeInterval(FanControlWidget.seconds(widget)),
+                          look: look, isNamed: SystemStatsLayout.namesLines(widget, room), size: part.frame.size,
+                          textStyle: part.texts[.statsGraphText], setHistory: setHistory)
+            }
         }
     }
 

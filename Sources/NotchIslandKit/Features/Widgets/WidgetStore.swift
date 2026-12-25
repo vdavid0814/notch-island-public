@@ -41,8 +41,10 @@ import Foundation
         self.key = key
         self.seed = seed
         let data = defaults.data(forKey: key)
-        board = data.flatMap { try? JSONDecoder().decode(WidgetBoard.self, from: $0) } ?? seed
-        if let data, WidgetMigration.version(of: data) < WidgetBoard.version { legacyData = data }
+        let stored = defaults.saved(WidgetBoard.self, forKey: key)
+        board = stored ?? seed
+        // (One that cannot be read at all is kept by `saved`, under a key of its own: this backup is one for all boards.)
+        if stored != nil, let data, WidgetMigration.version(of: data) < WidgetBoard.version { legacyData = data }
     }
 
     /// Every widget of the board, the parked ones too.
@@ -162,7 +164,13 @@ import Foundation
     @discardableResult
     func restore(_ id: WidgetID) -> Bool { board.restore(id) }
 
-    func reset() { board = seed }
+    /// The board it started with, on the panel's grid now (the seed has the grid of the first launch). A step of its own
+    /// for Undo, however soon after another change it comes.
+    func reset() {
+        lastChange = 0
+        board = Self.on(board.grid, seed)
+        lastChange = 0
+    }
 
     /// The board and its stored copy gone (a page the user took away).
     func erase() {

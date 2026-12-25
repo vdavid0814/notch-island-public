@@ -146,12 +146,6 @@ actor AXWorker {
         AXUIElementSetAttributeValue(application(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
 
-    /// Brings the window to the front of its app (the app itself is activated by the caller).
-    func raise(_ window: AXWindowRef) {
-        AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
-        AXUIElementSetAttributeValue(window.element, kAXMainAttribute as CFString, kCFBooleanTrue)
-    }
-
     // MARK: Observing
 
     /// What the anchor hears about a held window, and about its app.

@@ -102,6 +102,12 @@ import Testing
         }
     }
 
+    /// Slices whose times a stall spread out (or put on top of one another): no beat, not a crash.
+    @Test(arguments: [0.4, 0.0001]) func oddTimesHaveNoBeat(step: Double) {
+        let slices = (0..<120).map { (time: Double($0) * step, energy: Float($0 % 10 == 0 ? 1 : 0.01)) }
+        #expect(BeatFinder.beat(slices, range: 0.33...0.9, previous: nil) == nil)
+    }
+
     @Test func noBeatInAHeldChord() {
         let rate = 48_000.0
         let samples = (0..<Int(8 * rate)).map { index -> Float in

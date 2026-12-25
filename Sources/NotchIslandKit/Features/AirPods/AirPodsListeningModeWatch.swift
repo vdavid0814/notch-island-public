@@ -31,7 +31,7 @@ import Foundation
     func follow(_ outputs: Set<String>) {
         for name in watched.keys where !outputs.contains(name) {
             remove(name)
-            note("stopped watching \(name)")
+            note("stopped watching \(AirPodsInfo.kind(of: name))")
         }
         let new = outputs.subtracting(watched.keys)
         guard !new.isEmpty else { return }
@@ -41,12 +41,12 @@ import Foundation
             }
             var address = Self.address
             guard AudioObjectAddPropertyListenerBlock(device, &address, .main, listener) == noErr else {
-                note("\(name): could not listen to its mode")
+                note("\(AirPodsInfo.kind(of: name)): could not listen to its mode")
                 continue
             }
             let mode = Self.mode(of: device)
             watched[name] = Watched(device: device, listener: listener, mode: mode)
-            note("watching \(name) (mode now: \(mode.map { String(describing: $0) } ?? "unknown"))")
+            note("watching \(AirPodsInfo.kind(of: name)) (mode now: \(mode.map { String(describing: $0) } ?? "unknown"))")
         }
     }
 
@@ -55,7 +55,7 @@ import Foundation
     }
 
     var diagnosticsSummary: String {
-        watched.isEmpty ? "not watching" : watched.map { "\($0.key): \($0.value.mode.map { String(describing: $0) } ?? "?")" }
+        watched.isEmpty ? "not watching" : watched.map { "\(AirPodsInfo.kind(of: $0.key)): \($0.value.mode.map { String(describing: $0) } ?? "?")" }
             .sorted().joined(separator: ", ")
     }
 
@@ -64,7 +64,7 @@ import Foundation
         let first = entry.mode == nil
         entry.mode = mode
         watched[name] = entry
-        note("\(name): \(mode)")
+        note("\(AirPodsInfo.kind(of: name)): \(mode)")
         // A first reading is not a change the user made.
         if !first { onChange?(name, mode) }
     }

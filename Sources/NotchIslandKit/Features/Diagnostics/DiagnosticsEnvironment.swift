@@ -108,7 +108,7 @@ nonisolated enum DiagnosticsEnvironment {
         let output = defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)
         let input = defaultDevice(kAudioHardwarePropertyDefaultInputDevice)
         let system = defaultDevice(kAudioHardwarePropertyDefaultSystemOutputDevice)
-        for device in audioDevices() {
+        for (index, device) in audioDevices().enumerated() {
             var roles: [String] = []
             if device == output { roles.append("default output") }
             if device == system { roles.append("system sounds") }
@@ -119,12 +119,22 @@ nonisolated enum DiagnosticsEnvironment {
             if outputs > 0, let volume = volume(device) { line += String(format: ", volume %.0f%%", volume * 100) }
             if outputs > 0, let muted = muted(device) { line += muted ? ", muted" : "" }
             if !roles.isEmpty { line += " — " + roles.joined(separator: ", ") }
-            section.add(deviceName(device) ?? "device \(device)", line)
+            section.add("\(index) " + kind(of: deviceName(device) ?? "device", transport: transport(device)), line)
         }
-        let bluetooth = DiagnosticsProbes.run("/usr/sbin/system_profiler", ["-detailLevel", "mini", "SPBluetoothDataType"],
-                                                  timeout: 30, throttled: true)
-        section.add("Bluetooth", DiagnosticsFormat.head(bluetooth ?? "unavailable", limit: 8000))
+        section.add("Bluetooth", DiagnosticsFormat.head(DiagnosticsProbes.profile("SPBluetoothDataType"), limit: 8000))
         return section
+    }
+
+    /// Whether what connects this way is named after its owner ("Anna's AirPods Pro").
+    static func isPersonal(_ transport: String) -> Bool {
+        !["built-in", "HDMI", "DisplayPort", "virtual"].contains(transport)
+    }
+
+    /// A sound device for a report: which model of headphones, or how it is connected, for one that
+    /// may have its owner's name; the name of the others (a virtual device's tells whose driver it is).
+    static func kind(of name: String, transport: String) -> String {
+        guard isPersonal(transport) else { return name }
+        return transport.hasPrefix("Bluetooth") ? AirPodsInfo.kind(of: name) : "\(transport) device"
     }
 
     static func audioDevices() -> [AudioObjectID] {

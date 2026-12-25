@@ -341,10 +341,7 @@ private struct AboutSettings: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .frame(width: 64, height: 64)
-                        .accessibilityHidden(true)
+                    AppMark(side: 64)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("NotchIsland")
                             .font(.title2.weight(.semibold))
@@ -430,7 +427,7 @@ nonisolated enum SettingsFormat {
         case .notInstalled:
             return Status(
                 title: "Music and Spotify",
-                detail: "This build has no MediaRemote adapter, so browser and video playback can't be read. Run Scripts/vendor-mediaremote.sh and rebuild.",
+                detail: "This copy of NotchIsland can't read browser and video playback. Download it again to get it back.",
                 tone: .attention
             )
         case .retrying:

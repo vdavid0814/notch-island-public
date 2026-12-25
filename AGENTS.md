@@ -11,6 +11,7 @@ notch app v0.8/
 ├── Package.swift                  ← SwiftPM: NotchIsland (exe) + NotchIslandKit (lib) + tests; Swift 6, macOS 27
 ├── Sources/
 │   ├── NotchIsland/               ← one line: NotchIslandApp.main()
+│   ├── NotchIslandAgentHook/      ← the small program Claude Code's hooks start (Contents/Helpers)
 │   └── NotchIslandKit/
 │       ├── App/                   ← composition root (AppModel), AppDelegate, notchisland:// URL commands, demos
 │       ├── Island/                ← the island's brain: presentation, resolver, layout, controller
@@ -22,7 +23,7 @@ notch app v0.8/
 │       ├── Settings/              ← Preferences ("ni2." UserDefaults keys), Settings window, widget editor
 │       └── System/                ← permissions, haptics, launch at login, logging
 ├── Tests/NotchIslandKitTests/     ← Swift Testing suites; Snapshots/ = widget reference images
-├── Support/                       ← Info.plist, entitlements, icon, fan helper plist, Settings pictures
+├── Support/                       ← Info.plist, entitlements, icon, fan helper plist, licences, Settings pictures
 │                                    + git-ignored secrets (see "Not allowed")
 ├── Scripts/
 │   ├── build.sh / run.sh          ← build (and relaunch) build/NotchIsland.app
@@ -37,7 +38,8 @@ notch app v0.8/
 │   ├── WIDGET-SYSTEM.md           ← how a widget is laid out, drawn and customized; how to add a kind
 │   ├── OPTIMIZATION-PLAYBOOK.md   ← how energy/FPS work is done here
 │   ├── ENERGY-LOG.md              ← measured numbers, before and after
-│   └── PERFORMANCE-TESTS.md       ← the tests behind those numbers
+│   ├── PERFORMANCE-TESTS.md       ← the tests behind those numbers
+│   └── NEXT-RELEASE.md            ← what users will notice of the work not released yet; add to it at every commit
 ├── Vendor/                        ← MediaRemote adapter (git-ignored, Scripts/vendor-mediaremote.sh)
 └── README.md                      ← user-facing: download link + "What's new" for every release
 ```
@@ -47,12 +49,16 @@ notch app v0.8/
 - **Edit the code**, the tests and the docs.
 - **Build and run**: `Scripts/build.sh`, `Scripts/run.sh` (release by default; `CONFIG=debug` for debug).
   Measure energy on release builds only — a debug build costs about 3× in Settings.
+  Release builds have the hardened runtime, which keeps the task port: to use `sample`, `leaks`, `footprint`,
+  `heap` or `vmmap` (also `Scripts/energy-monitor.sh`'s memory column), build with `NO_HARDENED=1`.
 - **Run the tests**: `Scripts/test.sh` (pass `--filter <Suite>` for one suite).
 - **Drive the running app** through its own URLs (`notchisland://demo/…`, `notchisland://settings/…`)
-  and the tools in `Scripts/perf/`; take screenshots with `screencapture` to check what changed.
-- **Commit on the working branch** (`widgets-reset` at the moment) when asked.
+  and the tools in `Scripts/perf/`; take screenshots with `screencapture` to check what changed. The `demo/*`, `tour/*` and
+  `diagnostics/*` links work only where `ni2.diagnostics.reference` is true (`settings-pictures.sh`, the perf tools and
+  `publish-baseline.sh` set it; by hand: `defaults write com.davidvarga.notchisland ni2.diagnostics.reference -bool true`).
+- **Commit on the working branch** when asked (releases go to `main`).
 - **Simulate hardware/state with env switches**: `NI_DEMO_FANS=1`, `NI_DEMO_LEVELS=1` (the island's volume/brightness sliders move only the app's reading), `NI_POWER=battery|charger`,
-  `NI_APPEARANCE`, `NI_TRACE=1`. Check they reached the process (`ps eww <pid>`) — zsh does not split
+  `NI_APPEARANCE`, `NI_TRACE=1`, `NI_CLAUDE_DIR=<folder>`, `NI_CODEX_DIR=<folder>` (Permission Requests' hooks go there, not into the real `~/.claude`, `~/.codex`). Check they reached the process (`ps eww <pid>`) — zsh does not split
   `set -- $v`.
 
 ## Not allowed

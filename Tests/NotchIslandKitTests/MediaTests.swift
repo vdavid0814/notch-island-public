@@ -230,6 +230,20 @@ private func line(_ json: String) -> Data { Data(json.utf8) }
         #expect(AdapterUpdate.epochDate(seconds * 1_000_000).timeIntervalSince1970 == seconds)
     }
 
+    /// The stream says when a position was true to the microsecond: cut to a second, lyrics ran up to one ahead.
+    @Test func theClockIsExact() throws {
+        #expect(MediaRemoteAdapterSource.streamOptions.contains("--micros"))
+        let update = try #require(AdapterUpdate.parse(line("""
+        {"payload":{"title":"A","playing":true,"playbackRate":1,"elapsedTimeMicros":17436000,"timestampEpochMicros":1790000000513871}}
+        """)))
+        var track = AdapterTrackState()
+        track.apply(update, receivedAt: Date(timeIntervalSince1970: 1_790_000_009))
+        let clock = try #require(track.snapshot?.clock)
+        #expect(abs(clock.position(at: Date(timeIntervalSince1970: 1_790_000_010.513871)) - 27.436) < 0.0005)
+        let gone = try #require(AdapterUpdate.parse(line(#"{"diff":true,"payload":{"elapsedTimeMicros":null,"timestampEpochMicros":null}}"#)))
+        #expect(gone.elapsed == .cleared && gone.timestamp == .cleared)
+    }
+
     @Test func microsecondKeysAndISODates() throws {
         let micros = try #require(AdapterUpdate.parse(line("""
         {"payload":{"title":"A","durationMicros":180000000,"elapsedTimeMicros":1500000,"timestampEpochMicros":1790000000000000}}
@@ -697,6 +711,17 @@ private func line(_ json: String) -> Data { Data(json.utf8) }
 
         controller.injectDemo(nil, playing: false)
         #expect(controller.item == nil && !controller.isActive && controller.clock == nil)
+    }
+
+    /// A small correction of the player's place changes nothing, until words are lit by it: then it is made at once.
+    @Test func aSmallCorrectionWaitsForTheWords() throws {
+        let controller = MediaController()
+        controller.injectDemo(item(), playing: false)
+        let before = try #require(controller.clock).elapsed
+        controller.send(.seek(before + 0.1))
+        #expect(controller.clock?.elapsed == before)
+        controller.clockTolerance = 0.03
+        #expect(abs((controller.clock?.elapsed ?? 0) - before - 0.1) < 0.001)
     }
 
     @Test func pausedDemoIsVisibleAndStopIsIdempotent() {

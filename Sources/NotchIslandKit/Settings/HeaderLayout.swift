@@ -174,6 +174,8 @@ nonisolated struct HeaderLayout: Sendable, Equatable, Codable {
     var pageOrder: [ExpandedPage]
     /// The pages the user added, each a board of widgets, in the order they were added.
     var customPages: [CustomPage] = []
+    /// Those of the user's pages this version cannot read, as they were stored: written back so, for one that can.
+    private(set) var unreadPages: [JSONValue] = []
     /// The colour set for a button of the bar (its symbol), and for a page's symbol in the picker;
     /// one not here is drawn in its own.
     var itemTints: [HeaderItem: IslandTheme.RGB] = [:]
@@ -203,14 +205,12 @@ nonisolated struct HeaderLayout: Sendable, Equatable, Codable {
         func pages(_ key: CodingKeys) -> [ExpandedPage]? {
             c.lossy([String].self, key).map { $0.compactMap(ExpandedPage.init(rawValue:)) }
         }
-        // Each page on its own: one unreadable drops out alone.
-        let custom = (c.lossy([JSONValue].self, .customPages) ?? []).compactMap { value -> CustomPage? in
-            guard let data = try? JSONEncoder().encode(value) else { return nil }
-            return try? JSONDecoder().decode(CustomPage.self, from: data)
-        }
+        // Each page on its own: one unreadable drops out alone, and is kept (`unreadPages`).
+        let custom = c.lossy([SavedEntry<CustomPage>].self, .customPages) ?? []
         self.init(leading: items(.leading) ?? Self.standard.leading, trailing: items(.trailing) ?? Self.standard.trailing,
                   hiddenPages: Set(pages(.hiddenPages) ?? []), pageOrder: pages(.pageOrder) ?? ExpandedPage.allCases,
-                  customPages: custom)
+                  customPages: custom.compactMap(\.entry))
+        unreadPages = custom.compactMap(\.raw)
         // By name, as the items and the pages are: one this version does not know drops out alone.
         for (name, tint) in c.lossy([String: IslandTheme.RGB].self, .itemTints) ?? [:] {
             if let item = HeaderItem(rawValue: name) { itemTints[item] = tint }
@@ -228,7 +228,8 @@ nonisolated struct HeaderLayout: Sendable, Equatable, Codable {
         try c.encode(trailing.map(\.rawValue), forKey: .trailing)
         try c.encode(orderedPages.filter(hiddenPages.contains).map(\.rawValue), forKey: .hiddenPages)
         try c.encode(pageOrder.map(\.rawValue), forKey: .pageOrder)
-        if !customPages.isEmpty { try c.encode(customPages, forKey: .customPages) }
+        let pages = customPages.map(SavedEntry.read) + unreadPages.map(SavedEntry.unread)
+        if !pages.isEmpty { try c.encode(pages, forKey: .customPages) }
         if !itemTints.isEmpty {
             try c.encode(Dictionary(uniqueKeysWithValues: itemTints.map { ($0.key.rawValue, $0.value) }), forKey: .itemTints)
         }
@@ -282,6 +283,14 @@ nonisolated struct HeaderLayout: Sendable, Equatable, Codable {
     mutating func removeCustomPage(_ page: ExpandedPage) {
         customPages.removeAll { $0.page == page }
         sanitize()
+    }
+
+    /// A saved style's bar in the place of `old`: the pages of `old` that this version cannot read stay, as they are not in
+    /// sight to be given up.
+    func replacing(_ old: HeaderLayout) -> HeaderLayout {
+        var header = self
+        header.unreadPages += old.unreadPages.filter { !unreadPages.contains($0) }
+        return header
     }
 
     /// A name for a new page: "Page 2", "Page 3"… one not taken.

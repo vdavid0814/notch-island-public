@@ -305,6 +305,10 @@ enum SystemReadings {
                      brief: hasHundreds ? 888e9 : 8.8e9, symbol: "internaldrive.fill", caption: caption, locale: locale)
     }
 
+    /// Seconds since the Mac started, asleep or awake. (`systemUptime` stands still while it sleeps: started a week ago, a
+    /// Mac read as up for a day or two.)
+    static var sinceStart: TimeInterval { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
+
     static func uptime(_ seconds: TimeInterval, thermal: ProcessInfo.ThermalState, locale: Locale) -> WidgetReading {
         let minutes = Int(seconds / 60)
         let allowed: Set<Duration.UnitsFormatStyle.Unit> = minutes >= 24 * 60 ? [.days, .hours] : [.hours, .minutes]
@@ -340,7 +344,7 @@ struct UptimeWidget: View {
         } else {
             PanelTimelineView(.everyMinute) { _ in
                 ReadingWidget(widget: widget, room: room,
-                              reading: SystemReadings.uptime(ProcessInfo.processInfo.systemUptime,
+                              reading: SystemReadings.uptime(SystemReadings.sinceStart,
                                                              thermal: ProcessInfo.processInfo.thermalState, locale: locale))
             }
         }

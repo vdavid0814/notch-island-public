@@ -191,4 +191,13 @@ extension View {
     var isShown = false {
         didSet { if isShown != oldValue { NotificationCenter.default.post(name: Self.didChange, object: nil) } }
     }
+    /// Open, but out of the window list while the session is locked or the displays sleep
+    /// (`SettingsWindow.setSuspended`): not shown, and not closed either (the tour goes on after it).
+    var isAway = false
+}
+
+extension NSView {
+    /// In Settings' window while that is closed: kept, it is only ordered out, and what is in it is
+    /// neither hidden nor out of a window, its `visibleRect` as it was.
+    var isInClosedSettings: Bool { window is SettingsWindow && !SettingsPresence.shared.isShown }
 }

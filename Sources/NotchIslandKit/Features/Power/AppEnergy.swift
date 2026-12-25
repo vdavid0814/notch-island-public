@@ -40,6 +40,26 @@ nonisolated struct AppEnergyLedger: Sendable, Codable, Equatable {
 
     static let retention = BatteryHistory.retention
 
+    /// Whether `key` begins the day `day` begins: the days are kept by the midnight where the Mac was
+    /// then, and in another time zone every midnight is another moment (the days before a flight read
+    /// as not measured). The same day is the one that began within half a day of it.
+    private static func isSameDay(_ key: Date, _ day: Date) -> Bool {
+        let apart = key.timeIntervalSince(day)
+        return apart >= -43_200 && apart < 43_200
+    }
+
+    /// The day already kept that `day` is, or `day` itself.
+    private static func key(of day: Date, in kept: [Date: [String: Double]]) -> Date {
+        kept[day] != nil ? day : kept.keys.first { isSameDay($0, day) } ?? day
+    }
+
+    /// What is kept of `day`, whichever midnights it was written under.
+    private static func values(on day: Date, in kept: [Date: [String: Double]]) -> [String: Double] {
+        kept.reduce(into: [:]) { sum, entry in
+            if isSameDay(entry.key, day) { sum.merge(entry.value, uniquingKeysWith: +) }
+        }
+    }
+
     init() {}
 
     private enum CodingKeys: String, CodingKey { case days, apps, energy }
@@ -54,14 +74,14 @@ nonisolated struct AppEnergyLedger: Sendable, Codable, Equatable {
 
     mutating func add(_ points: [String: Double], apps found: [String: AppEnergyApp], on day: Date) {
         guard !points.isEmpty else { return }
-        days[day, default: [:]].merge(points, uniquingKeysWith: +)
+        days[Self.key(of: day, in: days), default: [:]].merge(points, uniquingKeysWith: +)
         name(points.keys, from: found)
     }
 
     /// Joules used since the last sweep, by app.
     mutating func addEnergy(_ joules: [String: Double], apps found: [String: AppEnergyApp], on day: Date) {
         guard !joules.isEmpty else { return }
-        energy[day, default: [:]].merge(joules, uniquingKeysWith: +)
+        energy[Self.key(of: day, in: energy), default: [:]].merge(joules, uniquingKeysWith: +)
         name(joules.keys, from: found)
     }
 
@@ -91,7 +111,7 @@ nonisolated struct AppEnergyLedger: Sendable, Codable, Equatable {
     /// not running — is a row of its own, and more than the day used (percents counted twice by
     /// another copy of the app, a test run) is scaled down to it, each app keeping its share.
     func rows(on day: Date, used: Double? = nil) -> [AppUsageRow] {
-        var values = (days[day] ?? [:]).filter { $0.value > 0 }
+        var values = Self.values(on: day, in: days).filter { $0.value > 0 }
         let counted = values.values.reduce(0, +)
         if let used {
             if counted > used { values = values.mapValues { $0 * used / counted } }
@@ -108,7 +128,7 @@ nonisolated struct AppEnergyLedger: Sendable, Codable, Equatable {
 
     /// Energy by App: the energy each app used on `day`, on battery or not, the most first.
     func energyRows(on day: Date) -> [AppUsageRow] {
-        let values = (energy[day] ?? [:]).filter { $0.value > 0 }
+        let values = Self.values(on: day, in: energy).filter { $0.value > 0 }
         let total = values.values.reduce(0, +)
         guard total > 0 else { return [] }
         return values.map { key, joules in

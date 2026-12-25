@@ -26,6 +26,8 @@ import SwiftUI
     private var screenObserver: (any NSObjectProtocol)?
     private var isStarted = false
     private var isSuspended = false
+    /// The panel's page was built ahead after launch, once.
+    private var hasPreparedPanel = false
     /// Invalidates observation callbacks registered before the last start/stop.
     private var observationGeneration = 0
     /// Plays the island's outline on the render server while it moves.
@@ -45,6 +47,7 @@ import SwiftUI
             self?.armSettle()
             self?.keyboardFollows(from: from, to: to)
             if to.isOpen { self?.prepareSettingsAgain() }
+            if !to.isOpen, !to.isBanner { self?.resumePreparation() }
             // A screen chosen while the island was open: it goes there once it has closed.
             if !to.isOpen, self?.movesWhenClosed == true {
                 self?.movesWhenClosed = false
@@ -119,23 +122,55 @@ import SwiftUI
     private var preparation = 0
     /// A run of `prepareSettings` is under way (or waiting for the island to close).
     private var isPreparingSettings = false
+    /// A run stopped half-way, the session locked or the displays asleep: the rest is done once
+    /// someone is back (`userAway`), or the first opening after it would build the page.
+    private var isPreparationCut = false
     /// It waits for memory (said once in the log, not at every look).
     private var preparationWaits = false
+    /// It waits for the island to close, or for its banner to go (`resumePreparation`).
+    private var preparationWaitsForIsland = false
+
+    /// The island is in the way of a preparation step: the run goes on once it has closed, told by its
+    /// transition. Looked at every 3 s instead, a panel left pinned open kept the timer going for good.
+    private func waitForIsland() {
+        preparationWaitsForIsland = true
+    }
+
+    private func resumePreparation() {
+        guard preparationWaitsForIsland else { return }
+        prepareSettings(after: .seconds(1), preparation: preparation)
+    }
+
+    /// Nothing to wait for any more (stopped, or nobody at the Mac): the run ends, and the next one is
+    /// asked for as after any other (`userAway`, `prepareSettingsAgain`).
+    private func endWaitForIsland() {
+        guard preparationWaitsForIsland else { return }
+        preparationWaitsForIsland = false
+        isPreparingSettings = false
+        isPreparationCut = isSuspended
+    }
+
+    private func stopPreparing(_ preparation: Int) {
+        guard preparation == self.preparation else { return }
+        isPreparingSettings = false
+        isPreparationCut = isSuspended
+    }
 
     /// One piece of Settings per step, at background quality of service (efficiency cores), only
     /// while the island is closed: a step waits while it is open, and the pointer arriving at the
     /// notch during a step gives the thread its priority back (`ThriftWatch`).
     private func prepareSettings(after delay: Duration, preparation: Int) {
         isPreparingSettings = true
+        preparationWaitsForIsland = false
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: delay, tolerance: .milliseconds(200))
             guard let self else { return }
             guard self.isStarted, preparation == self.preparation, let metrics = self.metrics, !self.isSuspended else {
-                if preparation == self.preparation { self.isPreparingSettings = false }
+                self.stopPreparing(preparation)
                 return
             }
             guard !self.model.island.presentation.isOpen, !self.model.island.presentation.isBanner else {
-                self.prepareSettings(after: .seconds(3), preparation: preparation)
+                self.waitForIsland()
                 return
             }
             // Not while the Mac is short of memory, or was a moment ago (`SettingsWindow.isMemoryTight`):
@@ -176,12 +211,12 @@ import SwiftUI
             // (measured with `rest.py`).
             MainThrift.lowPowerTurn(holding: 0.35, unattended: true) { [weak self] in
                 guard let self else { return }
-                guard self.isStarted, preparation == self.preparation else {
-                    if preparation == self.preparation { self.isPreparingSettings = false }
+                guard self.isStarted, preparation == self.preparation, !self.isSuspended else {
+                    self.stopPreparing(preparation)
                     return
                 }
                 guard !self.model.island.presentation.isOpen, !self.model.island.presentation.isBanner else {
-                    self.prepareSettings(after: .seconds(3), preparation: preparation)
+                    self.waitForIsland()
                     return
                 }
                 let stepStart = CACurrentMediaTime()
@@ -191,7 +226,12 @@ import SwiftUI
                     PlannedWork.mark()
                     Log.window.debug("settings preparation step \(Int((CACurrentMediaTime() - stepStart) * 1000), privacy: .public) ms")
                 }
-                if !SettingsWindow.isPrepared {
+                if !self.hasPreparedPanel {
+                    // The panel's own page first: the opening most asked for. Built at the first
+                    // opening after a launch, it held that one back ~100 ms (measured).
+                    self.hasPreparedPanel = true
+                    if self.model.updater.notice == nil, !self.model.recorder.isRecording { self.model.island.prewarmPanel() }
+                } else if !SettingsWindow.isPrepared {
                     let layout = self.model.layout
                     let size = IslandSettingsView.surfaceSize(layout)
                     let frame = CGRect(x: (metrics.notchRect.midX - size.width / 2).rounded(),
@@ -234,6 +274,7 @@ import SwiftUI
         screenObserver = nil
         settle.cancel()
         inFlightIslands = nil
+        endWaitForIsland()
         panel?.orderOut(nil)
         SettingsWindow.current?.hide(fade: nil)
     }
@@ -245,6 +286,7 @@ import SwiftUI
         guard suspended != isSuspended else { return }
         isSuspended = suspended
         SettingsWindow.current?.setSuspended(suspended)
+        if suspended { endWaitForIsland() }
         userAway(suspended)
         if suspended {
             giveKeyboardBack()
@@ -260,8 +302,9 @@ import SwiftUI
     /// someone is back.
     func userAway(_ away: Bool) {
         SettingsWindow.userAway(away)
-        guard !away, hasFollowedPowerSource, !SettingsWindow.isPrepared, !isPreparingSettings,
+        guard !away, hasFollowedPowerSource, !SettingsWindow.isPrepared || isPreparationCut, !isPreparingSettings,
               ProcessInfo.processInfo.environment["NI_NO_PREPARE"] != "1" else { return }
+        isPreparationCut = false
         preparation += 1
         prepareSettings(after: Self.settingsPreparationDelay, preparation: preparation)
     }
@@ -364,11 +407,18 @@ import SwiftUI
     /// alert, the colour panel.
     private var hasPassingWindow: Bool {
         NSApp.modalWindow != nil || NSApp.windows.contains { window in
-            guard window !== panel, !(window is SettingsWindow), window.isVisible else { return false }
-            let name = String(describing: type(of: window))
-            return name.contains("Popover") || name.contains("Menu") || window is NSColorPanel || window.isSheet
-                || window.level.rawValue >= NSWindow.Level.modalPanel.rawValue
+            window !== panel && window.isVisible && Self.isPassing(window)
         }
+    }
+
+    /// Not the black over the menu bar in full screen (`BandCoverPanel`): as high as an alert, it is up
+    /// for as long as the island is open there, and counted, Siri and Settings that had lost the
+    /// keyboard waited for it to go, looking every 300 ms, instead of closing.
+    static func isPassing(_ window: NSWindow) -> Bool {
+        guard !(window is SettingsWindow), !(window is BandCoverPanel) else { return false }
+        let name = String(describing: type(of: window))
+        return name.contains("Popover") || name.contains("Menu") || window is NSColorPanel || window.isSheet
+            || window.level.rawValue >= NSWindow.Level.modalPanel.rawValue
     }
 
     /// Gives the panel the keyboard back once our passing windows are gone (it lost it to them), or
@@ -479,18 +529,30 @@ import SwiftUI
                 ThriftWatch.setPointerZone(notch: next.notchRect, primaryTop: NSScreen.screens.first?.frame.maxY ?? next.screenFrame.maxY)
             }
         }
-        guard next != nil else {
+        guard let next else {
             panel?.orderOut(nil)
+            SettingsWindow.current?.setSuspended(true)
             Log.window.notice("No screen available; island hidden until one appears")
             return
         }
         let panel = ensurePanel()
+        let presentation = model.island.presentation
         settle.cancel()
-        stageResting(for: model.island.presentation)
-        updateRestLine(for: model.island.presentation)
+        // What the settle just called off would have done: left on macOS's cards' level, the island
+        // lay over open menus and Control Center from then on.
+        if !Self.covers(presentation) { panel.level = IslandPanel.restingLevel }
+        stageResting(for: presentation)
+        updateRestLine(for: presentation)
+        // Settings' own window goes along: its page area says where it is only as SwiftUI lays it out,
+        // which a screen that moved, or another of the same size, does not ask for.
+        if presentation.isSettings { SettingsWindow.current?.follow(next) }
         guard !isSuspended else { return }
         panel.orderFrontRegardless()
+        SettingsWindow.current?.setSuspended(false)
         hostingView?.setNeedsPointerRefresh()
+        // Given back as the Mac was locked or its screens slept (`setSuspended`): Siri and Settings are
+        // still open, and without it neither Esc nor a click elsewhere closed them.
+        if presentation.takesKeyboard { takeKeyboard() }
     }
 
     private func ensurePanel() -> IslandPanel {
@@ -514,9 +576,7 @@ import SwiftUI
         // a transition (even with `sizingOptions = []`), which shrank the stage around the
         // animating island, pinned at its top-left corner, and crashed AppKit's constraints pass.
         let stage = IslandStageView(frame: CGRect(origin: .zero, size: panel.frame.size))
-        hosting.frame = stage.content.bounds
-        hosting.autoresizingMask = [.width, .height]
-        stage.content.addSubview(hosting)
+        stage.content.host(hosting)
         panel.contentView = stage
         stageView = stage
         outlineMotion.attach(to: stage)
@@ -678,9 +738,33 @@ import SwiftUI
             restageNextTurn()
             return
         }
+        let size = hostingView.frame.size
+        stageView?.content.canvas = canvas(for: frame)
+        hostingView.isWindowMoving = hostingView.frame.size == size && StageContentView.frame(of: stageView?.content.canvas ?? .zero, in: frame.size).size == size
         panel.stage(frame)
+        hostingView.isWindowMoving = false
         hostingView.islandRect = StageGeometry.local(islands, in: frame)
         Log.window.debug("stage \(frame.logDescription, privacy: .public) island \(islands.logDescription, privacy: .public)")
+    }
+
+    /// The largest stage so far of this layout, on this screen; and what it was so for.
+    private var standingCanvas: CGSize = .zero
+    private var standingFor: (layout: IslandLayout, metrics: NotchMetrics)?
+
+    /// What SwiftUI lays the island out on: the largest stage it had, from the open panel's on, so a
+    /// window growing or shrinking round the island is not laid out again (`StageContentView`). Not
+    /// for Settings and what is as large (`StageGeometry.standsOnCanvas`), and not on a screen of
+    /// whole pixels, where a canvas centred on a window of another width could lie on half of one.
+    private func canvas(for frame: CGRect) -> CGSize {
+        guard let metrics, StageGeometry.standsOnCanvas(frame.size, layout: model.layout, metrics: metrics),
+              NSScreen.screens.first(where: { $0.frame == metrics.screenFrame })?.backingScaleFactor ?? 1 >= 2 else { return .zero }
+        let layout = model.layout
+        if standingFor?.layout != layout || standingFor?.metrics != metrics {
+            standingFor = (layout, metrics)
+            standingCanvas = StageGeometry.restingFrame(for: .expanded(.home), layout: layout, metrics: metrics).size
+        }
+        standingCanvas = StageGeometry.canvas(standingCanvas, covering: frame.size)
+        return standingCanvas
     }
 
     /// Re-derives the stage from the state of the next turn (the frame asked for now may be stale
@@ -763,6 +847,9 @@ import SwiftUI
         let newRect = StageGeometry.islandFrame(for: presentation, layout: layout, metrics: metrics)
         guard oldRect != newRect else {
             stagedLayout = layout
+            // A settle under way was for the old layout and lets go now (`armSettle`): the stage stayed
+            // large, taking the menu bar's clicks around the island, until the next transition.
+            if inFlightIslands != nil { armSettle() }
             return
         }
         grow(toCover: oldRect.union(newRect))

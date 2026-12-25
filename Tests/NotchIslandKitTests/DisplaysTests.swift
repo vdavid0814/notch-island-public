@@ -17,7 +17,7 @@ import Testing
     private let macBook = screen(1, builtIn: true, notch: true, key: "")
     private let flatMacBook = screen(1, builtIn: true, notch: false, key: "")
     private let studio = screen(2, builtIn: false, notch: false, key: "1552-44-7", name: "Studio Display")
-    private let msi = screen(3, builtIn: false, notch: false, key: "14627-1-0", name: "MAG 321CQ E18")
+    private let msi = screen(3, builtIn: false, notch: false, key: "1000-1-0", name: "Studio 27")
 
     @Test func automaticKeepsTheNotchElseTheMenuBarScreen() {
         // A monitor owning the menu bar does not take the island from the notch.
@@ -82,7 +82,7 @@ import Testing
 
     @Test func longMonitorNamesAreCut() {
         #expect(ScreenID(key: "1", name: "LG UltraFine Display Ergo 32").shortName == "LG UltraFine Disp…")
-        #expect(ScreenID(key: "1", name: "MAG 321CQ E18").shortName == "MAG 321CQ E18")
+        #expect(ScreenID(key: "1", name: "Studio 27").shortName == "Studio 27")
     }
 
     @Test func theChoiceIsStoredAndKept() {
@@ -90,10 +90,10 @@ import Testing
         let preferences = Preferences(defaults: defaults)
         #expect(preferences.islandScreen == .automatic)
         #expect(preferences.displayNotice && preferences.displayNoticeDuration == 15)
-        preferences.islandScreen = .external(ScreenID(key: "14627-1-0", name: "MAG 321CQ E18"))
+        preferences.islandScreen = .external(ScreenID(key: "1000-1-0", name: "Studio 27"))
         preferences.restLine.length = 100
         let again = Preferences(defaults: defaults)
-        #expect(again.islandScreen == .external(ScreenID(key: "14627-1-0", name: "MAG 321CQ E18")))
+        #expect(again.islandScreen == .external(ScreenID(key: "1000-1-0", name: "Studio 27")))
         #expect(again.restLine.length == 100)
     }
 

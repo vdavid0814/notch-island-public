@@ -119,6 +119,29 @@ A name with no space in it (a file's) goes on after one of its signs — `_ . - 
 **Buttons count as they look**: a layout asks how wide each is in the shape and size it was given (`Buttons`), so one made
 larger, or a circle where a capsule was, has its room from the others.
 
+**With the song's words** (its Lyrics element, off in a new widget; `NowPlayingWordsLayout`) the player is laid out by the same
+code as without them, in the widget's first cells, and the words are a column at its right, as in the Lyrics widget. The rules,
+each held by a test of `SongWithWordsTests`:
+
+- **The player is never narrower than six cells** (`playerCells`), the size it is whole at with its cover, names, line and
+  buttons, and the words have two or more (`wordCells`), a third of a wider one. So a widget has them from 8 × 2 on
+  (`hasRoomForWords`); smaller it is as without them, the switch in the settings is off with "No room at this size", and nothing
+  on the widget offers them. Made larger, they are back.
+- **The words cost the player nothing** (`thePlayerIsAsItIsWithoutThem`): every part is where it is in a widget as wide as the
+  player alone.
+- **They come second** (`theWordsComeSecond`): a third of the widget at most, in letters no larger than the title's.
+
+`SongWithWordsPictures` draws all of it at every size (`NI_INSPECT=<folder>`), the buttons' glass as grey shapes.
+
+They have their room only while there is something to read (`NowPlayingWordsState`): a video, a podcast or
+a song nobody wrote down is drawn as if the element were off, and the next song starts as the last one was, so that nothing jumps
+while it is looked up. **The two ways are two arrangements**: what was moved in Customize with the words is not what was moved
+without them (`IslandWidget.otherArrangements`, `showingSongWords`), and either comes back as it was, also over a size too small
+for the words (`landedWithOrWithoutSongWords`). **The settings decide
+whether there are words** (the element); a double click on the title or the artist only puts them away for now and brings them
+back (`IslandWidget.hidesSongWords`, outside undo), and in the settings they stay on. `SongWordsSwitch` says so by a faint mark
+after the last letter, where there is room for one. Off in the settings, nothing on the widget offers them. Only `NowPlayingWords` reads the line being sung.
+
 **Something else on the widget changes** (a part switched on or off, a button made larger) once a text was moved by hand: its
 box goes along with its room. The widget notes what was on it as its texts were placed (`IslandWidget.arrangedLook`,
 `noteArranged`); drawn with something else on it (`isRelooked`), `WidgetCarrying(refitting:)` puts each box as far from the edges

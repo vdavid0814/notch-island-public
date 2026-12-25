@@ -18,6 +18,13 @@ import Foundation
         onRecord?(step)
     }
 
+    /// What the user typed, for a step: always between two straight quotes and none of its own, as
+    /// a breadcrumb leaves out what is between them (`TelemetryMapping.redacted`) — with a quote in
+    /// it, "say "hi" now" lost its place and kept the hi. The report the user previews has it whole.
+    static func typed(_ text: String) -> String {
+        "\"" + text.replacingOccurrences(of: "\"", with: "”") + "\""
+    }
+
     static func section() -> DiagnosticsReport.Section {
         var section = DiagnosticsReport.Section("User flow")
         section.add("Steps", steps.isEmpty ? "none since launch" : "\(steps.count) (last \(capacity) kept)")

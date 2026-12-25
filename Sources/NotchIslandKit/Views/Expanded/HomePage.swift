@@ -9,7 +9,7 @@ struct HomePage: View {
 
     var body: some View {
         // (Photographed for Settings: a board of the picture's own, nothing of the user's.)
-        WidgetBoardView(board: model.isPictureScene ? .pictured : model.boards.store(for: page).board, page: page)
+        WidgetBoardView(board: model.isPictureScene ? (model.lyrics.isDemo ? .picturedLyrics : .pictured) : model.boards.store(for: page).board, page: page)
             .islandMenu { [model, page] in
                 IslandMenuItem("Customize Island", systemImage: "square.grid.3x2") {
                     model.studio.showPage(page)

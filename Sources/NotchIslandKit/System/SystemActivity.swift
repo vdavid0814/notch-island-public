@@ -22,6 +22,8 @@ nonisolated struct ActivitySignals: Sendable, Equatable {
     var screenLocked = false
 
     var isSuspended: Bool { screensAsleep || sessionInactive || systemSleeping || screenLocked }
+    /// The Lock Screen is up and can be seen: what `LockScreenNotch` shows goes by it.
+    var isLockedAwake: Bool { screenLocked && !screensAsleep && !sessionInactive && !systemSleeping }
 
     mutating func apply(_ edge: Edge) {
         switch edge {
@@ -43,6 +45,8 @@ nonisolated struct ActivitySignals: Sendable, Equatable {
     /// Screens asleep, session switched away (fast user switching), screen locked, or system going
     /// to sleep.
     private(set) var isSuspended = false
+    /// Locked with its screen on.
+    private(set) var isLockedAwake = false
     private(set) var isLowPowerMode: Bool
     /// `ProcessInfo.thermalState` is `.serious` or worse: the system is already shedding work.
     private(set) var isThermallyConstrained: Bool
@@ -57,6 +61,9 @@ nonisolated struct ActivitySignals: Sendable, Equatable {
 
     /// Why it is (or is not) suspended, for diagnostics.
     var diagnosticsSignals: String { String(describing: signals) }
+
+    /// Locked, its screen on or not.
+    var isLocked: Bool { signals.screenLocked }
 
     @ObservationIgnored private var signals = ActivitySignals()
     @ObservationIgnored private let tokens = NotificationTokens()
@@ -116,11 +123,13 @@ nonisolated struct ActivitySignals: Sendable, Equatable {
         // A stopped monitor must not leave the app believing it is suspended forever.
         signals = ActivitySignals()
         if isSuspended { isSuspended = false }
+        if isLockedAwake { isLockedAwake = false }
     }
 
     private func receive(_ edge: ActivitySignals.Edge) {
         onEdge?(edge)
         signals.apply(edge)
+        if signals.isLockedAwake != isLockedAwake { isLockedAwake = signals.isLockedAwake }
         let suspended = signals.isSuspended
         guard suspended != isSuspended else { return }
         isSuspended = suspended

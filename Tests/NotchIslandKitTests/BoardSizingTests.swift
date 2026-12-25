@@ -137,6 +137,26 @@ import Testing
         #expect(abs(small - 0.75) < 1e-9)
     }
 
+    /// With no room at all it is not scaled to nothing: AppKit ends the app over a scroll view then (the Timer's ruler). With
+    /// any room it is drawn as it always was.
+    @Test func aWidgetIsNeverScaledToNothing() {
+        let bad: [CGFloat] = [0, -3, -.infinity, .nan]
+        for span in [GridSize(width: 1, height: 1), GridSize(width: 5, height: 1), GridSize(width: 12, height: 3)] {
+            let design = WidgetZoom.designSize(span: span)
+            for size in bad.flatMap({ [CGSize(width: $0, height: $0), CGSize(width: $0, height: 90), CGSize(width: 200, height: $0)] }) {
+                let scale = WidgetZoom.scale(span: span, size: size)
+                #expect(scale == WidgetZoom.leastScale && WidgetZoom.laidSize(span: span, size: size) == design, "\(size)")
+            }
+            for share in stride(from: 0.05, through: 1.5, by: 0.05) {
+                let size = CGSize(width: design.width * share, height: design.height * min(share * 1.1, 1.5))
+                let before = min(1, size.width / design.width, size.height / design.height)
+                #expect(WidgetZoom.scale(span: span, size: size) == before)
+                #expect(WidgetZoom.laidSize(span: span, size: size)
+                    == (before < 0.999 ? CGSize(width: size.width / before, height: size.height / before) : size))
+            }
+        }
+    }
+
     /// Reset Size: every board exactly as Size mode found it, though a smaller grid moved and
     /// parked its widgets in between.
     @MainActor @Test func theBoardsComeBackAsTheyWere() {

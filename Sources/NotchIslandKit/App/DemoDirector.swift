@@ -83,10 +83,7 @@ import SwiftUI
         case .pressBarButton(let n):
             Self.pressPageBarButton(model, n)
         case .studioNewPage:
-            // At the limit: the newest of the user's pages goes first (a test's own, made last).
-            if model.preferences.header.customPages.count >= CustomPage.limit, let last = model.preferences.header.customPages.last {
-                model.removePage(last.page)
-            }
+            // At the limit none is added: which of the pages are the user's cannot be told here.
             PerfTrace.mark("studio new page")
             if let added = model.addPage() { model.studio.switchPage(to: added) } else { Log.window.notice("STRESS no page added") }
         case .studioState:
@@ -128,6 +125,26 @@ import SwiftUI
             model.airPodsConnected(.demo)
         case .displays:
             model.showDisplaysNotice()
+        case .meeting(let demo):
+            model.meetings.demo(demo.map { [$0.event(now: Date())] }, lead: demo?.minutes ?? 0)
+        case .agent(let demo): model.agents.demo(demo)
+        case .lyrics(let demo):
+            if let demo {
+                model.media.injectDemo(Self.pictureTrack(), playing: true)
+                if let position = demo.position { model.media.send(.seek(position)) }
+            }
+            model.lyrics.demo(demo)
+        case .lockScreen(let demo):
+            if let demo {
+                if demo.settings.showsSong { model.media.injectDemo(Self.pictureTrack(), playing: true) }
+                if demo.settings.showsCharge, !demo.settings.showsSong { model.power.injectDemo(.demo(level: 76, charging: true, minutes: 72), event: nil) }
+                // Only what is not there already: a timer of the user's goes on as it is.
+                if demo.settings.showsTimer, !model.timers.isCountdownActive, !model.timers.isStopwatchActive {
+                    model.timers.start(duration: 299)
+                    demoCountdown = model.timers.countdown
+                }
+            }
+            model.lockScreen.demo(demo, model: model)
         case .track(let title):
             var track = Self.pictureTrack()
             track.title = title
@@ -291,6 +308,8 @@ import SwiftUI
 
     /// Nothing of an earlier picture left in the notch.
     private func clearActivities(_ model: AppModel) {
+        model.meetings.demo(nil)
+        model.agents.demo(nil)
         model.banners.dismiss()
         model.power.injectDemo(nil, event: nil)
         if injectedLevels {
@@ -355,6 +374,12 @@ import SwiftUI
             model.levels.injectDemo(.volume, value: 0.6)
         case .power:
             model.power.injectDemo(.demo(level: 76, charging: true, minutes: 72), event: .connected)
+        case .agent: model.agents.demo(.command)
+        case .meeting:
+            // At the time the drawn menu bar shows.
+            let time = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: Date()) ?? Date()
+            model.meetings.demo([MeetingDemo().event(now: time)], lead: MeetingDemo().minutes, duration: Preferences.displayNoticeRange.upperBound,
+                                now: time)
         }
     }
 
@@ -429,6 +454,10 @@ import SwiftUI
         model.media.injectDemo(nil, playing: false)
         model.power.injectDemo(nil, event: nil)
         model.recorder.demo(false)
+        model.meetings.demo(nil)
+        model.agents.demo(nil)
+        model.lockScreen.demo(nil, model: model)
+        model.lyrics.demo(nil)
         if injectedLevels {
             injectedLevels = false
             // Silent and in place: restarting the level services here used to report the first
@@ -694,10 +723,19 @@ private struct PictureDesktop: View {
 extension WidgetBoard {
     /// The board on Settings' pictures of the open island (`demo/picturewidgets`), each widget as it is put down: the pictures
     /// ship in the app.
-    static let pictured = WidgetBoard(widgets: [
-        (IslandWidgetKind.nowPlaying, GridRect(column: 0, row: 0, width: 7, height: 3)),
+    static let pictured = board([
+        (.nowPlaying, GridRect(column: 0, row: 0, width: 7, height: 3)),
         (.timer, GridRect(column: 7, row: 0, width: 5, height: 2)),
         (.screenRecording, GridRect(column: 7, row: 2, width: 2, height: 1)),
         (.systemStats, GridRect(column: 9, row: 2, width: 3, height: 1)),
-    ].map { IslandWidget(kind: $0.0, frame: $0.1, options: $0.0.defaultOptions) })
+    ])
+    /// The same with the song's words (`demo/lyrics`).
+    static let picturedLyrics = board([
+        (.nowPlaying, GridRect(column: 0, row: 0, width: 7, height: 3)),
+        (.lyrics, GridRect(column: 7, row: 0, width: 5, height: 3)),
+    ])
+
+    private static func board(_ widgets: [(IslandWidgetKind, GridRect)]) -> WidgetBoard {
+        WidgetBoard(widgets: widgets.map { IslandWidget(kind: $0.0, frame: $0.1, options: $0.0.defaultOptions) })
+    }
 }

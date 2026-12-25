@@ -38,7 +38,7 @@ import Testing
 @Suite struct AssistantListedAppTests {
     @Test func appsAnywhereAreListedButNotTheIndexsOthers() {
         #expect(AssistantSearch.isListedApp("/Users/g/Downloads/Xcode.app"))
-        #expect(AssistantSearch.isListedApp("/Users/g/Documents/curseforge/minecraft/Install/Minecraft.app"))
+        #expect(AssistantSearch.isListedApp("/Users/g/Documents/launcher/games/Install/Example.app"))
         #expect(AssistantSearch.isListedApp("/Applications/Safari.app"))
         #expect(AssistantSearch.isListedApp("/System/Applications/Utilities/Terminal.app"))
         #expect(AssistantSearch.isListedApp("/System/Library/CoreServices/Finder.app"))

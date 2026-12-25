@@ -53,6 +53,43 @@ nonisolated enum BannerHold {
     }
 }
 
+/// When, in the hover delay, the panel's page is built ahead of its opening, and how
+/// (`IslandController.schedulePrewarm`).
+nonisolated enum PanelPrewarm: Equatable {
+    /// Built now: `lowered` on the efficiency cores, else at the thread's own priority.
+    case build(lowered: Bool)
+    /// The pointer is still on its way (or passing by): looked at again a moment later.
+    case lookAgain
+
+    /// Shorter delays have no room for it: the opening builds the page itself. From here on it is begun
+    /// in the delay, also where it takes longer: what is done by the opening is not waited for.
+    static let shortestDelay: TimeInterval = 0.04
+    /// Building the page takes ~55 ms at the thread's own priority and about twice that on the
+    /// efficiency cores (measured, `docs/ENERGY-LOG.md`): there only where that long is left, or the
+    /// opening would wait for it.
+    static let loweredBuild: TimeInterval = 0.12
+    /// A delay longer than this leaves its first part alone: who only rests there costs nothing.
+    static let lead: TimeInterval = 0.2
+    /// The first part of any delay, in which a pointer passing by has gone again.
+    static let passingShare = 0.35
+    static let lookInterval: TimeInterval = 0.03
+    /// Points a second. One that crosses the notch without opening it does so within the delay: at
+    /// the standard 0.1 s, ~185 pt at 1850 or more. One that comes to rest is slower by then.
+    static let restingSpeed: CGFloat = 1000
+
+    /// How long after the pointer came onto the island it is first looked at; nil: not at all.
+    static func firstLook(delay: TimeInterval) -> TimeInterval? {
+        guard delay >= shortestDelay else { return nil }
+        return max(delay * passingShare, delay - lead)
+    }
+
+    /// `moved`: how far the pointer came in the `elapsed` seconds since the last look.
+    static func decide(moved: CGFloat, elapsed: TimeInterval, remaining: TimeInterval) -> PanelPrewarm {
+        guard moved <= restingSpeed * max(elapsed, 0) else { return .lookAgain }
+        return .build(lowered: remaining >= loweredBuild)
+    }
+}
+
 nonisolated extension BannerKind {
     /// Volume or brightness, in any of its looks.
     var isLevel: Bool {
@@ -69,7 +106,7 @@ nonisolated extension BannerKind {
     /// island out from under it.
     var isInteractive: Bool {
         switch self {
-        case .level, .levelPill, .levelCovering, .timerFinished, .displays: true
+        case .level, .levelPill, .levelCovering, .timerFinished, .displays, .meeting, .agentRequest, .agentNotice: true
         case .power, .dropTarget, .anchorTarget, .airPods, .trackTitle: false
         }
     }
@@ -84,7 +121,9 @@ nonisolated extension BannerKind {
         // the point (asked for, Nov 24 2026: in Safari's full screen macOS's card showed bare).
         case .levelCovering: true
         case .airPods: IslandLayout.coversAirPodsCard
-        case .power, .timerFinished, .dropTarget, .anchorTarget, .displays, .trackTitle: false
+        // Work stands still until it is answered (asked for, Dec 24 2026).
+        case .agentRequest: true
+        case .power, .timerFinished, .dropTarget, .anchorTarget, .displays, .trackTitle, .meeting, .agentNotice: false
         }
     }
 }
@@ -105,14 +144,19 @@ nonisolated extension BannerKind {
     /// A drag ended elsewhere: clear the drop banner after this long, so a drop
     /// that did land on the island is handled before the banner goes away.
     static let dragEndClearDelay: TimeInterval = 0.45
+    /// How long a finished timer's banner is up; then the timer counts as seen.
+    static let finishedTimerBanner: TimeInterval = 30
 
     private unowned let model: AppModel
     private let pointerMonitor = PointerMonitor()
+    let pointerRest = PointerRest()
 
     /// Local mouse-up monitor, installed only while `isInteracting`; see `watchInteraction()`.
     private var releaseMonitor: Any?
 
     private let hoverDwell = DelayedAction()
+    /// Looks at the pointer in the hover delay, for the panel's page to be built ahead (`PanelPrewarm`).
+    private let prewarmLook = DelayedAction()
     private let closeTimer = DelayedAction()
     private let unvisitedTimer = DelayedAction()
     private let dropLingerTimer = DelayedAction()
@@ -137,6 +181,15 @@ nonisolated extension BannerKind {
     private var suppressHoverOpenUntilExit = false
     /// While recording, the panel was asked for: it shows instead of the recording card until it closes.
     private var wantsPanelWhileRecording = false
+    /// Until when a finished timer's banner is up, also while another banner has its place.
+    private var timerBannerEnd: ContinuousClock.Instant?
+    /// Opened from the terminal beside the notch: the agents at work show, not the panel.
+    private var wantsQuestion = false
+    /// When the island last became smaller under the pointer: a question's card took the panel's place, or a row of what is
+    /// going on went. The pointer that is outside by it has not left it, which would close it at once.
+    private var shrankAt: Date?
+    /// The island's outline is smaller by then, and the pointer reported outside.
+    private static let shrinking: TimeInterval = 1
     /// `demo/hover`: a pointer that exists only for the controller, wherever the real one is.
     private var isPointerSimulated = false
     /// A full-screen window covers the notch screen (see `setHidden`).
@@ -168,6 +221,7 @@ nonisolated extension BannerKind {
 
     init(model: AppModel) {
         self.model = model
+        pointerRest.moved = { [weak self] in self?.reconcile() }
         pointerMonitor.onChange = { [weak self] inside in
             self?.pointerMonitorChanged(inside)
         }
@@ -191,6 +245,7 @@ nonisolated extension BannerKind {
         }
         observationGeneration += 1
         observeInputs()
+        updateLiveItems()
         inputsChanged()
         // A menu open over the panel (the top bar's "⋯", a context menu) keeps it open: the pointer
         // leaves the island to reach the menu's items.
@@ -212,8 +267,10 @@ nonisolated extension BannerKind {
         isStarted = false
         observationGeneration += 1
         model.banners.onExpire = nil
-        for timer in [hoverDwell, closeTimer, unvisitedTimer, dropLingerTimer, dragEndTimer] { timer.cancel() }
+        for timer in [hoverDwell, prewarmLook, closeTimer, unvisitedTimer, dropLingerTimer, dragEndTimer] { timer.cancel() }
         pointerMonitor.stop()
+        pointerRest.shows(nil)
+        pointerRest.watch(false)
         monitorInside = nil
         setReleaseMonitor(installed: false)
         menuObservers.forEach(NotificationCenter.default.removeObserver)
@@ -252,6 +309,7 @@ nonisolated extension BannerKind {
             for timer in [hoverDwell, closeTimer, unvisitedTimer, dropLingerTimer] { timer.cancel() }
             if model.island.isPinned { model.island.isPinned = false }
             wantsExpanded = false
+            wantsPanelWhileRecording = false
         }
         inputsChanged()
     }
@@ -259,11 +317,18 @@ nonisolated extension BannerKind {
     // MARK: Explicit intents
 
     func expand(page: ExpandedPage? = nil, pinned: Bool = false, userInitiated: Bool) {
-        if userInitiated { MainThrift.raise() }
+        if userInitiated {
+            MainThrift.raise()
+            // Asked for now (`open?page=`, Pin): in Settings' or Siri's place. Left behind them, the
+            // panel came up only once they were closed.
+            wantsAssistant = false
+            wantsSettings = false
+        }
+        wantsQuestion = false
         hoverDwell.cancel()
         // A page asked for by name (a file dragged to the shelf, `open?page=`) is the panel, also
         // while recording; the pointer and a plain open bring the recording card then.
-        if page != nil, model.recorder.isRecording || model.updater.notice != nil { wantsPanelWhileRecording = true }
+        if page != nil, hasNotice { wantsPanelWhileRecording = true }
         if let page, model.island.page != page, model.availablePages.contains(page) || page == .whatsNew || page == .appInfo { model.island.show(page) }
         if pinned, !model.island.isPinned { model.island.isPinned = true }
         // Closed on the camera's stage, the island opens again on the page the camera grew from.
@@ -288,8 +353,13 @@ nonisolated extension BannerKind {
     }
 
     /// What this version brought (`WhatsNewPage`), in the panel and kept open until it is closed
-    /// (Done, a click elsewhere, another page).
-    func showWhatsNew() {
+    /// (Done, a click elsewhere, another page). `byItself`, after an update: it waits for Settings or
+    /// Siri to close; asked for, it takes their place.
+    func showWhatsNew(byItself: Bool = false) {
+        if !byItself {
+            wantsAssistant = false
+            wantsSettings = false
+        }
         expand(page: .whatsNew, pinned: true, userInitiated: false)
     }
 
@@ -318,6 +388,7 @@ nonisolated extension BannerKind {
     /// The page changes as SwiftUI animates it (not on the items' layers): the island's outline
     /// grows out of the notch to the new size, the picture with it.
     func showCamera(_ page: ExpandedPage) {
+        wantsQuestion = false
         MainThrift.raise()
         hoverDwell.cancel()
         if !model.island.isPinned { model.island.isPinned = true }
@@ -341,17 +412,42 @@ nonisolated extension BannerKind {
         inputsChanged()
     }
 
+    // MARK: Agents
+
+    /// From the panel's row (`LiveStrip`): the question in the panel's place, all of it.
+    func showAgentQuestion() {
+        guard model.agents.isWaiting else { return }
+        wantsQuestion = true
+        shrankAt = .now
+        wantsExpanded = true
+        inputsChanged()
+    }
+
     /// The recording ended: its card closes (the panel, if that was open, stays).
     func recordingStopped() {
         if case .expanded(.recording) = model.island.presentation { close(releasingPin: true) }
-        wantsPanelWhileRecording = false
+        if !wantsExpanded { wantsPanelWhileRecording = false }
         inputsChanged()
     }
 
     /// The update notice was closed: its card closes with it.
     func updateNoticeEnded() {
         if case .expanded(.update) = model.island.presentation { close(releasingPin: true) }
-        wantsPanelWhileRecording = false
+        if !wantsExpanded { wantsPanelWhileRecording = false }
+        inputsChanged()
+    }
+
+    /// A recording, an update or a call about to start: the pointer opens its card instead of the panel once its pill shows.
+    private var hasNotice: Bool { model.recorder.isRecording || model.updater.notice != nil || model.meetings.ongoing != nil || model.agents.isWaiting }
+
+    /// The minutes left to a call, or an agent's question, come beside the notch: a panel already open stays the panel.
+    func noticeCardBegins() {
+        if wantsExpanded { wantsPanelWhileRecording = true }
+    }
+
+    /// Joined, closed or over, answered: its card closes with it.
+    func noticeCardEnded(_ page: ExpandedPage) {
+        if case .expanded(page) = model.island.presentation { close(releasingPin: true) }
         inputsChanged()
     }
 
@@ -375,6 +471,7 @@ nonisolated extension BannerKind {
         MainThrift.raise()
         for timer in [hoverDwell, closeTimer, unvisitedTimer] { timer.cancel() }
         wantsExpanded = false
+        wantsPanelWhileRecording = false
         if model.island.isPinned { model.island.isPinned = false }
         guard !wantsAssistant else { return }
         wantsAssistant = true
@@ -392,8 +489,9 @@ nonisolated extension BannerKind {
     private var hasOpenedAssistant = false
 
     /// Settings in the island, on `pane`; opened without one, on General (asked for: not the page
-    /// it was closed on). It takes the open panel's or the assistant's place.
-    func openSettings(pane: IslandSettingsPane? = nil) {
+    /// it was closed on). It takes the open panel's or the assistant's place. `isStep`: back from
+    /// What's New, a step of Settings' own history, which goes on.
+    func openSettings(pane: IslandSettingsPane? = nil, isStep: Bool = false) {
         MainThrift.raise()
         for timer in [hoverDwell, closeTimer, unvisitedTimer] { timer.cancel() }
         if let pane {
@@ -403,10 +501,17 @@ nonisolated extension BannerKind {
             model.settingsHistory.withoutRecording { model.settingsPane = .general }
         }
         wantsExpanded = false
+        wantsPanelWhileRecording = false
+        let wasAssistant = wantsAssistant
         wantsAssistant = false
         if model.island.isPinned { model.island.isPinned = false }
         Log.island.notice("open settings from \(String(describing: self.model.island.presentation), privacy: .public)\(self.wantsSettings ? " (already open)" : "", privacy: .public)")
-        guard !wantsSettings else { return }
+        guard !wantsSettings else {
+            // Siri was open over Settings: it goes now (`wantsAssistant` is not observed).
+            if wasAssistant { inputsChanged() }
+            return
+        }
+        if !isStep { model.settingsHistory.clear() }
         wantsSettings = true
         openWasUserInitiated = true
         // Opening Settings draws a page near the screen's size on the CPU (shadows, blurs,
@@ -426,10 +531,16 @@ nonisolated extension BannerKind {
         MainThrift.lowPowerTurn { [weak self] in self?.inputsChanged() }
     }
 
-    /// Esc, a click outside, or the island losing the keyboard: whichever of the two is open.
+    /// Esc, a click outside, or the island losing the keyboard: whichever of the two is open; both,
+    /// where Siri was opened over Settings, in one change of the island (one after the other,
+    /// Settings came up for a moment between them).
     func closeKeyboardOverlay() {
-        closeAssistant()
-        closeSettings()
+        if wantsSettings {
+            wantsAssistant = false
+            closeSettings()
+        } else {
+            closeAssistant()
+        }
     }
 
     func closeAssistant() {
@@ -493,6 +604,8 @@ nonisolated extension BannerKind {
     /// notice): an open panel's own scroll views keep their scrolling.
     func scrolled(_ event: NSEvent) -> Bool {
         if case .expanded(let page) = model.island.presentation, !page.isNoticeCard { return swipedPages(event) }
+        // What an agent asks is scrolled through.
+        if model.island.presentation == .banner(.agentRequest) { return false }
         let settings = model.preferences.siri
         guard settings.swipeOpens, !model.island.presentation.isOpen else { return false }
         // A new gesture (or a wheel turned again after a pause) starts from zero.
@@ -725,9 +838,14 @@ nonisolated extension BannerKind {
             countdownActive: model.timers.isCountdownActive,
             stopwatchActive: model.timers.isStopwatchActive,
             nowPlayingActive: model.preferences.showNowPlaying && model.media.isActive && !model.demoQuietsMedia,
+            lyricsActive: model.lyrics.isUnderNotch,
             recordingActive: model.recorder.isRecording,
             wantsPanelWhileRecording: wantsPanelWhileRecording,
             updateNoticeActive: model.updater.notice != nil,
+            meetingActive: model.meetings.ongoing != nil,
+            agentWaiting: model.agents.isWaiting,
+            agentWorking: model.agents.isWorking,
+            wantsQuestion: wantsQuestion,
             shelfCountActive: model.preferences.shelfEnabled && model.preferences.shelfShowsCount
                 && !model.shelf.items.isEmpty
         )
@@ -750,6 +868,7 @@ nonisolated extension BannerKind {
             _ = model.banners.isHeld
             _ = model.timers.countdown
             _ = model.layout
+            _ = model.currentLiveItems
         } onChange: { [weak self] in
             Task { @MainActor in self?.observedInputsChanged(generation) }
         }
@@ -758,8 +877,20 @@ nonisolated extension BannerKind {
     private func observedInputsChanged(_ generation: Int) {
         guard isStarted, generation == observationGeneration else { return }
         observeInputs()
+        updateLiveItems()
         inputsChanged()
     }
+
+    /// What is going on, for the panel's strip: with the panel open the island grows and shrinks for it.
+    func updateLiveItems() {
+        let items = model.currentLiveItems
+        guard items != model.liveItems else { return }
+        let grows = items.count != model.liveItems.count && model.island.presentation.isExpanded
+        if grows, items.count < model.liveItems.count, pointerInside { shrankAt = .now }
+        withAnimation(grows ? Self.liveAnimation : nil) { model.liveItems = items }
+    }
+
+    static let liveAnimation = Animation.spring(duration: 0.38, bounce: 0.12)
 
     private func presentationChanged(from: IslandPresentation, to: IslandPresentation) {
         // Settings' teardown (its pages, forms and pictures, ~80 ms) once it has closed.
@@ -793,10 +924,12 @@ nonisolated extension BannerKind {
 
         watchInteraction()
         let isLevel = banners.current?.isLevel == true
+        pointerRest.shows(isPointerSimulated ? nil : banners.current)
+        pointerRest.watch(pointerInside && presentation.isBanner && !isLevel)
         let hold = BannerHold.isHeld(
             hasBanner: banners.current != nil,
             isBannerShowing: presentation.isBanner,
-            isPointerInside: pointerInside,
+            isPointerInside: pointerInside && (isLevel || !pointerRest.isResting),
             isInteracting: island.isInteracting,
             isLevel: isLevel,
             isPointerOnSlider: island.isOnLevelSlider
@@ -808,8 +941,19 @@ nonisolated extension BannerKind {
         }
 
         // "Done" / "+1 min" end the finished state; the banner follows the timer.
-        if banners.current == .timerFinished, !isCountdownFinished {
-            banners.dismiss(.timerFinished)
+        if isCountdownFinished {
+            let end = timerBannerEnd ?? .now + .seconds(Self.finishedTimerBanner)
+            timerBannerEnd = end
+            // Another banner had its place (a volume key, the charger) and has gone: back for what is
+            // left of its time, or, that being over, the timer counts as seen as after its own end
+            // (`bannerExpired`). Without either the bell stayed in the notch for good.
+            if banners.current == nil {
+                let left = ContinuousClock.Instant.now.duration(to: end)
+                if left > .zero { banners.post(.timerFinished, duration: left / .seconds(1)) } else { model.timers.acknowledge() }
+            }
+        } else {
+            timerBannerEnd = nil
+            if banners.current == .timerFinished { banners.dismiss(.timerFinished) }
         }
 
         if pointerInside, !presentation.isExpanded { armHoverOpen() }
@@ -826,7 +970,9 @@ nonisolated extension BannerKind {
         case .closeIfNeverVisited:
             closeTimer.cancel()
             if !unvisitedTimer.isPending {
-                unvisitedTimer.schedule(after: Self.unvisitedTimeout) { [weak self] in self?.autoClose() }
+                // A question is to be read: as long as its card stays by itself.
+                let isQuestion = model.island.presentation == .expanded(.agent)
+                unvisitedTimer.schedule(after: isQuestion ? max(Self.unvisitedTimeout, model.preferences.agents.duration) : Self.unvisitedTimeout) { [weak self] in self?.autoClose() }
             }
         }
     }
@@ -857,6 +1003,7 @@ nonisolated extension BannerKind {
         guard wantsExpanded else { return }
         wantsExpanded = false
         wantsPanelWhileRecording = false
+        (wantsQuestion, shrankAt) = (false, nil)
         inputsChanged()
     }
 
@@ -892,13 +1039,17 @@ nonisolated extension BannerKind {
         let inside = pointerInside
         if inside != model.island.isHovering {
             Log.island.info("pointer \(inside ? "entered" : "left", privacy: .public)")
+            if inside, model.island.presentation.isExpanded { model.controls.pointerCame() }
         }
         model.island.setHovering(inside)
         if inside {
             pointerHasVisited = true
         } else {
+            if let shrankAt, -shrankAt.timeIntervalSinceNow < Self.shrinking { pointerHasVisited = false }
+            shrankAt = nil
             suppressHoverOpenUntilExit = false
             hoverDwell.cancel()
+            prewarmLook.cancel()
         }
         if model.island.presentation.isAssistant {
             updateAssistantHover()
@@ -970,26 +1121,56 @@ nonisolated extension BannerKind {
         hoverDwell.schedule(after: delay) { [weak self] in
             self?.hoverDwellElapsed(wasOverIsland: isOverIsland)
         }
-        if isOverIsland { prewarmPanel(within: delay) }
+        if isOverIsland { schedulePrewarm(within: delay) }
     }
 
     /// The pointer rests on the island and the panel opens once the hover delay is up: its page is
-    /// built now, hidden, in a turn of its own on the efficiency cores (`IslandModel.panelPrewarm`).
+    /// built in that delay, hidden (`IslandModel.prewarmPanel`), and the opening only shows it.
     ///
-    /// The panel's last page is kept for 10 s after a close (`IslandContentStack.keepDuration`);
-    /// any later opening — most of them — built the whole page in the opening's own turn (~55 ms,
-    /// half of it on a performance core: Activity Monitor ~130–160 for one opening, measured). In
-    /// the hover delay that work costs a fraction of it, and the opening then only shows the page.
-    /// Nothing is done when the delay is too short to fit it, or when the pointer opens something
-    /// else (the recording card, the update notice).
-    private func prewarmPanel(within delay: TimeInterval) {
-        guard delay >= 0.1, !model.island.presentation.isOpen, !model.island.isPanelKept,
-              !model.recorder.isRecording, model.updater.notice == nil else { return }
-        MainThrift.lowPower(for: delay * 0.6)
-        // A turn of its own: the pointer event's turn runs at the event's priority whatever the
-        // thread's quality of service is.
+    /// The panel's last page is kept for ten minutes after a close (`IslandContentStack.keepDuration`);
+    /// an opening without it (the first one, and any later than that) built the whole page in the
+    /// opening's own turn (~55 ms, measured), and the island stood still for it.
+    ///
+    /// Not at once: a pointer on its way past the notch (to a menu, along the screen's edge) would
+    /// have the page built for nothing. It is looked at a little into the delay, and the page built
+    /// once it has slowed down (`PanelPrewarm`); gone by then, nothing was done. Nothing either when
+    /// the delay is too short to fit it, or when something goes on that has a row or a card of its
+    /// own (`hasNotice`).
+    private func schedulePrewarm(within delay: TimeInterval) {
+        prewarmLook.cancel()
+        guard let first = PanelPrewarm.firstLook(delay: delay), wantsPrewarm else { return }
+        lookForPrewarm(after: first, from: NSEvent.mouseLocation, at: .now, opensAt: .now + .seconds(delay))
+    }
+
+    private var wantsPrewarm: Bool {
+        !model.island.presentation.isOpen && !model.island.isPanelKept && !hasNotice
+    }
+
+    private func lookForPrewarm(after wait: TimeInterval, from start: CGPoint, at begun: ContinuousClock.Instant,
+                                opensAt: ContinuousClock.Instant) {
+        prewarmLook.schedule(after: wait) { [weak self] in
+            // Whatever ended the hover delay (a click, a drag, Siri) ended this with it.
+            guard let self, self.hoverDwell.isPending, self.wantsPrewarm, self.isPointerOverIsland else { return }
+            let now = ContinuousClock.now
+            let pointer = NSEvent.mouseLocation
+            let remaining = now.duration(to: opensAt) / .seconds(1)
+            switch PanelPrewarm.decide(moved: hypot(pointer.x - start.x, pointer.y - start.y),
+                                       elapsed: begun.duration(to: now) / .seconds(1), remaining: remaining) {
+            case .build(let lowered): self.prewarmPanel(lowered: lowered, within: remaining)
+            case .lookAgain: self.lookForPrewarm(after: PanelPrewarm.lookInterval, from: pointer, at: now, opensAt: opensAt)
+            }
+        }
+    }
+
+    private func prewarmPanel(lowered: Bool, within delay: TimeInterval) {
+        if lowered { MainThrift.lowPower(for: delay * 0.6) }
+        // A turn of its own: this one runs at its task's priority whatever the thread's quality of
+        // service is.
         let timer = Timer(timeInterval: 0, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.island.prewarmPanel() }
+            MainActor.assumeIsolated {
+                // Something may have opened in between: nothing is built behind it.
+                if let self, self.wantsPrewarm { self.model.island.prewarmPanel() }
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
     }
@@ -1045,5 +1226,7 @@ nonisolated extension BannerKind {
     /// the compact bell does not linger forever.
     private func bannerExpired(_ kind: BannerKind) {
         if kind == .timerFinished, isCountdownFinished { model.timers.acknowledge() }
+        if kind == .meeting { model.meetings.bannerExpired() }
+        if kind == .agentRequest || kind == .agentNotice { model.agents.bannerExpired() }
     }
 }

@@ -14,8 +14,7 @@ import Sentry
 ///   it cost before Sentry (0.2 wakeups a second, docs/ENERGY-LOG.md).
 /// - **Detailed** (About ▸ Detailed Diagnostics): the SDK runs all the time, with its crash
 ///   handler (the crash with the app's own state and the steps before it), its App Hang watcher,
-///   the system's events as breadcrumbs and the user's flow with what was typed; the whole report
-///   goes every hour.
+///   the system's events as breadcrumbs and the user's flow; the whole report goes every hour.
 ///
 /// In both: every likely cause as an issue of its own (grouped by the check's id across Macs),
 /// NotchIsland's own error lines, the whole report when asked for or something happened, bug
@@ -39,7 +38,10 @@ import Sentry
     static let resendGap: TimeInterval = 24 * 3600
     static let sentKey = "ni2.telemetry.sent"
     /// How long a standard-mode delivery waits for Sentry to take its events before closing.
-    static let flushTimeout: TimeInterval = 15
+    nonisolated static let flushTimeout: TimeInterval = 15
+    /// A standard-mode delivery on its way: its flush and its close. No other starts, and detailed
+    /// mode does not take the SDK over, until it is done.
+    private var delivery: Task<Void, Never>?
 
     init(config: TelemetryConfig = .from(info: Bundle.main.infoDictionary), defaults: UserDefaults = .standard,
          queueFile: URL? = DiagnosticsCenter.supportFolder?.appendingPathComponent("Mixpanel/queue.json")) {
@@ -50,7 +52,7 @@ import Sentry
 
     var isConfigured: Bool { config.isConfigured }
     /// Sentry runs between reports (detailed mode).
-    var keepsSentryRunning: Bool { isRunning && mode == .detailed && SentrySDK.isEnabled }
+    var keepsSentryRunning: Bool { isRunning && mode == .detailed && delivery == nil && SentrySDK.isEnabled }
 
     // MARK: Lifecycle
 
@@ -62,7 +64,8 @@ import Sentry
         if isRunning { stopSentry() }
         isRunning = true
         self.mode = mode
-        if mode == .detailed { startSentry(detailed: true) }
+        // A delivery on its way starts it at its end.
+        if mode == .detailed, delivery == nil { startSentry(detailed: true) }
         if mixpanel == nil, let token = config.mixpanelToken, config.hasMixpanel {
             mixpanel = MixpanelClient(token: token, host: config.mixpanelHost, distinctID: installID, common: [
                 "app_version": .string(version), "app_build": .string(build),
@@ -95,7 +98,7 @@ import Sentry
         let user = User(userId: identity.installID)
         if identity.sender != "Anonymous" { user.username = identity.sender }
         // Not the connection's address: Sentry would store it and place the user on a map from it
-        // ("Lovasberény", seen with the first real event). No address is a stand-in it ignores.
+        // (the town, seen with the first real event). No address is a stand-in it ignores.
         user.ipAddress = "0.0.0.0"
         SentrySDK.setUser(user)
     }
@@ -127,8 +130,12 @@ import Sentry
             options.enableNetworkBreadcrumbs = false
             options.enableCaptureFailedRequests = false
             options.maxBreadcrumbs = 100
+            // `close` runs on the main thread, whoever calls it, and waits this long for what is
+            // still going out: nothing here waits there. What did not go stays on disk and goes with
+            // the next start.
+            options.shutdownTimeInterval = 0
             options.beforeSend = { event in
-                // The Mac's name is the user's ("David's MacBook Air").
+                // The Mac's name is the user's ("Alex's MacBook Air").
                 event.serverName = nil
                 return event
             }
@@ -136,38 +143,57 @@ import Sentry
         applyUser()
     }
 
+    /// Not while a delivery is on its way: it closes the SDK itself, at its end.
     private func stopSentry() {
-        if SentrySDK.isEnabled { SentrySDK.close() }
+        if delivery == nil, SentrySDK.isEnabled { SentrySDK.close() }
     }
 
     /// `body` with Sentry started: the running SDK in detailed mode; in standard mode one started
-    /// for it, given the steps before as breadcrumbs, flushed and closed after.
-    private func withSentry(_ body: () -> Void) {
-        guard config.hasSentry else { return }
+    /// for it, given the steps before as breadcrumbs, flushed and closed after. The flush waits off
+    /// the main thread: it blocks its caller until the last event is out (up to `flushTimeout`), and
+    /// here it froze the island as long on a slow network. False when it could not go.
+    private func withSentry(_ body: () -> Void) async -> Bool {
+        guard config.hasSentry else { return false }
+        while let delivery { await delivery.value }
+        // Turned off while it waited for the one before.
+        guard isRunning else { return false }
         if keepsSentryRunning {
             body()
-            return
+            return true
         }
         startSentry(detailed: false)
-        guard SentrySDK.isEnabled else { return }
+        guard SentrySDK.isEnabled else { return false }
         for step in flow().suffix(60) {
             let crumb = Breadcrumb(level: .info, category: "flow")
             crumb.message = TelemetryMapping.redacted(step)
             SentrySDK.addBreadcrumb(crumb)
         }
         body()
-        SentrySDK.flush(timeout: Self.flushTimeout)
-        SentrySDK.close()
+        let delivery = Task {
+            await Self.flushSentry()
+            SentrySDK.close()
+            self.delivery = nil
+            // Detailed mode was turned on meanwhile.
+            if self.isRunning, self.mode == .detailed { self.startSentry(detailed: true) }
+        }
+        self.delivery = delivery
+        await delivery.value
+        return true
+    }
+
+    @concurrent private static func flushSentry() async {
+        SentrySDK.flush(timeout: flushTimeout)
     }
 
     // MARK: As it happens
 
-    /// A step of the user's flow (`DiagnosticsFlow`): live in detailed mode, with what was typed;
-    /// in standard mode the steps go with the next delivery, without it.
+    /// A step of the user's flow (`DiagnosticsFlow`): live in detailed mode, in standard mode with
+    /// the next delivery. Without what was typed in both: a breadcrumb travels with every event,
+    /// seen by nobody first (the whole report, which the user can preview, has it).
     func breadcrumb(_ step: String) {
         guard keepsSentryRunning else { return }
         let crumb = Breadcrumb(level: .info, category: "flow")
-        crumb.message = step
+        crumb.message = TelemetryMapping.redacted(step)
         SentrySDK.addBreadcrumb(crumb)
     }
 
@@ -194,7 +220,7 @@ import Sentry
         snapshot["diagnostics_mode"] = .string(mode.rawValue)
         mixpanel?.track(reason == .launch ? "Launch Report" : "Health Snapshot", snapshot)
         let detailed = mode == .detailed
-        withSentry {
+        _ = await withSentry {
             let tags = ["reason": reason?.rawValue ?? "feedback", "kind": envelope.kind.rawValue, "diagnostics_mode": mode.rawValue]
             // macOS's records first, crash reporter before MetricKit (the same crash comes from
             // both; the `.ips` has the thread names and the symbols macOS already knew).
@@ -342,17 +368,17 @@ import Sentry
     private static func hex(_ value: UInt64) -> String { "0x" + String(value, radix: 16) }
 
     /// A bug report or request as Sentry user feedback, with its report's files.
-    func feedback(_ feedback: DiagnosticsFeedback, envelope: DiagnosticsEnvelope, sender: String) -> Bool {
+    func feedback(_ feedback: DiagnosticsFeedback, envelope: DiagnosticsEnvelope, sender: String) async -> Bool {
         guard isRunning, config.hasSentry else { return false }
         var message = "[\(feedback.kind == .bug ? "Bug" : "Request")] \(feedback.title)"
         for part in [feedback.details, feedback.expected, feedback.steps] where !part.isEmpty { message += "\n\n" + part }
         let attachments = envelope.files.map { Attachment(data: Data($0.text.utf8), filename: $0.name) }
-        withSentry {
+        let delivered = await withSentry {
             SentrySDK.capture(feedback: SentryFeedback(message: message, name: sender == "Anonymous" ? nil : sender, email: nil,
                                                        source: .custom, associatedEventId: nil, attachments: attachments))
         }
-        mixpanel?.track(feedback.kind == .bug ? "Bug Reported" : "Feature Requested")
-        return true
+        if delivered { mixpanel?.track(feedback.kind == .bug ? "Bug Reported" : "Feature Requested") }
+        return delivered
     }
 
     /// Whether `key` may go again (not within `resendGap`); marks it sent when it may.

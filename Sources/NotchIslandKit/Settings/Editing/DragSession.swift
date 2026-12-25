@@ -31,7 +31,7 @@ struct DragSession<ID: Hashable, Target: Equatable>: Equatable {
 /// The "click" of snapping: one tick per new landing place.
 enum SnapTick {
     static func perform() {
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        Haptics.current?.play(.snap)
     }
 }
 

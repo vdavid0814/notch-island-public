@@ -106,7 +106,8 @@ import Testing
     }
 
     /// The row takes the picture's place in one frame: nothing blinks as the pointer comes.
-    @Test func nothingBlinksUnderThePointer() async throws {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["NI_DRIVE"] != nil, "the pictures stand still while Settings is closed, and other suites close it"))
+    func nothingBlinksUnderThePointer() async throws {
         let pointer = Pointer()
         pointer.shown = GridSize(width: 4, height: 2)
         let (window, host) = Self.window(pointer, size: CGSize(width: 250, height: 90))

@@ -187,7 +187,7 @@ nonisolated enum StorageSize: Sendable, Equatable {
 
     fileprivate func advanced(to progress: Double) { self.progress = progress }
 
-    fileprivate func finished(appData: [(StorageSpot, Int64)], snapshots: Int) {
+    func finished(appData: [(StorageSpot, Int64)], snapshots: Int, at now: Date = .now) {
         for (spot, bytes) in appData {
             spots.append(spot)
             sizes[spot.id] = .bytes(bytes)
@@ -195,12 +195,7 @@ nonisolated enum StorageSize: Sendable, Equatable {
         self.snapshots = snapshots
         progress = 1
         isDone = true
-        keep()
-    }
-
-    private func keep() {
-        guard isDone else { return }
-        Self.kept = Kept(spots: spots, sizes: sizes, snapshots: snapshots, at: Self.kept?.at ?? Date())
+        Self.kept = Kept(spots: spots, sizes: sizes, snapshots: snapshots, at: now)
     }
 
     func stop() {
@@ -208,13 +203,13 @@ nonisolated enum StorageSize: Sendable, Equatable {
         scan = nil
     }
 
-    /// Moves the spot to the Trash (or empties it), then measures it and the Trash again.
+    /// Moves the spot to the Trash (or empties it), then measures it and the Trash again: to its end,
+    /// the page closed or not, so the report kept has what is left (not what it was, for ten minutes).
     func remove(_ spot: StorageSpot) {
         guard spot.removal != .none, !removing.contains(spot.id) else { return }
         removing.insert(spot.id)
-        Task { [weak self] in
+        Task {
             await Task.detached(priority: .userInitiated) { StorageScanner.remove(spot) }.value
-            guard let self else { return }
             sizes[spot.id] = await Task.detached(priority: .background) { StorageScanner.measure(spot) }.value
             if let trash = spots.first(where: { $0.removal == .emptyTrash }) {
                 sizes[trash.id] = await Task.detached(priority: .background) { StorageScanner.measure(trash) }.value
@@ -224,7 +219,8 @@ nonisolated enum StorageSize: Sendable, Equatable {
             available = volume.available
             purgeable = volume.purgeable
             removing.remove(spot.id)
-            keep()
+            // The report kept has the new sizes too; the rest of it is as old as it was.
+            for id in [spot.id] + spots.filter({ $0.removal == .emptyTrash }).map(\.id) { Self.kept?.sizes[id] = sizes[id] }
             Log.system.notice("storage: cleared \(spot.id, privacy: .public)")
         }
     }
@@ -513,8 +509,8 @@ nonisolated enum StorageScanner {
         "Mail", "Photos", "Calendars", "Reminders", "Notes", "Maps", "Siri", "Wallpaper",
     ]
 
-    /// An app's name for its folder (`com.davidvarga.cadapp.native` → the app's own name when
-    /// installed, else `Cadapp`), never the bare identifier.
+    /// An app's name for its folder (`com.example.someapp.native` → the app's own name when
+    /// installed, else `Someapp`), never the bare identifier.
     static func appName(for folder: String) -> String {
         guard folder.contains(".") else { return folder }
         // A group container: `group.` or a team's ten letters before the identifier.

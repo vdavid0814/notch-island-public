@@ -387,8 +387,9 @@ struct PermissionsSection: View {
                        steps: [String(localized: "Under System Audio Recording Only, find NotchIsland and switch it on."), missing])
         case .calendars:
             return Row(kind: kind, status: status,
-                       summary: String(localized: "Your coming events, read only while a widget or Spotlight shows them."),
-                       features: [plain(String(localized: "Calendar widget and Spotlight's events"), on: true)],
+                       summary: String(localized: "Your coming events, for the notice before one starts, the Up Next widget and Spotlight. Read on this Mac only."),
+                       features: [plain(String(localized: "Notice before an event, with Join"), on: model.preferences.meetings.isOn),
+                                  plain(String(localized: "Up Next widget and Spotlight's events"), on: true)],
                        steps: [String(localized: "Click Allow… and choose Allow Full Access."), toggle])
         case .contacts:
             return Row(kind: kind, status: status,

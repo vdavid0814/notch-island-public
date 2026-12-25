@@ -218,7 +218,7 @@ struct AssistantView: View {
 
     private func field(_ assistant: AssistantModel) -> some View {
         @Bindable var assistant = assistant
-        let isResponding = assistant.answer?.isResponding == true || assistant.isHandingToSiri
+        let isResponding = assistant.answer?.isResponding == true
         return HStack(spacing: Metrics.Spacing.medium) {
             Group {
                 if let category = assistant.category {
@@ -274,6 +274,7 @@ struct AssistantView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("View Options")
+            .accessibilityLabel("View Options")
         }
         .padding(.horizontal, Metrics.Spacing.large)
         .frame(height: IslandLayout.assistantFieldHeight)
@@ -655,7 +656,7 @@ private struct AppGallery: View {
                     if counts[2] > 0 {
                         rule
                         title("Other")
-                        section(rows, range: (counts[0] + counts[1])..<min(count, counts[0] + counts[1] + counts[2]),
+                        section(rows, range: (counts[0] + counts[1])..<(counts[0] + counts[1] + counts[2]),
                                 columns: columns, iconSize: iconSize)
                     }
                 }

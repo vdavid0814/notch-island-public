@@ -1,7 +1,8 @@
 .build/
 build/
 .swiftpm/
-Vendor/
+/Vendor/
+*.orig
 .DS_Store
 xcuserdata/
 *.dmg

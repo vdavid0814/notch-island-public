@@ -100,6 +100,24 @@ nonisolated enum AssistantRow: Hashable, Identifiable, Sendable {
         case .askChatGPT: "chatgpt"
         }
     }
+
+    /// The row for the user's flow (`DiagnosticsFlow`), whose steps travel as breadcrumbs: what kind
+    /// it is, never whose — `id` holds a file's path, a contact's number, the word looked up.
+    var flowName: String {
+        switch self {
+        case .hit(let hit): "hit:\(hit.kind)"
+        case .action(.shortcut): "action:shortcut"
+        case .clip: "clip"
+        case .window: "window"
+        case .emoji: "emoji"
+        case .definition: "define"
+        case .contact: "contact"
+        case .contactAction(let action): "contactAction:\(action.kind.rawValue)"
+        case .event: "event"
+        case .bookmark: "bookmark"
+        case .category, .action, .command, .settingsPane, .calculation, .permission, .openURL, .askIntelligence, .searchWeb, .askChatGPT: id
+        }
+    }
 }
 
 /// Something the island can do, or one of the user's shortcuts.
@@ -440,6 +458,9 @@ nonisolated struct FileScope: Sendable, Equatable {
     /// How long a query waits for each source (Spotlight, files, the dictionary, Contacts): one
     /// that does not answer is left out, the others land (`SourceDeadline`). Tests shorten it.
     @ObservationIgnored var sourceLimit: Duration = .seconds(3)
+    /// How long the first files read waits: macOS asks the user about their folders meanwhile, one
+    /// after the other. An end all the same, as Siri stays open for the prompt until then.
+    @ObservationIgnored var folderPromptLimit: Duration = .seconds(120)
     /// This model's own record of the sources that are overdue.
     @ObservationIgnored private let sourceOwner = UUID().uuidString + ":"
     /// The user moved the selection (keys or pointer): results landing keep that row selected.
@@ -893,10 +914,12 @@ nonisolated struct FileScope: Sendable, Equatable {
         end()
         releaseTask?.cancel()
         releaseTask = nil
+        SiriPictures.shared.siriOpened()
         if listsAreOld {
             listsAreOld = false
             Task(priority: .background) { [weak self] in await self?.readListsAhead(refreshing: true) }
         }
+        if cachedContactsAccess == nil, settings().showsPeople { readContactsAccessAhead() }
         // Read ahead in the background (`prewarm`): the first query loads the framework's model
         // catalogue on the calling thread (~0.1 s on the main thread at the first opening, measured).
         if let known = knownIntelligence {
@@ -959,15 +982,40 @@ nonisolated struct FileScope: Sendable, Equatable {
         await AssistantIcons.tidyDisk()?.value
     }
 
-    /// Contacts' authorization as read at most `accessLifetime` ago: each read is a question to the
-    /// privacy daemon (tccd, billed to the app), and typing asked it at every keystroke.
+    /// Contacts' authorization as last read: each read is a question to the privacy daemon (tccd,
+    /// billed to the app) that the main thread waited for, and typing asked it at every keystroke.
+    /// Older than `accessLifetime`, it is asked again in the background, for the next search.
     private func recentContactsAccess(now: Date = Date()) -> AccessState {
-        if let cached = cachedContactsAccess, now.timeIntervalSince(cached.read) < Self.accessLifetime { return cached.state }
-        let state = sources.contactsAccess()
-        cachedContactsAccess = (state, now)
+        guard let cached = cachedContactsAccess else {
+            let state = sources.contactsAccess()
+            cachedContactsAccess = (state, now)
+            return state
+        }
+        if now.timeIntervalSince(cached.read) >= Self.accessLifetime { readContactsAccessAhead() }
+        return cached.state
+    }
+
+    private func readContactsAccessAhead() {
+        guard contactsAccessRead == nil else { return }
+        contactsAccessRead = Task { [weak self] in
+            _ = await self?.refreshContactsAccess()
+            self?.contactsAccessRead = nil
+        }
+    }
+
+    /// Read off the main thread and kept, unless macOS's prompt was answered meanwhile (`contactsAnswers`):
+    /// the next search then reads it anew.
+    private func refreshContactsAccess() async -> AccessState {
+        let answers = contactsAnswers
+        let state = await Self.readContactsAccess(sources)
+        if answers == contactsAnswers { cachedContactsAccess = (state, Date()) }
         return state
     }
 
+    @concurrent private static func readContactsAccess(_ sources: AssistantSources) async -> AccessState { sources.contactsAccess() }
+
+    @ObservationIgnored private var contactsAccessRead: Task<Void, Never>?
+    @ObservationIgnored private var contactsAnswers = 0
     @ObservationIgnored private var cachedContactsAccess: (state: AccessState, read: Date)?
     static let accessLifetime: TimeInterval = 30
 
@@ -997,7 +1045,9 @@ nonisolated struct FileScope: Sendable, Equatable {
         if needsBookmarks, refreshing || bookmarks == nil { bookmarks = lists.3 ?? bookmarks ?? [] }
         _ = await sources.apps("a", 1)
         if settings.showsDefinitions { _ = await sources.define("notch") }
-        if settings.showsPeople, sources.contactsAccess() == .granted { _ = await sources.contacts("a", 1) }
+        if settings.showsPeople {
+            if await refreshContactsAccess() == .granted { _ = await sources.contacts("a", 1) }
+        }
     }
 
     /// The assistant closed: cancel everything and forget the query; the lists go `keepDuration`
@@ -1031,6 +1081,7 @@ nonisolated struct FileScope: Sendable, Equatable {
         // Read live at every opening.
         windows = nil
         windowsHaveTitles = false
+        openings &+= 1
         commandStates = [:]
         cancelConfirmation()
         selection = 0
@@ -1043,6 +1094,7 @@ nonisolated struct FileScope: Sendable, Equatable {
         // The icons kept on disk are tidied here too: the prewarm, which tidies them, is skipped
         // when Siri opens first.
         AssistantIcons.tidyDisk()
+        SiriPictures.shared.siriClosed()
         releaseTask?.cancel()
         let keeps = keepsLists()
         releaseTask = Task { [weak self, clock] in
@@ -1156,8 +1208,9 @@ nonisolated struct FileScope: Sendable, Equatable {
     func activateSelection() {
         if let answer {
             // A reply typed over Siri's answer goes on in its conversation.
-            if answer.fromSiri, !answer.isResponding, !trimmedQuery.isEmpty, trimmedQuery != answer.question {
-                askSiri(trimmedQuery, continuing: true)
+            if answer.fromSiri, !trimmedQuery.isEmpty, trimmedQuery != answer.question {
+                // Siri still answering: it goes as soon as it has (`sendWaitingReply`), not lost.
+                if answer.isResponding { waitingReply = trimmedQuery } else { askSiri(trimmedQuery, continuing: true) }
             } else if !answer.fromSiri, !trimmedQuery.isEmpty, trimmedQuery != answer.question { ask() }
             return
         }
@@ -1180,7 +1233,7 @@ nonisolated struct FileScope: Sendable, Equatable {
         // From the root a switch or a Mac command runs only once the query's own results are in:
         // the apps landing may put another row where it was. (Only those have no island command.)
         if category == nil, searchPending, case .command(let command) = row, command.appCommand == nil {
-            DiagnosticsFlow.record("siri: Return on \(row.id) before \"\(trimmedQuery)\" landed, not run")
+            DiagnosticsFlow.record("siri: Return on \(row.flowName) before \(DiagnosticsFlow.typed(trimmedQuery)) landed, not run")
             return
         }
         perform(row, byKey: true)
@@ -1294,7 +1347,7 @@ nonisolated struct FileScope: Sendable, Equatable {
 
     /// A row clicked, or (`byKey`) chosen with Return.
     func perform(_ row: AssistantRow, byKey: Bool = false) {
-        DiagnosticsFlow.record("siri: picked \(row.id) for \"\(trimmedQuery)\"")
+        DiagnosticsFlow.record("siri: picked \(row.flowName) for \(DiagnosticsFlow.typed(trimmedQuery))")
         // From the answer pane the hand-offs take the question that was answered.
         let text = answer?.question ?? trimmedQuery
         switch row {
@@ -1356,8 +1409,8 @@ nonisolated struct FileScope: Sendable, Equatable {
                 onClose?()
             }
         case .event(let event):
-            // Calendar on the event's day.
-            guard let url = URL(string: "calshow:\(Int(event.start.timeIntervalSinceReferenceDate))") else { return }
+            // Calendar with the event picked (`calshow:` is the iPhone's: no app on a Mac answers to it).
+            guard let url = event.calendarURL ?? URL(string: "ical://") else { return }
             onClose?()
             system.open(url)
         case .bookmark(let bookmark):
@@ -1373,6 +1426,7 @@ nonisolated struct FileScope: Sendable, Equatable {
                 self.permissionRequests -= 1
                 self.contactsAccess = access
                 self.cachedContactsAccess = nil
+                self.contactsAnswers += 1
                 self.onFileAccessSettled?()
                 self.search(now: true)
             }
@@ -1406,9 +1460,8 @@ nonisolated struct FileScope: Sendable, Equatable {
         case .control(let control):
             // `refresh` reads only the switches a widget shows: this one is read now, so the
             // switch goes the right way.
-            let on = system.state(command, true) ?? false
             onClose?()
-            system.setControl(control, !on)
+            system.state(command, true) { [system] on in system.setControl(control, !(on ?? false)) }
         case .mac(.emptyTrash) where confirming != row.id:
             confirming = row.id
             confirmArmed = .now
@@ -1437,19 +1490,24 @@ nonisolated struct FileScope: Sendable, Equatable {
 
     /// Reads the states of the switches among `commands` not read yet this opening.
     private func readStates(of commands: [AssistantCommand]) {
+        let opening = openings
         for command in commands where command.hasState && commandStates[command] == nil {
-            if let on = system.state(command, false) { commandStates[command] = on }
+            system.state(command, false) { [weak self] on in
+                // An answer for an opening that is over is not the next one's.
+                guard let self, let on, self.openings == opening, self.commandStates[command] != on else { return }
+                self.commandStates[command] = on
+            }
         }
     }
 
-    /// A question is with Siri AI (`SiriHandoff`).
-    private(set) var isHandingToSiri = false
+    /// Counts the openings (`end`).
+    @ObservationIgnored private var openings = 0
 
     /// Use Siri AI: asked unseen, its answer streamed into `answer` (`continuing`: a reply in the
     /// same conversation, typed into the field over Siri's answer).
     private func askSiri(_ text: String, continuing: Bool = false) {
         guard !text.isEmpty else { return }
-        isHandingToSiri = true
+        waitingReply = nil
         // The answer being followed stops: this question replaces it.
         askTask?.cancel()
         answerHeight = 0
@@ -1461,15 +1519,27 @@ nonisolated struct FileScope: Sendable, Equatable {
                 self.answer?.siri = reply
                 self.answer?.text = reply.text
             })
-            guard self.answer?.question == text, self.answer?.fromSiri == true else { return }
-            self.isHandingToSiri = false
+            // Left (Esc), or asked again in the same words: that one is not this one's to finish.
+            guard !Task.isCancelled, self.answer?.question == text, self.answer?.fromSiri == true else { return }
             self.answer?.isResponding = false
             if !sent {
                 self.answer?.failure = String(localized: "Siri AI did not take the question. Try again, or open Siri AI.")
             } else if self.answer?.siri.isEmpty == true {
                 self.answer?.failure = String(localized: "Siri AI did not answer in time.")
             }
+            self.sendWaitingReply()
         }
+    }
+
+    /// The reply Return was pressed on while Siri was still answering; none once it is edited.
+    @ObservationIgnored private(set) var waitingReply: String?
+
+    /// Not over an answer that failed: what went wrong is read first.
+    private func sendWaitingReply() {
+        guard let reply = waitingReply else { return }
+        waitingReply = nil
+        guard reply == trimmedQuery, let answer, answer.fromSiri, answer.failure == nil else { return }
+        askSiri(reply, continuing: true)
     }
 
     /// Something done to Siri's answer from the island — a button (Show More, Cancel, a source),
@@ -1478,31 +1548,40 @@ nonisolated struct FileScope: Sendable, Equatable {
         guard let current = answer, current.fromSiri, !current.isResponding else { return }
         let question = current.question
         answer?.isResponding = true
-        Task { [weak self] in
+        // As a question's (`askSiri`): left with Esc, what Siri says to it is no longer followed.
+        askTask = Task { [weak self] in
             let done = await SiriHandoff.perform(action, after: current.siri) { [weak self] reply in
                 guard let self, self.answer?.question == question else { return }
                 self.answer?.siri = reply
                 self.answer?.text = reply.text
             }
-            guard let self, self.answer?.question == question else { return }
+            guard !Task.isCancelled, let self, self.answer?.question == question else { return }
             self.answer?.isResponding = false
             // A link Siri AI gives no press to: asked about, as its own tap does.
             if !done, case .link(let title) = action {
                 self.query = String(localized: "Tell me more about \(title)")
                 self.askSiri(self.trimmedQuery, continuing: true)
+            } else {
+                self.sendWaitingReply()
             }
         }
     }
 
-    /// The message card's text, then its button (Send): the text set in Siri AI first.
+    /// The message card's text, then its button (Send): the text set in Siri AI first. Not pressed
+    /// unless Siri AI took the text: it would send the words that were there before to someone.
     func sendSiriMessage(_ text: String, with action: String) {
         guard let current = answer, current.fromSiri, !current.isResponding else { return }
         answer?.isResponding = true
-        Task { [weak self] in
-            _ = await SiriHandoff.perform(.composerText(text), after: current.siri) { _ in }
+        askTask = Task { [weak self] in
+            let isSet = await SiriHandoff.perform(.composerText(text), after: current.siri) { _ in }
             try? await Task.sleep(for: .milliseconds(300))
-            guard let self else { return }
+            // Left meanwhile, or another answer in its place: nothing is sent.
+            guard !Task.isCancelled, let self, self.answer?.question == current.question else { return }
             self.answer?.isResponding = false
+            guard isSet else {
+                self.answer?.failure = String(localized: "Siri AI did not take the message, so it was not sent. Show it in Siri AI to send it there.")
+                return
+            }
             self.performSiri(.button(action))
         }
     }
@@ -1518,7 +1597,7 @@ nonisolated struct FileScope: Sendable, Equatable {
                 NSWorkspace.shared.open(app.url)
                 return
             }
-            // Siri shortens a long name in its middle ("Életmód és minde...i-korszakban.pdf"): found
+            // Siri shortens a long name in its middle ("Lecture 6 The...olar System.pdf"): found
             // by its start, matched by its start and end.
             let parts = name.components(separatedBy: name.contains("…") ? "…" : "...")
             let head = parts.first?.trimmingCharacters(in: .whitespaces) ?? name
@@ -1548,10 +1627,10 @@ nonisolated struct FileScope: Sendable, Equatable {
     }
 
     /// A Siri answer to look at (`demo/sirisample`).
-    func showSample(_ reply: SiriReply) {
+    func showSample(_ reply: SiriReply, isResponding: Bool = false) {
         query = "show me what you can do"
         answerHeight = 0
-        answer = AssistantAnswer(question: query, text: reply.text, isResponding: false, fromSiri: true, siri: reply)
+        answer = AssistantAnswer(question: query, text: reply.text, isResponding: isResponding, fromSiri: true, siri: reply)
     }
 
     /// The conversation in Siri AI itself.
@@ -1632,6 +1711,7 @@ nonisolated struct FileScope: Sendable, Equatable {
     // MARK: Search
 
     private func queryChanged() {
+        waitingReply = nil
         cancelConfirmation()
         cancelDeferredReturn()
         selection = 0
@@ -1725,7 +1805,7 @@ nonisolated struct FileScope: Sendable, Equatable {
         let hitLimit = settings.resultsPerKind
         let scope = FileScope(settings)
         let delay = settings.searchDelay
-        let limit = sourceLimit, owner = sourceOwner
+        let limit = sourceLimit, promptLimit = folderPromptLimit, owner = sourceOwner
         // The app list in memory in every mode (it has the apps Spotlight's name query misses:
         // "device hub" for DeviceHub, v0.4.10), with Spotlight's hits (other names: localized,
         // alternate) merged in.
@@ -1744,7 +1824,9 @@ nonisolated struct FileScope: Sendable, Equatable {
                 try? await Task.sleep(for: .seconds(delay), tolerance: .milliseconds(20))
                 guard !Task.isCancelled else { return }
             }
-            // The first files read may wait on the system's folder-access prompt.
+            // The first files read may wait on the system's folder-access prompt: as long as the
+            // user takes to answer it, not a source's deadline — past that the prompt no longer kept
+            // Siri open, and the click on Allow closed it.
             let asksAccess = withFiles && self?.filesEnabled == false
             if asksAccess { self?.fileAccessReads += 1 }
             var foundApps: [AssistantHit] = []
@@ -1753,7 +1835,7 @@ nonisolated struct FileScope: Sendable, Equatable {
             var foundContacts: [AssistantContact] = []
             var unsupported = false
             if category == .files {
-                foundFiles = await SourceDeadline.value("files", owner: owner, within: limit, fallback: []) {
+                foundFiles = await SourceDeadline.value("files", owner: owner, within: asksAccess ? promptLimit : limit, fallback: []) {
                     text.isEmpty ? await sources.recentFiles(scope) : await sources.files(text, 30, scope)
                 }
             } else {
@@ -1801,7 +1883,7 @@ nonisolated struct FileScope: Sendable, Equatable {
                 self.cancelDeferredReturn()
                 self.runSelection()
             }
-            DiagnosticsFlow.record("siri: \"\(text)\" in \(category.map { String(describing: $0) } ?? "root") → \(foundApps.count) apps, \(foundFiles.count) files (\(settings.matching))")
+            DiagnosticsFlow.record("siri: \(DiagnosticsFlow.typed(text)) in \(category.map { String(describing: $0) } ?? "root") → \(foundApps.count) apps, \(foundFiles.count) files (\(settings.matching))")
         }
     }
 
@@ -1815,12 +1897,13 @@ nonisolated struct FileScope: Sendable, Equatable {
 
     /// Every app for Applications; the shortcuts for Actions, the panes for System, the running
     /// apps for Windows and the emoji for Emoji; all but the apps for root queries too.
-    private func loadLists(for category: AssistantCategory?, query: String) {
+    /// `readsApps`: false right after a read of the apps that went unanswered.
+    private func loadLists(for category: AssistantCategory?, query: String, readsApps: Bool = true) {
         let settings = settings()
         let rootQuery = category == nil && !query.isEmpty
         loadWindows(for: category, rootQuery: rootQuery, settings: settings)
         let isStale = allAppsRead.map { Date().timeIntervalSince($0) > Self.appsLifetime } ?? true
-        let needsApps = category == .applications && (allApps.isEmpty || isStale)
+        let needsApps = readsApps && category == .applications && (allApps.isEmpty || isStale)
         let needsShortcuts = shortcuts == nil && settings.includesShortcuts && (category == .actions || rootQuery)
         let needsPanes = settingsPanes == nil && settings.showsSystem && (category == .system || rootQuery)
         // Built once per opening, at its first use, and dropped `keepDuration` after `end()`.
@@ -1873,8 +1956,10 @@ nonisolated struct FileScope: Sendable, Equatable {
             if needsApps, foundApps != nil, self.category == nil, !self.trimmedQuery.isEmpty {
                 self.search(now: true)
             } else {
-                // Asked for something else while this ran (the task is single-flight).
-                self.loadLists(for: self.category, query: self.trimmedQuery)
+                // Asked for something else while this ran (the task is single-flight). Not the apps
+                // again after no answer: while they are overdue the next read gives up at once, and
+                // this went round without a pause for as long as Applications was open.
+                self.loadLists(for: self.category, query: self.trimmedQuery, readsApps: !needsApps || foundApps != nil)
             }
         }
     }
@@ -2345,7 +2430,7 @@ nonisolated enum AssistantURL {
             try Process.run(URL(fileURLWithPath: AssistantSearch.shortcutsTool), arguments: ["run", name])
             Log.app.info("assistant: ran a shortcut")
         } catch {
-            Log.app.error("assistant: shortcut failed: \(error.localizedDescription, privacy: .public)")
+            Log.app.error("assistant: shortcut failed: \(Log.code(error), privacy: .public)")
         }
     }
 }

@@ -17,6 +17,9 @@ struct BannerView: View {
         case .anchorTarget: AnchorBanner()
         case .displays: DisplaysBanner()
         case .trackTitle: TrackTitleBanner()
+        case .meeting: MeetingBanner()
+        case .agentRequest: AgentCard(presentation: .banner(.agentRequest))
+        case .agentNotice: AgentNoticeBanner()
         case .airPods(let info):
             if AirPodsSystemCard.current == .cover { SystemAirPodsCovering(info: info) } else { AirPodsBanner(info: info) }
         }

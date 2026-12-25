@@ -222,9 +222,11 @@ nonisolated enum MacCommand: String, CaseIterable, Hashable, Sendable {
 /// gives the model the live one; a model made without it does nothing, so a test can never lock,
 /// sleep, restart or empty anything.
 struct AssistantSystem {
-    /// A switch's state as the system has it now; nil when there is none to show. `mayAsk`: a read
-    /// that may bring up a permission prompt is allowed (Bluetooth's, the first time).
-    var state: (_ command: AssistantCommand, _ mayAsk: Bool) -> Bool? = { _, _ in nil }
+    /// Hands `found` a switch's state as the system has it now; nil when there is none to show.
+    /// `isSwitching`: it is about to be switched, so only the state read now will do, and the read
+    /// may bring up a permission prompt (Bluetooth's, the first time). Otherwise the one last known
+    /// may come first and the one read now after it (Wi-Fi's and Bluetooth's take a moment).
+    var state: (_ command: AssistantCommand, _ isSwitching: Bool, _ found: @escaping @MainActor (Bool?) -> Void) -> Void = { _, _, found in found(nil) }
     /// Switches a Control Center item to `on`, or opens it (AirDrop, Focus).
     var setControl: (SystemControl, _ on: Bool) -> Void = { _, _ in }
     var run: (MacCommand) -> Void = { _ in }
@@ -242,17 +244,18 @@ struct AssistantSystem {
 
     static func live(controls: SystemControls, isPinned: @escaping () -> Bool) -> AssistantSystem {
         AssistantSystem(
-            state: { command, mayAsk in
+            state: { command, isSwitching, found in
                 switch command {
                 case .keepOpen:
-                    return isPinned()
+                    found(isPinned())
                 case .control(let control) where !control.isAction:
                     // Reading Bluetooth asks for its permission the first time: a row only shows
                     // it once given.
-                    if control == .bluetooth, !mayAsk, CBManager.authorization != .allowedAlways { return nil }
-                    return controls.liveState(of: control)
+                    if control == .bluetooth, !isSwitching, CBManager.authorization != .allowedAlways { return found(nil) }
+                    if !isSwitching, let known = controls.states[control] { found(known) }
+                    controls.liveState(of: control) { found($0) }
                 default:
-                    return nil
+                    found(nil)
                 }
             },
             setControl: { controls.set($0, to: $1) },

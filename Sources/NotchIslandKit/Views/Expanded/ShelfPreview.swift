@@ -174,9 +174,10 @@ final class AnalyzedPictureView: NSView, ImageAnalysisOverlayViewDelegate {
             try? await Task.sleep(for: .milliseconds(400))
             guard NSApp.isActive else { return }
             let others = NSApp.windows.filter { window in
-                window.isVisible && window !== self.window && !(window is NSPanel && window.level == self.window?.level)
-                    && window.className.contains("Sharing") || window.className.contains("LookUp")
-                    || window.className.contains("Popover")
+                // By their names alone: a popover is a panel at the island's own level. (A closed one is still
+                // in the list, out of sight.)
+                window.isVisible && window !== self.window
+                    && ["Sharing", "LookUp", "Popover"].contains { window.className.contains($0) }
             }
             if others.isEmpty, NSApp.keyWindow == nil || NSApp.keyWindow === self.window { NSApp.deactivate() }
         }

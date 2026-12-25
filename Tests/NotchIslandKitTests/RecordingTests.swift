@@ -1,4 +1,5 @@
 import Foundation
+import ScreenCaptureKit
 import Testing
 @testable import NotchIslandKit
 
@@ -17,6 +18,19 @@ import Testing
         let url = ScreenRecorder.newMovieURL(now: date)
         #expect(url.lastPathComponent == "Screen Recording 2026-10-08 at 21.58.03.mov")
         #expect(url.deletingLastPathComponent() == ScreenRecorder.saveDirectory())
+    }
+
+    /// A movie that cannot be written (the disk full) is told: the helper ends, and the island's red goes.
+    @Test @MainActor func aFailedMovieIsTold() async throws {
+        var told: [String] = []
+        let watch = RecordingWatch(stopped: { told.append("stopped") }, finished: { told.append("finished") }, failed: { told.append($0) })
+        let configuration = SCRecordingOutputConfiguration()
+        configuration.outputURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
+        let output = SCRecordingOutput(configuration: configuration, delegate: watch)
+        let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        watch.recordingOutput(output, didFailWithError: full)
+        for _ in 0..<100 where told.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(told == [full.localizedDescription])
     }
 
     /// The widget is a control as Wi-Fi is: on while it records, red, never an action.

@@ -69,15 +69,16 @@ nonisolated struct SiriReply: Sendable, Equatable {
 }
 
 extension SiriReply {
-    /// Every kind of part, for `demo/sirisample`.
+    /// Every kind of part, for `demo/sirisample`. Made-up names only: the source is public.
     static let sample = SiriReply(blocks: [
         .paragraph([SiriRun(text: "The "), SiriRun(text: "Moon", link: true), SiriRun(text: " is on average "),
                     SiriRun(text: "384 400 km", bold: true), SiriRun(text: " away from "), SiriRun(text: "Earth", link: true), SiriRun(text: ".")], heading: false),
         .sources(["nasa.gov", "+3"]),
-        .cards([SiriCard(id: 0, title: "i1.3 Vallások — A zsidó monoteizmus.md", detail: "# i1.3 Vallások — A zsidó monoteizmus és a kereszténység", size: "15 KB"),
-                SiriCard(id: 1, title: "6. tétel A 18. századi magyar társadalom.pdf", detail: "1 6. tétel A 18. századi magyar társadalom — népesség", size: "169 KB")]),
+        .image("Moon"),
+        .cards([SiriCard(id: 0, title: "Astronomy Notes — Phases of the Moon.md", detail: "# Astronomy Notes — Phases of the Moon and the tides", size: "15 KB"),
+                SiriCard(id: 1, title: "Lecture 6 The Planets of the Solar System.pdf", detail: "1 Lecture 6 The Planets of the Solar System — overview", size: "169 KB")]),
         .photos((0..<8).map { SiriPhoto(id: $0, label: $0 == 2 ? "2025. Oct 21. at 16:25, Duration 0:10, is favourite" : "2026. Jul 8. at 20:20") }),
-        .composer(SiriComposer(recipient: "Gergő Varga, Messages", text: "", actions: ["Cancel", "Send"])),
+        .composer(SiriComposer(recipient: "Alex Example, Messages", text: "", actions: ["Cancel", "Send"])),
         .buttons(["Show More"]),
     ])
 }
@@ -189,7 +190,7 @@ nonisolated enum SiriReplyReader {
         }
         if let field = AX.descendants(of: view, where: { AX.role($0) == kAXTextFieldRole as String }).first {
             let named = AX.descendants(of: view, where: { AX.role($0) == kAXButtonRole as String }).compactMap(AX.description)
-            // "Gergő Varga, Messages": the recipient; the rest its buttons.
+            // "Alex Example, Messages": the recipient; the rest its buttons.
             let recipient = named.first { $0.contains(",") } ?? ""
             blocks.append(.composer(SiriComposer(recipient: recipient, text: AX.value(field) ?? "",
                                                  actions: named.filter { $0 != recipient })))

@@ -77,6 +77,9 @@ struct DesktopBackdrop: View {
     var detail: WallpaperDetail
 
     @State private var picture: NSImage?
+    /// Counts up to load the picture again (`body`).
+    @State private var attempt = 0
+    private struct Load: Equatable { var style: DesktopBackdropStyle, attempt: Int }
 
     init(style: DesktopBackdropStyle, detail: WallpaperDetail = .full) {
         self.style = style
@@ -112,24 +115,16 @@ struct DesktopBackdrop: View {
             }
             .clipped()
             .animation(.easeOut(duration: 0.25), value: picture == nil)
-            .task(id: style) {
+            // Settings closed before the picture had loaded, which stops loading it (`WallpaperLibrary.purge`),
+            // and its kept page opens again: loaded now.
+            .onSettingsPageVisit(shown: { if picture == nil, style != .checkerboard { attempt += 1 } })
+            .task(id: Load(style: style, attempt: attempt)) {
                 guard style != .checkerboard else { return }
                 let image = await WallpaperLibrary.shared.image(for: style, detail: detail)
                 guard !Task.isCancelled else { return }
                 if image !== picture { picture = image }
             }
             .accessibilityHidden(true)
-    }
-}
-
-/// The preview wallpaper the user chose (General ▸ Preview Wallpaper), as a backdrop.
-struct ChosenDesktopBackdrop: View {
-    var detail: WallpaperDetail = .full
-
-    @AppStorage(DesktopBackdropStyle.key) private var style: DesktopBackdropStyle = DesktopBackdropStyle.defaultStyle
-
-    var body: some View {
-        DesktopBackdrop(style: style, detail: detail)
     }
 }
 
@@ -143,6 +138,7 @@ struct ChosenDesktopBackdrop: View {
     /// By `WallpaperSource.key` and size.
     private var images: [String: NSImage] = [:]
     private var loading: [String: Task<NSImage?, Never>] = [:]
+    private var purges = 0
     /// What `.desktop` last resolved to: the picture is looked up again when the desktop changes.
     private var desktopKey: String?
     /// The desktop's source as looked up for a stamp (`desktopSource`), while Settings is open.
@@ -153,9 +149,9 @@ struct ChosenDesktopBackdrop: View {
     /// The default wallpaper's videos, light and dark (the catalogue is read once).
     private var defaultSources: [Bool: WallpaperSource] = [:]
 
-    private func systemDefault(light: Bool) -> WallpaperSource {
+    private func systemDefault(light: Bool) async -> WallpaperSource {
         if let source = defaultSources[light] { return source }
-        let source = WallpaperSource.systemDefault(light: light)
+        let source = await WallpaperSource.lookedUpDefault(light: light)
         defaultSources[light] = source
         return source
     }
@@ -167,6 +163,7 @@ struct ChosenDesktopBackdrop: View {
     /// Settings closed: the desktop is looked up afresh at the next opening (it may have changed).
     /// The decoded pictures stay, as Settings' kept pages (`SettingsWindow`) still show them.
     func purge() {
+        purges += 1
         for task in loading.values { task.cancel() }
         loading.removeAll()
         desktop = nil
@@ -187,7 +184,8 @@ struct ChosenDesktopBackdrop: View {
         switch style {
         case .checkerboard: nil
         case .desktop: desktopKey.flatMap { images[Self.key($0, detail)] }
-        case .system, .systemLight: images[Self.key(systemDefault(light: style == .systemLight).key, detail)]
+        // Not looked up yet: no picture of it is loaded either.
+        case .system, .systemLight: defaultSources[style == .systemLight].flatMap { images[Self.key($0.key, detail)] }
         }
     }
 
@@ -196,13 +194,14 @@ struct ChosenDesktopBackdrop: View {
     /// ~26 MB of pictures for three 36 pt squares (measured).
     func image(for style: DesktopBackdropStyle, detail: WallpaperDetail = .full) async -> NSImage? {
         let source: WallpaperSource
+        let visit = purges
         switch style {
         case .checkerboard: return nil
         case .desktop:
             source = await desktopSource()
             desktopKey = source.key
         case .system, .systemLight:
-            source = systemDefault(light: style == .systemLight)
+            source = await systemDefault(light: style == .systemLight)
         }
         let key = Self.key(source.key, detail)
         if let image = images[key] { return image }
@@ -215,8 +214,11 @@ struct ChosenDesktopBackdrop: View {
         }
         loading[key] = task
         let image = await task.value
+        // Purged meanwhile (Settings closed, or given up): nothing shows it, so it is not kept, and what
+        // loads under its key now may be another's. Purged while its source was looked up, it began after.
+        guard loading[key] == task else { return image }
         loading[key] = nil
-        if let image { images[key] = image }
+        if let image, visit == purges { images[key] = image }
         return image
     }
 
@@ -273,6 +275,8 @@ struct ChosenDesktopBackdrop: View {
                 save(frame, to: cached)
                 return maximumPixels < WallpaperDetail.full.pixels ? downsample(cached, maximumPixels: maximumPixels) ?? frame : frame
             }
+            // Stopped half-way, not missing: its small preview would stand in the picture's place.
+            guard !Task.isCancelled else { return nil }
             // Not downloaded on this Mac: the system's small preview, better than nothing.
             return await Thrifty.run(seen: seen) { downsample(WallpaperSource.aerialThumbnail(id), maximumPixels: maximumPixels) }
         case .none:
@@ -365,6 +369,9 @@ nonisolated enum WallpaperSource: Sendable, Equatable {
         }
         return asset.map(WallpaperSource.aerial) ?? .none
     }
+
+    /// `systemDefault`, its catalogue read and parsed off the main thread.
+    @concurrent static func lookedUpDefault(light: Bool) async -> WallpaperSource { systemDefault(light: light) }
 
     /// What is on the main screen's desktop now.
     @MainActor static func currentDesktop() async -> WallpaperSource {

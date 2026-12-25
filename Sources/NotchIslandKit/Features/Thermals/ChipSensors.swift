@@ -114,8 +114,9 @@ nonisolated enum FanRhythm {
 
 /// The chip's temperature, read every second while a widget shows it (Chip Temperature, Fan
 /// Control); nothing is read otherwise. Fan Control's graph keeps the last ten minutes of it and of
-/// the fans' speed: every reading while shown, and — once Fan Control is on a board — one every
-/// fifteen seconds while not (`keepHistory`), so the graph has a past when the panel opens.
+/// the fans' speed: every reading while shown, and — while Fan Control is on a board and somebody at
+/// the Mac — one every fifteen seconds while not (`keepHistory`), so the graph has a past when the
+/// panel opens.
 @Observable final class ThermalMonitor {
     private(set) var chip: ChipReading?
     /// The cores' average over the last ten minutes, oldest first.
@@ -132,6 +133,11 @@ nonisolated enum FanRhythm {
     @ObservationIgnored private var observers = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var historyTimer: Timer?
+    /// The graphs' past is kept (`keepHistory`), and it rests (`setSuspended`).
+    @ObservationIgnored private(set) var keepsHistory = false
+    @ObservationIgnored private var isSuspended = false
+    /// It is read every fifteen seconds now.
+    var isReadingHistory: Bool { historyTimer != nil }
     @ObservationIgnored private var isReading = false
 
     func startObserving() {
@@ -156,6 +162,28 @@ nonisolated enum FanRhythm {
     /// Keeps the graphs' past from now on: a reading of the chip and the fans every fifteen seconds
     /// (skipped while a widget reads them more often).
     func keepHistory() {
+        keepsHistory = true
+        updateHistory()
+    }
+
+    /// No board has the graph any more.
+    func stopHistory() {
+        keepsHistory = false
+        updateHistory()
+    }
+
+    /// The displays asleep, the Mac locked or another user's: nobody will see what it was meanwhile.
+    func setSuspended(_ suspended: Bool) {
+        isSuspended = suspended
+        updateHistory()
+    }
+
+    private func updateHistory() {
+        guard keepsHistory, !isSuspended else {
+            historyTimer?.invalidate()
+            historyTimer = nil
+            return
+        }
         guard historyTimer == nil else { return }
         let timer = Timer(timeInterval: Self.historyInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleHistory() }

@@ -384,6 +384,29 @@ nonisolated enum WidgetSpecs {
             settings: [.count],
             isAvailable: { BatteryAvailability.hasBattery }
         ),
+        // The coming events: each its calendar's colour, its title and its time, and Join for a call. The list moves as one part.
+        .upNext: WidgetKindSpec(
+            title: "Up Next", summary: "Your next events, with a button to join a call.",
+            symbol: "calendar.day.timeline.left", iconColors: [.rgb(1.0, 0.62, 0.3), .rgb(0.97, 0.36, 0.2)], category: .time,
+            minimumSize: GridSize(width: 3, height: 1), defaultSize: GridSize(width: 4, height: 2),
+            maximumSize: GridSize(width: 12, height: 3),
+            elements: [
+                ElementSpec(.label, "Title", symbol: "textformat"),
+                ElementSpec(.eventList, "Events", symbol: "list.bullet", isRequired: true),
+            ],
+            movable: [.label, .eventList],
+            texts: [.label],
+            settings: [.count]
+        ),
+        // The words alone, going on with the song.
+        .lyrics: WidgetKindSpec(
+            title: "Lyrics", summary: "The words of the playing song, line by line.",
+            symbol: "quote.bubble.fill", iconColors: [.rgb(0.98, 0.46, 0.72), .rgb(0.72, 0.24, 0.86)], category: .media,
+            minimumSize: GridSize(width: 2, height: 1), defaultSize: GridSize(width: 5, height: 3),
+            maximumSize: GridSize(width: 12, height: 3),
+            elements: [ElementSpec(.lyrics, "Lyrics", symbol: "quote.bubble", isRequired: true)],
+            movable: [.lyrics]
+        ),
         // A dial of the fans' speed, a dial of the chip's temperature and one graph of both, in a
         // row, each coloured by its reading (green, yellow, red): the fan dial turned to set the
         // speed, its Manual a button that gives the fans back to macOS; the graph the heat as a line
@@ -465,9 +488,10 @@ nonisolated enum WidgetSpecs {
                 ElementSpec(.playbackButtons, "Play / Pause", symbol: "playpause.fill"),
                 ElementSpec(.skipButtons, "Previous / Next", symbol: "forward.fill"),
                 ElementSpec(.seekButtons, "Back / Forward", symbol: "goforward", defaultVisible: false),
+                ElementSpec(.lyrics, "Lyrics", symbol: "quote.bubble", defaultVisible: false),
             ],
             movable: [.artwork, .trackInfo, .artist, .progress, .seekBackButton, .previousButton, .playbackButtons, .nextButton,
-                      .seekForwardButton],
+                      .seekForwardButton, .lyrics],
             texts: [.trackInfo, .artist],
             buttons: [.seekBackButton, .previousButton, .playbackButtons, .nextButton, .seekForwardButton],
             standardLooks: [.seekBackButton: .sideGlass, .previousButton: .sideGlass, .nextButton: .sideGlass, .seekForwardButton: .sideGlass],

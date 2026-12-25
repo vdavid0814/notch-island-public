@@ -291,6 +291,17 @@ final class SettingsWindow: NSPanel {
         setFrame(frame, display: false)
     }
 
+    /// Where the island is: centred under the notch, from the screen's top.
+    static func frame(size: CGSize, metrics: NotchMetrics) -> CGRect {
+        CGRect(x: (metrics.notchRect.midX - size.width / 2).rounded(), y: metrics.screenFrame.maxY - size.height,
+               width: size.width, height: size.height)
+    }
+
+    /// The island's screen moved, or the island went to another: over it again, at the size it has.
+    func follow(_ metrics: NotchMetrics) {
+        place(Self.frame(size: frame.size, metrics: metrics))
+    }
+
     /// Ordered in on every Space, the active one included. Kept for as long as the app runs, the
     /// window can be held on one Space though it is on all of them: on a full-screen Safari Space
     /// made just before the app started, only there while the island was on all five, and on every
@@ -326,6 +337,22 @@ final class SettingsWindow: NSPanel {
         guard isPrestaged else { return }
         isPrestaged = false
         SettingsPresence.shared.isShown = false
+        orderOut(nil)
+        alphaValue = 1
+        ignoresMouseEvents = false
+    }
+
+    /// Pages were let go while the window was out of sight. What the window server had of them (their
+    /// pictures' surfaces, their drawn layers) is freed only once it has seen the window without them,
+    /// and it looks at one that is out no more: ~10 MB stayed until Settings was next opened. In and out
+    /// again in one turn, invisible; nothing less did it (a commit alone, another window drawn: measured
+    /// in a window of its own, December 24).
+    func forgetLetGoPages() {
+        guard !isVisible, !isRehearsing, !isPrestaged, orderingOut == nil else { return }
+        alphaValue = 0
+        ignoresMouseEvents = true
+        orderIn()
+        CATransaction.flush()
         orderOut(nil)
         alphaValue = 1
         ignoresMouseEvents = false
@@ -413,6 +440,7 @@ final class SettingsWindow: NSPanel {
             guard let self else { return }
             self.orderingOut = nil
             SettingsPresence.shared.isShown = false
+            SettingsPresence.shared.isAway = false
             self.orderOut(nil)
             AliasTrim.soon()
         }
@@ -436,17 +464,33 @@ final class SettingsWindow: NSPanel {
         }
     }
 
-    /// Out of the window list with the island while the session is locked or the screens sleep;
-    /// back with it if Settings is still open.
+    /// Out of the window list with the island while the session is locked, the screens sleep or there
+    /// is none; back with it if Settings is still open.
     private var wasShownBeforeSuspension = false
 
     func setSuspended(_ suspended: Bool) {
         if suspended {
-            wasShownBeforeSuspension = isVisible && !isRehearsing
-            if isVisible { orderOut(nil) }
+            // Being drawn ahead, unseen: over now. The step that would have ended it does not come
+            // while the session is locked, and its pictures went on following the models they show.
+            if isRehearsing { endRehearsal() }
+            // Without a screen and then locked: out already, and still to come back.
+            guard isVisible else { return }
+            wasShownBeforeSuspension = true
+            orderOut(nil)
+            // Open, but nobody sees it: its clocks, readings and looping pictures stand still as
+            // while it is closed.
+            SettingsPresence.shared.isAway = true
+            SettingsPresence.shared.isShown = false
         } else if wasShownBeforeSuspension {
             wasShownBeforeSuspension = false
-            if model.island.presentation.isSettings { orderIn() }
+            if model.island.presentation.isSettings {
+                // Its live pictures are put back and laid out before it comes in, so the first
+                // frame has them.
+                SettingsPresence.shared.isShown = true
+                root.layoutSubtreeIfNeeded()
+                orderIn()
+            }
+            SettingsPresence.shared.isAway = false
         }
     }
 

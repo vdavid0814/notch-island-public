@@ -78,6 +78,9 @@ nonisolated private final class FanHelperService: NSObject, NSXPCListenerDelegat
 
     func start() {
         writer = SMC.shared.map { FanWriter(smc: $0) }
+        // Before the first request (they come on this queue too): a helper that was ended without a
+        // word (a crash, `kill -9`) left its fans held, with nobody watching the chip.
+        queue.async { [weak self] in self?.writer?.giveBackLeftOvers() }
         listener.delegate = self
         listener.resume()
         // Stopped by launchd (or an uninstall): the fans back to macOS first.
@@ -132,7 +135,8 @@ nonisolated private final class FanHelperService: NSObject, NSXPCListenerDelegat
             _ = writer.setAutomatic()
         }
         writer.maintain()
-        if connections == 0, !writer.isHolding, Date.now.timeIntervalSince(idleSince) > 60 { exit(0) }
+        // Not while the chip is still too hot: started again, it would not know and hold them at once.
+        if connections == 0, !writer.isHolding, !heat.isTripped, Date.now.timeIntervalSince(idleSince) > 60 { exit(0) }
     }
 
     func setSpeeds(_ rpms: [Double], reply: @escaping @Sendable (String?) -> Void) {
@@ -269,6 +273,11 @@ nonisolated final class FanWriter: @unchecked Sendable {
 
     /// Holds fan by fan at `rpms`. Nil, or why not (the fans back with macOS then).
     func set(_ rpms: [Double]) -> String? {
+        // Not a number, it could not be turned into the SMC's whole ones and would end the helper.
+        guard rpms.allSatisfy(\.isFinite) else {
+            _ = setAutomatic()
+            return "The speed is not a number."
+        }
         var speeds: [Double] = []
         for (index, rpm) in rpms.enumerated() where index < count {
             guard let minimum = smc.number("F\(index)Mn"), let maximum = smc.number("F\(index)Mx"), maximum > minimum else {
@@ -321,6 +330,14 @@ nonisolated final class FanWriter: @unchecked Sendable {
             Log.fans.error("fan helper: the fans will not hold; back to automatic")
             _ = setAutomatic()
         }
+    }
+
+    /// As the helper starts: fans held by hand, though this one holds none, go back to macOS. Never
+    /// holds them itself: the app asks for its speed again (`FanCenter.connect`).
+    func giveBackLeftOvers() {
+        guard !isHolding, smc.number("Ftst") == 1 || (0..<count).contains(where: { smc.number(modeKey($0)) == 1 }) else { return }
+        Log.fans.notice("fan helper: fans found held; back to automatic")
+        _ = setAutomatic()
     }
 
     func setAutomatic() -> String? {

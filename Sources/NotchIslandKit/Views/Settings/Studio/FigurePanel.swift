@@ -216,12 +216,14 @@ struct FigurePanel: View {
                     Label("90°", systemImage: "rotate.left").frame(maxWidth: .infinity)
                 }
                 .help("A quarter turn to the left")
+                .accessibilityLabel("A quarter turn to the left")
                 Button {
                     withAnimation(.spring(duration: 0.35, bounce: 0.12)) { setRotation(figure.rotation + 90) }
                 } label: {
                     Label("90°", systemImage: "rotate.right").frame(maxWidth: .infinity)
                 }
                 .help("A quarter turn to the right")
+                .accessibilityLabel("A quarter turn to the right")
             }
             .buttonBorderShape(.capsule)
             Button {

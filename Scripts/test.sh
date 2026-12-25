@@ -15,7 +15,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer}"
+source "$ROOT/Scripts/developer-dir.sh"
 
 cd "$ROOT"
 
@@ -31,7 +31,7 @@ for argument in ${@+"$@"}; do
 done
 
 drawing=(WidgetSnapshotTests)
-driven=(EditorDriveTests InnerPanelDriveTests InspectorWritesTests WidgetPressTests)
+driven=(ClickOnceTests EditorDriveTests InnerPanelDriveTests InspectorWritesTests NumberFieldDriveTests SongWordsPressTests WidgetPressTests)
 random=(GalleryPagesTests TextFuzzTests PlacementFuzzTests GestureModelTests InspectorWorksTests NowPlayingLayoutTests TakenTextsTests NowPlayingSituationsTests)
 if $filtered && ! grep -Eq -- "$filter" <<< "$(printf 'NotchIslandKitTests.%s/\n' "${drawing[@]}" "${random[@]}"; printf 'NotchIslandKitTests.Driven/%s/\n' "${driven[@]}")"; then
     exec xcrun swift test ${@+"$@"}

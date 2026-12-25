@@ -47,6 +47,7 @@ nonisolated struct BatteryHistorySnapshot: Sendable, Equatable {
     @ObservationIgnored let recorder: BatteryRecorder
     @ObservationIgnored let appEnergy: AppEnergyRecorder
     @ObservationIgnored private let detailsSource: @Sendable (PowerState) -> BatteryDetails?
+    @ObservationIgnored private let detailsPause: TimeInterval
     @ObservationIgnored private weak var power: PowerMonitor?
     /// `demo/batteryhistory` owns the history and the details: real ones wait until it ends.
     @ObservationIgnored private var isDemo = false
@@ -62,11 +63,15 @@ nonisolated struct BatteryHistorySnapshot: Sendable, Equatable {
     private var charts: [ChartKey: ChartEntry] = [:]
     @ObservationIgnored private var building: Set<ChartKey> = []
 
-    /// - Parameter detailsSource: the details' read; tests count them. Defaults to IOKit's.
+    /// - Parameters:
+    ///   - detailsPause: at least this long between two reads after power changes.
+    ///   - detailsSource: the details' read; tests count them. Defaults to IOKit's.
     init(recorder: BatteryRecorder = BatteryRecorder(), appEnergy: AppEnergyRecorder = AppEnergyRecorder(),
+         detailsPause: TimeInterval = BatteryCenter.detailsInterval,
          detailsSource: @escaping @Sendable (PowerState) -> BatteryDetails? = BatteryDetails.read) {
         self.recorder = recorder
         self.appEnergy = appEnergy
+        self.detailsPause = detailsPause
         self.detailsSource = detailsSource
     }
 
@@ -77,7 +82,7 @@ nonisolated struct BatteryHistorySnapshot: Sendable, Equatable {
         power.onRealReading = { [weak self] old, new in
             self?.recorder.powerReading(from: old, to: new)
             self?.appEnergy.power(onBattery: PowerMonitor.forcedOnBattery ?? new.isOnBattery, level: new.level)
-            self?.powerChanged()
+            self?.powerChanged(to: new)
         }
         activity.onEdge = { [weak self] edge in self?.recorder.activityEdge(edge) }
         recorder.onAppend = { [weak self] record in self?.appended(record) }
@@ -169,11 +174,13 @@ nonisolated struct BatteryHistorySnapshot: Sendable, Equatable {
 
     // MARK: Details
 
-    private func powerChanged() {
+    /// `state` is the new one: the monitor publishes its own only after telling of it, and an
+    /// unplugged battery was read as still charging (no time remaining for half a minute).
+    private func powerChanged(to state: PowerState) {
         detailsAreStale = true
         guard detailHolders > 0 else { return }
-        let wait = detailsReadAt.map { Self.detailsInterval - Date().timeIntervalSince($0) } ?? 0
-        guard wait > 0 else { return readDetails() }
+        let wait = detailsReadAt.map { detailsPause - Date().timeIntervalSince($0) } ?? 0
+        guard wait > 0 else { return readDetails(state) }
         guard detailsTask == nil else { return }
         detailsTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait), tolerance: .seconds(5))
@@ -183,10 +190,10 @@ nonisolated struct BatteryHistorySnapshot: Sendable, Equatable {
         }
     }
 
-    private func readDetails() {
+    private func readDetails(_ changed: PowerState? = nil) {
         detailsReadAt = Date()
         detailsAreStale = false
-        let state = power?.state ?? .unknown
+        let state = changed ?? power?.state ?? .unknown
         let source = detailsSource
         Task.detached(priority: .utility) { [weak self] in
             let next = source(state)

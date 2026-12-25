@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // What Spotlight's calculator answers beyond sums and units: the time somewhere else, a time moved
 // from one city to another, days from now and days until a date, and — once the user turns them
@@ -20,7 +21,7 @@ nonisolated extension AssistantCalculator {
         // A time of day moved from one place to another ("15:00 london in budapest"), or from here
         // ("15:00 in tokyo").
         let pattern = #"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(.+?))?\s+(?:in|to)\s+(.+?)$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        guard let regex = Patterns.compiled(pattern),
               let match = regex.firstMatch(in: lowered, range: NSRange(lowered.startIndex..., in: lowered)) else { return nil }
         func group(_ index: Int) -> String? { Range(match.range(at: index), in: lowered).map { String(lowered[$0]) } }
         guard var hour = group(1).flatMap(Int.init), let target = group(5).flatMap(zone(named:)) else { return nil }
@@ -110,7 +111,7 @@ nonisolated extension AssistantCalculator {
         calendar.locale = context.locale
 
         let shift = #"^(\d{1,5})\s*(day|week|month|year|nap|hét|hónap|év)s?\s+(from now|from today|later|ago|before today|múlva|ezelőtt)$"#
-        if let regex = try? NSRegularExpression(pattern: shift),
+        if let regex = Patterns.compiled(shift),
            let match = regex.firstMatch(in: lowered, range: NSRange(lowered.startIndex..., in: lowered)),
            let count = Range(match.range(at: 1), in: lowered).flatMap({ Int(lowered[$0]) }),
            let unitName = Range(match.range(at: 2), in: lowered).map({ String(lowered[$0]) }),
@@ -129,7 +130,7 @@ nonisolated extension AssistantCalculator {
         }
 
         let until = #"^(day|week|month|nap|hét)s? (?:until|till|to|before|since) (.+?)$"#
-        if let regex = try? NSRegularExpression(pattern: until),
+        if let regex = Patterns.compiled(until),
            let match = regex.firstMatch(in: lowered, range: NSRange(lowered.startIndex..., in: lowered)),
            let unitName = Range(match.range(at: 1), in: lowered).map({ String(lowered[$0]) }),
            let phrase = Range(match.range(at: 2), in: text).map({ String(text[$0]) }),
@@ -183,8 +184,8 @@ nonisolated extension AssistantCalculator {
     // MARK: Currencies
 
     /// "100 usd in eur", "€50 to huf", "20 dollars in forint": nil until the rates are there.
-    static func convertCurrency(_ text: String, rates: [String: Double]?) -> AssistantCalculation? {
-        guard let query = currencyQuery(text), let rates else { return nil }
+    static func convertCurrency(_ text: String, rates: [String: Double]?, locale: Locale = .autoupdatingCurrent) -> AssistantCalculation? {
+        guard let query = currencyQuery(text, locale: locale), let rates else { return nil }
         func perEuro(_ code: String) -> Double? { code == "EUR" ? 1 : rates[code] }
         guard let from = perEuro(query.from), let to = perEuro(query.to), from > 0 else { return nil }
         let value = query.amount / from * to
@@ -195,15 +196,15 @@ nonisolated extension AssistantCalculator {
     }
 
     /// The query as a currency conversion, whatever the rates: the model fetches them only for one.
-    static func currencyQuery(_ text: String) -> (amount: Double, from: String, to: String)? {
+    static func currencyQuery(_ text: String, locale: Locale = .autoupdatingCurrent) -> (amount: Double, from: String, to: String)? {
         let lowered = text.lowercased()
-        let pattern = #"^\s*([€$£¥]|ft)?\s*(-?[0-9]+(?:[.,][0-9]+)?)\s*([a-zó€$£¥ ]*?)\s+(?:in|to|as|into|=|->|→|ba|be|ban|ben)\s+([a-zó€$£¥ ]+?)\s*$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        let pattern = #"^\s*([€$£¥]|ft)?\s*(-?[0-9]+(?:[.,][0-9]+)*)\s*([a-zó€$£¥ ]*?)\s+(?:in|to|as|into|=|->|→|ba|be|ban|ben)\s+([a-zó€$£¥ ]+?)\s*$"#
+        guard let regex = Patterns.compiled(pattern),
               let match = regex.firstMatch(in: lowered, range: NSRange(lowered.startIndex..., in: lowered)) else { return nil }
         func group(_ index: Int) -> String? {
             Range(match.range(at: index), in: lowered).map { String(lowered[$0]).trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
         }
-        guard let amount = group(2).flatMap({ Double($0.replacingOccurrences(of: ",", with: ".")) }),
+        guard let amount = group(2).flatMap({ number($0, locale: locale) }),
               let from = (group(1) ?? group(3)).flatMap(currency(named:)), let to = group(4).flatMap(currency(named:)), from != to else { return nil }
         return (amount, from, to)
     }
@@ -304,8 +305,23 @@ actor CurrencyRates {
 }
 
 nonisolated private func firstGroup(_ pattern: String, in text: String) -> String? {
-    guard let regex = try? NSRegularExpression(pattern: pattern),
+    guard let regex = Patterns.compiled(pattern),
           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), match.numberOfRanges > 1,
           let range = Range(match.range(at: 1), in: text) else { return nil }
     return String(text[range])
+}
+
+/// The typed text's patterns, each compiled once: every keystroke compiled all of them again, on the
+/// main thread.
+nonisolated enum Patterns {
+    private static let compiled = Mutex<[String: NSRegularExpression]>([:])
+
+    static func compiled(_ pattern: String) -> NSRegularExpression? {
+        compiled.withLock { known in
+            if let regex = known[pattern] { return regex }
+            let regex = try? NSRegularExpression(pattern: pattern)
+            known[pattern] = regex
+            return regex
+        }
+    }
 }

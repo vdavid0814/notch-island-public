@@ -98,6 +98,12 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
     var arrangedLook: WidgetArrangement.Look?
     /// How it is arranged at the other sizes Customize arranged it at, the last one first (`WidgetArrangement`).
     var arrangements: [WidgetArrangement] = []
+    /// The same for the other of the two ways Now Playing is laid out in, with the song's words and without them: how it was
+    /// arranged in that one, at each size (`showingSongWords`).
+    var otherArrangements: [WidgetArrangement] = []
+    /// Now Playing's words, switched on in its settings, are put away for now: a double click on the title does that and brings
+    /// them back. In the settings they are on all the same.
+    var hidesSongWords = false
     /// Elements off at the size it was arranged at alone: version 5 had no room for them there, and had them at others.
     var leftOut: Set<ElementID> = []
     /// Its parts were placed in the layouts of version 5: where they stood in those is worked out as it is
@@ -255,7 +261,7 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, id, kind, frame, options, background, showsPlate, backgroundColor, backgroundOpacity, offsets, layers, scales, textStyles, held, buttonLooks, progressLooks, imageLooks, chartLooks, rulerLooks, dayGridLooks, designSize, designPoints, arrangedLook, arrangements, leftOut, seekSeconds, figures, config
+        case version, id, kind, frame, options, background, showsPlate, backgroundColor, backgroundOpacity, offsets, layers, scales, textStyles, held, buttonLooks, progressLooks, imageLooks, chartLooks, rulerLooks, dayGridLooks, designSize, designPoints, arrangedLook, arrangements, otherArrangements, hidesSongWords, leftOut, seekSeconds, figures, config
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -308,6 +314,8 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         try container.encodeIfPresent(designPoints, forKey: .designPoints)
         try container.encodeIfPresent(arrangedLook, forKey: .arrangedLook)
         if !arrangements.isEmpty { try container.encode(arrangements, forKey: .arrangements) }
+        if !otherArrangements.isEmpty { try container.encode(otherArrangements, forKey: .otherArrangements) }
+        if hidesSongWords { try container.encode(true, forKey: .hidesSongWords) }
         if !leftOut.isEmpty { try container.encode(leftOut.map(\.rawValue).sorted(), forKey: .leftOut) }
         try container.encodeIfPresent(seekSeconds, forKey: .seekSeconds)
         if !figures.isEmpty { try container.encode(figures, forKey: .figures) }
@@ -360,6 +368,8 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         designPoints = (try? container.decodeIfPresent(CGSize.self, forKey: .designPoints)).flatMap { $0 }
         arrangedLook = (try? container.decodeIfPresent(WidgetArrangement.Look.self, forKey: .arrangedLook)).flatMap { $0 }
         arrangements = (try? container.decodeIfPresent([Lossy<WidgetArrangement>].self, forKey: .arrangements)).flatMap { $0 }?.compactMap(\.value) ?? []
+        otherArrangements = (try? container.decodeIfPresent([Lossy<WidgetArrangement>].self, forKey: .otherArrangements)).flatMap { $0 }?.compactMap(\.value) ?? []
+        hidesSongWords = (try? container.decodeIfPresent(Bool.self, forKey: .hidesSongWords)).flatMap { $0 } ?? false
         leftOut = Set((try? container.decodeIfPresent([String].self, forKey: .leftOut)).flatMap { $0 }?.map(ElementID.init) ?? [])
         seekSeconds = (try? container.decodeIfPresent(Int.self, forKey: .seekSeconds)).flatMap { $0 }
         figures = (try? container.decodeIfPresent([WidgetFigure].self, forKey: .figures)).flatMap { $0 } ?? []
@@ -444,6 +454,10 @@ nonisolated struct IslandWidget: Sendable, Codable, Hashable, Identifiable {
         // One for each other size, at most so many.
         var sizes = Set([arrangedSize].compactMap { $0 })
         arrangements = Array(arrangements.filter { $0.size.width > 0 && $0.size.height > 0 && sizes.insert($0.size).inserted }.prefix(WidgetArrangement.limit))
+        sizes = []
+        otherArrangements = kind == .nowPlaying ? Array(otherArrangements.filter { $0.size.width > 0 && $0.size.height > 0 && sizes.insert($0.size).inserted }.prefix(WidgetArrangement.limit)) : []
+        // Switched off, there is nothing to put away: switched on again, they are there.
+        if !wantsSongWords { hidesSongWords = false }
         backgroundOpacity = backgroundOpacity.map { min(max($0, 0), 1) }
         if let seconds = seekSeconds, !Self.seekChoices.contains(seconds) { seekSeconds = nil }
         // Only what the kind offers.

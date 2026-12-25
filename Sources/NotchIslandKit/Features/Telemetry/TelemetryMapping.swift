@@ -180,7 +180,8 @@ nonisolated enum TelemetryMapping {
         }
         for fact in DiagnosticsFindings.facts(report) where ["macOS", "Mac", "Chip", "Runs from"].contains(fact.name) {
             // A path outside Applications carries the user's name (/Users/…): only that it is elsewhere.
-            let value = fact.value.hasPrefix("/") && fact.value != "/Applications" ? "elsewhere" : fact.value
+            let isPath = fact.value.hasPrefix("/") || fact.value.hasPrefix("~")
+            let value = isPath && fact.value != "/Applications" ? "elsewhere" : fact.value
             properties[slug(fact.name)] = .string(value)
         }
         return properties

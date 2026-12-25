@@ -35,17 +35,28 @@ nonisolated enum AssistantCalculator {
     static func calculate(_ text: String, context: Context = Context()) -> AssistantCalculation? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count <= 200 else { return nil }
-        if let conversion = convert(text) { return conversion }
-        if let currency = convertCurrency(text, rates: context.rates) { return currency }
+        if let conversion = convert(text, locale: context.locale) { return conversion }
+        if let currency = convertCurrency(text, rates: context.rates, locale: context.locale) { return currency }
         if let time = worldTime(text, context: context) { return time }
         if let date = dateMath(text, context: context) { return date }
-        return evaluate(text)
+        return evaluate(text, locale: context.locale)
     }
 
     // MARK: Arithmetic
 
-    static func evaluate(_ text: String) -> AssistantCalculation? {
-        var parser = Parser(text)
+    /// A number as typed. A comma is the decimal one ("1,5") unless it can only be, or in this
+    /// locale is, the thousands' ("1,000,000"; "1,500" where decimals have a point).
+    static func number(_ literal: String, locale: Locale = .autoupdatingCurrent) -> Double? {
+        let isGrouped = literal.wholeMatch(of: /-?[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]+)?/) != nil
+        let isOneComma = !literal.contains(".") && literal.count { $0 == "," } == 1
+        if isGrouped, !(isOneComma && locale.decimalSeparator == ",") {
+            return Double(literal.replacingOccurrences(of: ",", with: ""))
+        }
+        return Double(literal.replacingOccurrences(of: ",", with: "."))
+    }
+
+    static func evaluate(_ text: String, locale: Locale = .autoupdatingCurrent) -> AssistantCalculation? {
+        var parser = Parser(text, locale: locale)
         guard let value = parser.parse(), parser.didOperate, value.isFinite else { return nil }
         return AssistantCalculation(expression: text, result: format(value))
     }
@@ -79,8 +90,8 @@ nonisolated enum AssistantCalculator {
             case symbol(Character)
         }
 
-        init(_ text: String) {
-            tokens = Self.tokenize(text) ?? []
+        init(_ text: String, locale: Locale) {
+            tokens = Self.tokenize(text, locale: locale) ?? []
         }
 
         mutating func parse() -> Double? {
@@ -88,7 +99,7 @@ nonisolated enum AssistantCalculator {
             return value
         }
 
-        private static func tokenize(_ text: String) -> [Token]? {
+        private static func tokenize(_ text: String, locale: Locale) -> [Token]? {
             var tokens: [Token] = []
             let chars = Array(text)
             var i = 0
@@ -98,10 +109,10 @@ nonisolated enum AssistantCalculator {
                 if c.isNumber || c == "." || c == "," {
                     var literal = ""
                     while i < chars.count, chars[i].isNumber || chars[i] == "." || chars[i] == "," || chars[i] == "_" {
-                        if chars[i] != "_" { literal.append(chars[i] == "," ? "." : chars[i]) }
+                        if chars[i] != "_" { literal.append(chars[i]) }
                         i += 1
                     }
-                    guard literal.filter({ $0 == "." }).count <= 1, let value = Double(literal) else { return nil }
+                    guard let value = number(literal, locale: locale) else { return nil }
                     tokens.append(.number(value))
                     continue
                 }
@@ -176,12 +187,14 @@ nonisolated enum AssistantCalculator {
                     didOperate = true
                     guard let right = power() else { return nil }
                     value /= right
-                } else if case .symbol("(") = current, let right = power() {
+                } else if case .symbol("(") = current {
                     // "2(3 + 4)"
+                    guard let right = power() else { return nil }
                     didOperate = true
                     value *= right
-                } else if case .name = current, let right = power() {
-                    // "2pi", "3 sqrt 4"
+                } else if case .name = current {
+                    // "2pi", "3 sqrt 4"; any other word makes it text, not a sum ("2024-12 report").
+                    guard let right = power() else { return nil }
                     didOperate = true
                     value *= right
                 } else {
@@ -267,15 +280,15 @@ nonisolated enum AssistantCalculator {
     // MARK: Units
 
     /// "10 km in mi", "70 kg to lb", "100 f to c", "5 gb in mb" (to, in, as, =, ->, →, ban/ben).
-    static func convert(_ text: String) -> AssistantCalculation? {
+    static func convert(_ text: String, locale: Locale = .autoupdatingCurrent) -> AssistantCalculation? {
         let lowered = text.lowercased()
-        let pattern = #"^\s*(-?[0-9]+(?:[.,][0-9]+)?)\s*([a-záéíóöőúüű°/µ²³0-9 ]+?)\s+(?:in|to|as|into|=|->|→|ba|be|ban|ben)\s+([a-záéíóöőúüű°/µ²³0-9 ]+?)\s*$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        let pattern = #"^\s*(-?[0-9]+(?:[.,][0-9]+)*)\s*([a-záéíóöőúüű°/µ²³0-9 ]+?)\s+(?:in|to|as|into|=|->|→|ba|be|ban|ben)\s+([a-záéíóöőúüű°/µ²³0-9 ]+?)\s*$"#
+        guard let regex = Patterns.compiled(pattern),
               let match = regex.firstMatch(in: lowered, range: NSRange(lowered.startIndex..., in: lowered)),
               let numberRange = Range(match.range(at: 1), in: lowered),
               let fromRange = Range(match.range(at: 2), in: lowered),
               let toRange = Range(match.range(at: 3), in: lowered),
-              let value = Double(lowered[numberRange].replacingOccurrences(of: ",", with: ".")),
+              let value = number(String(lowered[numberRange]), locale: locale),
               let from = unit(String(lowered[fromRange])),
               let to = unit(String(lowered[toRange])),
               // The same kind of quantity (by its base unit: a unit of our own and the system's may

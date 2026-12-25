@@ -46,6 +46,12 @@ nonisolated enum BannerKind: Sendable, Equatable {
     /// A new track (a song, a video) started: the pill drops a little lower and wider, its title in
     /// one line under the notch, in the cover's colour (`TrackTitleBanner`).
     case trackTitle
+    /// An event of the user's calendar is about to start (`MeetingWatch`): its title, the time left and Join.
+    case meeting
+    /// A coding agent waits for a permission (`AgentCenter`): all of what it asks, Deny and Allow.
+    case agentRequest
+    /// A coding agent is done, has failed, or waits for the user where it runs.
+    case agentNotice
 }
 
 nonisolated extension BannerKind {
@@ -67,12 +73,21 @@ nonisolated enum CompactActivity: Sendable, Equatable {
     case timer
     case stopwatch
     case nowPlaying
+    /// Now Playing with the line being sung on a row under the notch (`LyricsCenter`): the one that is taller than it.
+    case lyrics
     /// The screen is being recorded (`ScreenRecorder`): a red line round the notch, the time in one
     /// ear and a red dot in the other.
     case recording
     /// A new version is out (`AppUpdater.notice`): the recording's pill in green, "update
     /// available" in one ear and a green dot in the other.
     case update
+    /// A call of the user's calendar starts in a few minutes, or just has (`MeetingWatch.ongoing`): a camera
+    /// in one ear, the minutes left in the other.
+    case meeting
+    /// A coding agent waits for a permission (`AgentCenter.request`): a hand in one ear, a dot in the other.
+    case agentWaiting
+    /// Coding agents are at work: a terminal in one ear, a dot (or how many) in the other. Below what plays.
+    case agentWorking
     /// Files wait on the shelf (Settings ▸ General ▸ Shelf ▸ Show count): a tray in one ear, how
     /// many in the other. Below every other activity.
     case shelf
@@ -102,6 +117,12 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
     /// While a new version is offered, what the pointer over the notch opens: Update and ✕
     /// (`UpdateCard`). Never in the picker, never stored.
     static let update = ExpandedPage(own: "update")
+    /// While a call is about to start, what the pointer over the notch opens: its title and Join
+    /// (`MeetingCard`). Never in the picker, never stored.
+    static let meeting = ExpandedPage(own: "meeting")
+    /// While a coding agent waits for a permission, what the pointer over the notch opens (`AgentCard`). Never in the picker,
+    /// never stored.
+    static let agent = ExpandedPage(own: "agent")
 
     /// What this version brought, shown once after an update (`WhatsNewPage`): the panel's size,
     /// under its top bar. Never in the picker, never stored.
@@ -121,7 +142,10 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
     var isCamera: Bool { self == .camera || self == .cameraFull }
 
     /// The cards the pointer opens over an ongoing notice instead of the panel.
-    var isNoticeCard: Bool { self == .recording || self == .update }
+    var isNoticeCard: Bool { self == .recording || self == .update || self == .meeting || self == .agent }
+
+    /// What is going on stands under it (`LiveStrip`): the panel's own pages, not what only takes its place.
+    var hasLiveStrip: Bool { isBoard || self == .shelf }
 
     /// The island's own pages, in the panel's order; the user's follow them (`HeaderLayout.customPages`).
     static let allCases: [ExpandedPage] = [.home, .shelf, .timer, .battery]
@@ -164,6 +188,8 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
         case .battery: "Battery"
         case .recording: "Recording"
         case .update: "Update"
+        case .meeting: "Meeting"
+        case .agent: "Coding Agent"
         case .whatsNew: "What's New"
         case .appInfo: "About NotchIsland"
         case .camera, .cameraFull: "Camera"
@@ -179,6 +205,8 @@ nonisolated struct ExpandedPage: RawRepresentable, Sendable, Hashable, Codable, 
         case .battery: "battery.100percent"
         case .recording: "record.circle"
         case .update: "arrow.down.circle"
+        case .meeting: "video"
+        case .agent: "apple.terminal"
         case .whatsNew: "sparkles"
         case .appInfo: "info.circle"
         case .camera, .cameraFull: "video"
@@ -286,7 +314,7 @@ nonisolated enum IslandPresentation: Sendable, Equatable {
 
     /// Hugs the notch at its height: the compact pill, and the minimal level pill.
     var isPillShaped: Bool {
-        if case .compact = self { return true }
+        if case .compact(let activity) = self { return activity != .lyrics }
         if case .banner(.levelPill) = self { return true }
         return false
     }
@@ -368,6 +396,12 @@ nonisolated enum IslandPresentation: Sendable, Equatable {
             "banner.displays"
         case .banner(.trackTitle):
             "banner.trackTitle"
+        case .banner(.meeting):
+            "banner.meeting"
+        case .banner(.agentRequest):
+            "banner.agentRequest"
+        case .banner(.agentNotice):
+            "banner.agentNotice"
         case .expanded(let page):
             "expanded.\(page.rawValue)"
         case .assistant:

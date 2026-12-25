@@ -10,7 +10,8 @@ struct ExpandedHeader: View {
 
     @Environment(AppModel.self) private var model
     /// Hidden (kept for the next open): a level banner is the island's own then, not the header's.
-    @Environment(\.isIslandPanelHidden) private var isHidden
+    @Environment(\.panelHiding) private var panelHiding
+    private var isHidden: Bool { panelHiding?.isHidden == true }
     @Environment(\.isHeaderPicture) private var isPicture
     @Environment(\.headerPicksStudioPage) private var picksStudioPage
     var body: some View {
@@ -201,7 +202,11 @@ struct HeaderItemView: View {
         case .toggle(let toggle):
             // Its state now, not the one last read: nothing reads it while only the menu shows it.
             let control = toggle.control
-            model.controls.set(control, to: control.isAction ? true : !model.controls.liveState(of: control))
+            if control.isAction {
+                model.controls.set(control, to: true)
+            } else {
+                model.controls.liveState(of: control) { model.controls.set(control, to: !$0) }
+            }
         case .anchorWindow: model.releaseAnchoredWindow()
         case .screenshot: model.controls.set(.screenshot, to: true)
         case .lock: model.controls.set(.lockScreen, to: true)
@@ -284,6 +289,8 @@ private struct HeaderNowPlaying: View {
                 ArtworkView(image: model.media.artwork, bundleIdentifier: model.media.item?.bundleIdentifier, minimumRadius: 4)
                     .frame(width: side, height: side)
                     .containerShape(.rect(cornerRadius: 4, style: .continuous))
+                    // The cover's layer takes no clicks itself.
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .controlHelp(model.media.item?.title ?? "Now Playing")
@@ -337,12 +344,12 @@ private struct PagePicker: View {
     @Environment(\.headerPicksStudioPage) private var picksStudioPage
     @Environment(\.islandGlassStyle) private var glassStyle
     @Environment(\.headerOnNotchBand) private var onNotchBand
+    @Environment(\.showsControlHelp) private var showsHelp
 
     /// The bar's drawn width per pages and control size. Once it is known, whether it fits is
     /// arithmetic (`HeaderFit`): a `ViewThatFits` measured the system's bar again on every open.
-    /// Observed: the system's bar measures itself wider a turn after it appears
-    /// (`SegmentedControlRemeasure`), and what is laid out by its width (the stage's chip and its
-    /// ring, the other items) follows.
+    /// Observed: it is known once the bar has been laid out, and what is laid out by it (the
+    /// stage's chip and its ring, the other items) follows.
     @MainActor @Observable fileprivate final class Widths {
         var values: [WidthKey: CGFloat] = [:]
     }
@@ -358,30 +365,21 @@ private struct PagePicker: View {
         let island = model.island
         let key = WidthKey(pages: pages, size: controlSize)
         let tints = model.preferences.header.pageTints
-        // The pages' symbols as shown: a page of the user's given another symbol is redrawn too.
-        let symbols = model.preferences.header.customPages.map(\.symbol)
         // A page shown without its segment (the battery's, left out where it would reach under the
         // notch, or a page the user hid): no segment is selected.
-        Picker("Page", selection: Binding {
-            picksStudioPage ? model.studio.pendingPage ?? model.studio.page : model.panelPage
-        } set: { page in
+        PageBar(label: "Page", segments: pages.map { .init(title: $0.title, symbol: $0.systemImage, tint: tints[$0]) },
+                selection: Binding {
+            let shown = picksStudioPage ? model.studio.pendingPage ?? model.studio.page : model.panelPage
+            return pages.firstIndex(of: shown) ?? -1
+        } set: { index in
+            guard pages.indices.contains(index) else { return }
+            let page = pages[index]
             guard picksStudioPage else { return island.show(page) }
             // On Settings' stage: the page shown there, as the stage's own page picker sets it (its
             // glass slides first, the board fades over: `WidgetStudio.switchPage`).
             guard page.isBoard || page == .shelf else { return NSSound.beep() }
             model.studio.switchPage(to: page)
-        }) {
-            ForEach(pages, id: \.self) { page in
-                PageSymbolLabel(page: page, tint: tints[page])
-                    .labelStyle(.iconOnly)
-                    .controlHelp(page.title)
-                    .tag(page)
-            }
-        }
-        // The system's tab bar (a segmented control in the tabs role): a glass capsule whose
-        // selection slides between the pages.
-        .choiceBar()
-        .labelsHidden()
+        }, showsHelp: showsHelp, slides: picksStudioPage || !PanelPageMotion.shared.wasSwipeTurn)
         .fixedSize()
         // Liquid Glass's clear glass in Light Mode: the bar a little lighter where its selection is
         // not (`IslandGlassStyle.barLift`), white under the system's glass. Kept, clear, elsewhere.
@@ -391,20 +389,11 @@ private struct PagePicker: View {
             Capsule().fill(.white.opacity(lifted ? IslandGlassStyle.barLift : 0))
                 .glassEffect(lifted ? .clear.tint(.white.opacity(IslandGlassStyle.barFrost)) : .identity, in: .capsule)
         }
-        // A symbol in another colour, or another symbol, is another picture: the bar draws it only
-        // when made anew (a page's new symbol stayed the old one in the bar, October 14).
-        .id(PickerLook(tints: tints, symbols: symbols))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             // Written only when it changes: every reader lays out again.
             if Self.widths.values[key] != width { Self.widths.values[key] = width }
         }
     }
-}
-
-/// What the page picker draws its segments' pictures from (`PagePicker`'s identity).
-private struct PickerLook: Hashable {
-    let tints: [ExpandedPage: IslandTheme.RGB]
-    let symbols: [String]
 }
 
 /// The battery with its percentage inside, like the Mac's menu bar: white (also while charging),

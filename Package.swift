@@ -47,9 +47,14 @@ let package = Package(
             dependencies: ["NotchIslandKit"],
             swiftSettings: swiftSettings
         ),
+        // What Claude Code's hooks run (Live Activities ▸ Coding Agents): small, no frameworks, in the bundle's Helpers.
+        .executableTarget(
+            name: "NotchIslandAgentHook",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
         .testTarget(
             name: "NotchIslandKitTests",
-            dependencies: ["NotchIslandKit"],
+            dependencies: ["NotchIslandKit", "NotchIslandAgentHook"],
             exclude: ["Snapshots"],
             swiftSettings: swiftSettings
         ),

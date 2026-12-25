@@ -329,20 +329,29 @@ struct ClipboardEmpty: View {
     let room: WidgetRoom
     let isOn: Bool
 
+    var body: some View { ListEmpty(room: room, symbol: "doc.on.clipboard", wordings: wordings) }
+
     private var wordings: [String] {
         isOn ? [String(localized: "Nothing copied yet"), String(localized: "Nothing copied")]
             : [String(localized: "Clipboard is off in Settings ▸ Spotlight"), String(localized: "Clipboard is off in\nSettings ▸ Spotlight"),
                String(localized: "Clipboard is off")]
     }
+}
+
+/// A list with nothing in it: a symbol, and why in the first of `wordings` its room holds as written.
+struct ListEmpty: View {
+    let room: WidgetRoom
+    let symbol: String
+    let wordings: [String]
 
     var body: some View {
-        let wordings = wordings, slots = Self.slots(room, wordings)
+        let slots = Self.slots(room, wordings)
         ZStack(alignment: .topLeading) {
             ForEach(slots) { slot in
                 let part = PlacedPart(id: slot.id, slot: slot, frame: slot.frame)
                 Group {
                     if slot.text == nil {
-                        WidgetButton(part: part, symbol: "doc.on.clipboard", role: .symbol)
+                        WidgetButton(part: part, symbol: symbol, role: .symbol)
                     } else {
                         WidgetText(part: part, text: wordings[0], shorter: Array(wordings.dropFirst()))
                     }

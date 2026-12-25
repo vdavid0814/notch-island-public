@@ -51,11 +51,13 @@ enum SliderTicks {
 
     /// A drawn slider dragged to `raw` while showing `current`: the value of the step it settles on,
     /// with the trackpad's click, or nil while it stays on its step (`settled`) — set nothing then.
-    /// The value moves with the click and only with it, as `StepSlider`'s does.
+    /// The value moves with the click and only with it, as `StepSlider`'s does — but for the press's own
+    /// jump to the pointer (the first after `began`): the trackpad has clicked for that itself.
     static func settle(from current: Double, to raw: Double, in range: ClosedRange<Double>, step ownStep: Double? = nil) -> Double? {
         guard range.upperBound > range.lowerBound else { return nil }
         let steps = SliderSteps(range: range, step: step(for: range, own: ownStep))
         let now = ProcessInfo.processInfo.systemUptime
+        let isPress = last == nil
         let committed: Int
         if let last, last.lower == range.lowerBound, last.upper == range.upperBound, last.step == steps.step,
            now - last.time < 0.5 {
@@ -66,7 +68,7 @@ enum SliderTicks {
         let next = min(max(settled(steps.position(of: raw), committed: committed), 0), steps.count)
         last = (range.lowerBound, range.upperBound, steps.step, next, now)
         guard next != committed else { return nil }
-        Haptics.current?.play(.step)
+        if !isPress { Haptics.current?.play(.step) }
         return steps.value(next)
     }
 
@@ -235,10 +237,13 @@ private struct StepSliderControl: NSViewRepresentable {
         var parent: StepSliderControl?
         var committed = 0
         private(set) var isTracking = false
+        /// The button just went down: the slider's jump to it is the press's own (`SliderTicks.settle`).
+        private var isPress = false
 
         func tracking(_ tracking: Bool) {
             guard tracking != isTracking else { return }
             isTracking = tracking
+            isPress = tracking
             parent?.onEditingChanged(tracking)
         }
 
@@ -255,6 +260,8 @@ private struct StepSliderControl: NSViewRepresentable {
                 return
             }
             let raw = sender.doubleValue
+            let isPress = isPress
+            self.isPress = false
             let next: Int
             if isTracking {
                 // Under the pointer: the step it settles on (`SliderTicks.settled`).
@@ -273,7 +280,7 @@ private struct StepSliderControl: NSViewRepresentable {
             guard next != committed else { return }
             committed = next
             parent.value.wrappedValue = shown
-            Haptics.current?.play(.step)
+            if !isPress { Haptics.current?.play(.step) }
         }
     }
 }

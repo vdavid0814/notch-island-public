@@ -48,6 +48,23 @@ nonisolated enum StageGeometry {
         p.isOpen ? IslandLayout.stageMargin : IslandLayout.restingMargin
     }
 
+    /// `standing` grown to hold a window of `size`, in whole even points: centred on a window of any
+    /// width it then starts on one of a Retina screen's pixels.
+    static func canvas(_ standing: CGSize, covering size: CGSize) -> CGSize {
+        func even(_ length: CGFloat) -> CGFloat { (length / 2).rounded(.up) * 2 }
+        return CGSize(width: even(max(standing.width, size.width)), height: even(max(standing.height, size.height)))
+    }
+
+    /// Whether a stage this wide lies on the island's standing canvas: the panel's and Siri's do, and all
+    /// that is smaller. Not Settings, nor what is as large (How It Works, What's New, the camera's full stage), nor
+    /// a move that began as one of them: once grown to theirs, the canvas would stay so, and every
+    /// pill and banner after it be laid out on nearly the whole screen.
+    static func standsOnCanvas(_ stage: CGSize, layout: IslandLayout, metrics: NotchMetrics) -> Bool {
+        let widest = [IslandPresentation.expanded(.home), .assistant(.gallery)]
+            .map { restingFrame(for: $0, layout: layout, metrics: metrics).width }.max() ?? 0
+        return stage.width <= widest + 1
+    }
+
     /// Converts a global rect into the window-local coordinates of `frame`.
     static func local(_ rect: CGRect, in frame: CGRect) -> CGRect {
         rect.offsetBy(dx: -frame.minX, dy: -frame.minY)

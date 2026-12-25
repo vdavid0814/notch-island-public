@@ -359,7 +359,7 @@ nonisolated extension DiagnosticsVerdict {
     /// `siri: "xcode" in root → 0 apps, 3 files (anywhere)`). Only words of three letters or more:
     /// "a", "ne" are the start of typing. Not what was said to Siri AI: a question asked of it
     /// (`siri: picked ask for "…"`), or anything typed while its answer was up (a reply to it) —
-    /// "how far is the moon" and "send a message to david" were the warning on one Mac (October 14).
+    /// "how far is the moon" and "send a message to alex" were the warning on one Mac (October 14).
     static func searchesWithoutApps(_ report: DiagnosticsReport) -> [String] {
         let flow = report.value("Flow", in: "User flow") ?? ""
         var found: [String] = []

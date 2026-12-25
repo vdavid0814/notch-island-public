@@ -34,6 +34,13 @@ nonisolated enum SettingsInfoPage: Sendable, Equatable { case howItWorks, storag
         forward.removeAll()
     }
 
+    /// Settings opens afresh: two fingers back do not lead to the last visit's pages.
+    func clear() {
+        back.removeAll()
+        forward.removeAll()
+        pendingStep = nil
+    }
+
     /// A change that is not a step of the user's (Customize closing with Settings).
     func withoutRecording(_ change: () -> Void) {
         isApplying = true

@@ -43,7 +43,7 @@ struct GeneralSettingsPage: View {
                 Toggle(isOn: $preferences.hideInFullscreen) {
                     InfoLabel("Hide during full-screen video",
                               preferences.showNowPlaying && preferences.showWebMedia
-                              ? "While a video plays in full screen nothing appears by itself. Hovering the notch still opens the island."
+                              ? "While a video plays in full screen nothing appears by itself, except permission requests. Hovering the notch still opens the island."
                               : "Needs Now Playing and browser playback in Live Activities, which tell the island that a video is playing.")
                 }
                 .disabled(!preferences.showNowPlaying)
@@ -438,7 +438,7 @@ private struct ThumbnailSurface<S: Shape>: View {
 }
 
 /// How long a notice stays up, 0.5–10 s in half seconds (or another range, in other steps).
-private struct NoticeDuration: View {
+struct NoticeDuration: View {
     let title: String
     @Binding var value: Double
     var range: ClosedRange<Double> = Preferences.noticeDurationRange
@@ -710,6 +710,10 @@ struct ActivitiesSettingsPage: View {
                     InfoLabel("Show the new title", "When the next song or video starts, the pill drops a little lower and wider with its title in the colour of its cover. Title: the title alone, in one line. Details: a little larger, the whole title over the artist and the album. A line too long for it stands still for half a second, then glides through.")
                 }
                 .disabled(!preferences.showNowPlaying)
+                Text("Needs Now Playing in Live Activities, which tells the island what is playing.")
+                    .font(.caption)
+                    .foregroundStyle(SettingsPalette.secondary)
+                    .settingsFolded(preferences.showNowPlaying)
                 PictureChoice(options: TrackTitleStyle.allCases, selection: $preferences.trackTitleStyle, title: \.title,
                               filling: IslandPhoto.activitySize) { style in
                     TrackTitlePicture(size: trackTitleSizeDraft ?? preferences.trackTitleSize,
@@ -736,6 +740,8 @@ struct ActivitiesSettingsPage: View {
                 }
                 .settingsFolded(!shown)
             }
+
+            LyricsSettingsSection()
 
             Section("AirPods") {
                 Toggle(isOn: $preferences.showAirPods) {
@@ -784,11 +790,14 @@ struct ActivitiesSettingsPage: View {
 
     /// Displays and the sections under it.
     @ViewBuilder private func lowerSections(@Bindable preferences: Preferences) -> some View {
+        CalendarSettingsSection()
+        AgentSettingsSection()
+        LockScreenSettingsSection()
         DisplaysSettingsSection()
 
         Section("Shelf and Timer") {
             Toggle(isOn: $preferences.shelfEnabled) {
-                InfoLabel("Shelf", "Drag files, links, pictures or text onto the notch to keep them at hand, then drag them out or AirDrop them. Right-click a file for Quick Look, Copy and quick actions: compress, convert or shrink pictures, combine PDFs, move.")
+                InfoLabel("Shelf", "Drag files, links, pictures or text onto the notch to keep them at hand, then drag them out or AirDrop them. Right-click a file for Quick Look, Show in Finder, Copy and Move To Folder. Pick two or more PDFs with ⌘-click to combine them.")
             }
             Toggle(isOn: $preferences.shelfShowsCount) {
                 InfoLabel("Show count in the closed notch", "While files wait on the shelf, a tray and how many sit beside the notch. Point at it to open the shelf.")
@@ -1335,9 +1344,15 @@ private struct ClipboardSettingsSection: View {
         panel.allowsMultipleSelection = true
         panel.directoryURL = URL(filePath: "/Applications")
         panel.prompt = String(localized: "Ignore")
-        guard panel.runModal() == .OK else { return }
-        let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
-        for id in ids where !settings.clipboardIgnoredApps.contains(id) { settings.clipboardIgnoredApps.append(id) }
+        // As high as Settings, which lies over the island: at an ordinary window's level it opened under it.
+        panel.level = NSWindow.Level(rawValue: IslandPanel.restingLevel.rawValue + 1)
+        let island = NSApp.keyWindow
+        panel.begin { response in
+            island?.makeKey()
+            guard response == .OK else { return }
+            let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
+            for id in ids where !settings.clipboardIgnoredApps.contains(id) { settings.clipboardIgnoredApps.append(id) }
+        }
     }
 }
 

@@ -159,7 +159,8 @@ struct BatteryChartPlot: View {
         .chartAxisFont(axis)
     }
 
-    static func hour(_ date: Date) -> String { date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted))) }
+    /// Of the day's 24, whichever clock the Mac is set to: without AM and PM a twelve-hour one read 12, 06, 12, 06, 24.
+    static func hour(_ date: Date, calendar: Calendar = .current) -> String { String(format: "%02d", calendar.component(.hour, from: date)) }
 
     /// The ticks written: all of them, every other one, or the first and the last, the most that
     /// stay `digits` and a gap apart.

@@ -211,16 +211,21 @@ nonisolated struct AdapterUpdate: Sendable, Equatable {
     }
 
     private static func seconds(_ payload: [String: Any], key: String, microsKey: String) -> AdapterField<TimeInterval> {
-        if case .value(let micros) = number(payload[microsKey]) { return .value(micros / 1_000_000) }
-        return number(payload[key])
+        switch number(payload[microsKey]) {
+        case .value(let micros): .value(micros / 1_000_000)
+        case .cleared: .cleared
+        case .absent: number(payload[key])
+        }
     }
 
     /// When `elapsedTime` was true. Seen as epoch milliseconds; also accepted as seconds, microseconds
     /// (`timestampEpochMicros`, the adapter's `--micros` mode) or an ISO-8601 string, so an upstream
     /// format change degrades to "anchored on arrival" instead of a wildly wrong position.
     private static func date(_ payload: [String: Any]) -> AdapterField<Date> {
-        if case .value(let micros) = number(payload["timestampEpochMicros"]) {
-            return .value(Date(timeIntervalSince1970: micros / 1_000_000))
+        switch number(payload["timestampEpochMicros"]) {
+        case .value(let micros): return .value(Date(timeIntervalSince1970: micros / 1_000_000))
+        case .cleared: return .cleared
+        case .absent: break
         }
         switch payload["timestamp"] {
         case nil: return .absent

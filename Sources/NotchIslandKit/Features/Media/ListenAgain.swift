@@ -47,6 +47,9 @@ nonisolated enum LastPlayedStore {
         return (track, artworkURL.flatMap { try? Data(contentsOf: $0) })
     }
 
+    /// Saves one after the other: of two songs skipped through, the older could land last.
+    static let saving = DispatchQueue(label: "com.davidvarga.notchisland.last-played", qos: .utility)
+
     static func save(_ track: LastPlayedTrack, artwork: Data?) {
         guard let directory, let trackURL, let artworkURL else { return }
         do {
@@ -58,7 +61,7 @@ nonisolated enum LastPlayedStore {
                 try? FileManager.default.removeItem(at: artworkURL)
             }
         } catch {
-            Log.media.error("could not keep the last played track: \(error.localizedDescription, privacy: .public)")
+            Log.media.error("could not keep the last played track: \(Log.code(error), privacy: .public)")
         }
     }
 }
@@ -79,7 +82,8 @@ nonisolated enum ListenAgain {
             var error: NSDictionary?
             let result = script.executeAndReturnError(&error)
             if let error {
-                Log.media.error("listen again failed: \(String(describing: error), privacy: .public)")
+                // Its number only: the message quotes the script, and the song in it.
+                Log.media.error("listen again failed: \(error[NSAppleScript.errorNumber] as? Int ?? 0, privacy: .public)")
                 return .failed
             }
             return Outcome(rawValue: result.stringValue ?? "") ?? .failed

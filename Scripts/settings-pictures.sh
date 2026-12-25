@@ -27,11 +27,15 @@ ACTIVITY_HEIGHT=160
 ACTIVITY_STORED=600
 
 pgrep -x NotchIsland >/dev/null || { echo "error: NotchIsland is not running (Scripts/run.sh)" >&2; exit 1; }
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer}"
+# The demo, tour and diagnostics links work only on a Mac marked as the reference (as publish-baseline.sh does).
+defaults write com.davidvarga.notchisland ni2.diagnostics.reference -bool true
+source "$(dirname "${BASH_SOURCE[0]}")/developer-dir.sh"
 SCREEN="$(xcrun swift -e 'import AppKit; print(Int(NSScreen.main?.frame.width ?? 0))')"
 [[ "$SCREEN" -gt "$WIDTH" ]] || { echo "error: no screen wider than $WIDTH pt" >&2; exit 1; }
 X=$(( (SCREEN - WIDTH) / 2 ))
 ACTIVITY_X=$(( (SCREEN - ACTIVITY_WIDTH) / 2 ))
+# Where an activity is photographed; a coding agent's card is larger than the others, so it is taken from farther off.
+region() { if [[ "$1" == agent ]]; then echo "$(( (SCREEN - 660) / 2 )),0,660,220"; else echo "$ACTIVITY_X,0,$ACTIVITY_WIDTH,$ACTIVITY_HEIGHT"; fi; }
 GEOMETRY="$(xcrun swift -e 'import Foundation; print(NSTemporaryDirectory())')notchisland-picture-geometry.json"
 
 mkdir -p "$OUT"
@@ -74,10 +78,10 @@ for desktop in system systemLight checkerboard; do
       open -a "$APP" "notchisland://demo/picturewidgets?on=0"
       echo "==> content-$desktop-$style-$size.jpg"
     done
-    for activity in nowPlaying airPods volumeBanner volumePill power; do
+    for activity in nowPlaying airPods volumeBanner volumePill power meeting agent; do
       open -a "$APP" "notchisland://demo/picture?desktop=$desktop&style=$style&activity=$activity"
       sleep 2.2
-      screencapture -x -R "$ACTIVITY_X,0,$ACTIVITY_WIDTH,$ACTIVITY_HEIGHT" "$WORK/shot.png"
+      screencapture -x -R "$(region "$activity")" "$WORK/shot.png"
       sips -s format jpeg -s formatOptions 82 --resampleWidth "$ACTIVITY_STORED" "$WORK/shot.png" \
         --out "$OUT/activity-$desktop-$style-$activity.jpg" >/dev/null
       echo "==> activity-$desktop-$style-$activity.jpg"
@@ -89,7 +93,7 @@ if [[ -n "$ONLY" ]]; then
     for style in $STYLES; do
       open -a "$APP" "notchisland://demo/picture?desktop=$desktop&style=$style&activity=$ONLY"
       sleep 2.2
-      screencapture -x -R "$ACTIVITY_X,0,$ACTIVITY_WIDTH,$ACTIVITY_HEIGHT" "$WORK/shot.png"
+      screencapture -x -R "$(region "$ONLY")" "$WORK/shot.png"
       sips -s format jpeg -s formatOptions 82 --resampleWidth "$ACTIVITY_STORED" "$WORK/shot.png" \
         --out "$OUT/activity-$desktop-$style-$ONLY.jpg" >/dev/null
       echo "==> activity-$desktop-$style-$ONLY.jpg"

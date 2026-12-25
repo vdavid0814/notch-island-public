@@ -522,9 +522,10 @@ final class AudioSpectrumTap {
     }
 
     private func start() {
+        // Before the tap: without an output to tap (a display's, asleep) it is made as one comes.
+        observeOutput()
         do {
             session = try Session()
-            observeOutput()
             Log.media.notice("audio spectrum tap started")
         } catch {
             Log.media.error("audio spectrum tap failed: \(String(describing: error), privacy: .public)")
@@ -573,9 +574,13 @@ final class AudioSpectrumTap {
     }
 
     private func outputChanged() {
-        guard session != nil else { return }
+        // Also with none while the music is followed: one that could not be made (no output for a
+        // moment, one not ready yet) is made at the next change, or the bars never followed again.
+        guard session != nil || holders > 0 else { return }
         session = nil
-        session = try? Session()
+        do { session = try Session() } catch {
+            Log.media.error("audio spectrum tap failed: \(String(describing: error), privacy: .public)")
+        }
         applyRunning()
     }
 
@@ -660,6 +665,10 @@ final class AudioSpectrumTap {
                 }
             } catch {
                 Self.destroy(tap: tap, aggregate: aggregate, proc: proc)
+                // With every property set, `deinit` runs too: nothing is left for it to destroy again.
+                tap = AudioObjectID(kAudioObjectUnknown)
+                aggregate = AudioObjectID(kAudioObjectUnknown)
+                proc = nil
                 throw error
             }
         }

@@ -619,7 +619,9 @@ private struct StudioStage: View {
         let drawn = mode == .size
             ? (model.studio.draft.map { layout.replacing(panel: $0.panel.layout) } ?? layout).size(for: .expanded(.home)) : island
         let room = CGSize(width: max(island.width, drawn.width), height: max(island.height, drawn.height))
-        let shown = stageWidth > 0 ? min(1, (stageWidth - 2 * Self.sideInset) / island.width) : 1
+        // Never at nothing (a stage with no room for a moment, as the page comes and goes): AppKit ends the app over
+        // a scroll view scaled to zero.
+        let shown = stageWidth > 0 ? max(0.01, min(1, (stageWidth - 2 * Self.sideInset) / island.width)) : 1
         let fit = sizingFit ?? shown
         // As wide as the stage — never wider: a draft wider than it is cut at its sides, and the
         // stage keeps its own width (measured from its frame, a wider box widened it for good) —
@@ -647,7 +649,8 @@ private struct StudioStage: View {
                         }
                         .pickerStyle(.inline)
                         Divider()
-                        Button("Reset to Default Widgets", role: .destructive) {
+                        // Every page but home starts empty: there, a reset takes all its widgets away.
+                        Button(model.editedWidgets.seed.widgets.isEmpty ? "Remove All Widgets" : "Reset to Default Widgets", role: .destructive) {
                             selection = nil
                             withAnimation(.spring(duration: 0.35)) { model.editedWidgets.reset() }
                         }

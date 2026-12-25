@@ -697,9 +697,9 @@ import Testing
 
     var system: AssistantSystem {
         AssistantSystem(
-            state: { command, mayAsk in
-                self.calls.append("state \(command.id)\(mayAsk ? " live" : "")")
-                return self.states[command]
+            state: { command, isSwitching, found in
+                self.calls.append("state \(command.id)\(isSwitching ? " live" : "")")
+                found(self.states[command])
             },
             setControl: { self.calls.append("set \($0.rawValue) \($1)") },
             run: { self.calls.append("run \($0.rawValue)") },

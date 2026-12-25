@@ -15,6 +15,12 @@ import Security
         var version: String
         var diskImage: URL
         var notes: String
+
+        /// The macOS it needs, where its notes say so in a line of their own ("minimum-macos: 28.0"):
+        /// told before the download then, else by the downloaded copy itself (`verify`).
+        var minimumSystem: String? {
+            notes.firstMatch(of: /minimum-macos:\s*(\d+(?:\.\d+)*)/).map { String($0.1) }
+        }
     }
 
     enum State: Equatable {
@@ -90,13 +96,20 @@ import Security
             while !Task.isCancelled {
                 do { try await Task.sleep(for: delay, tolerance: delay / 10) } catch { return }
                 guard let self else { return }
-                // A check already showing its result, or an install under way, is left alone.
-                switch self.state {
-                case .idle, .upToDate, .failed: await Task { await self.check() }.value
-                default: break
-                }
+                if Self.looksAgain(from: self.state, isDemo: self.isDemo) { await Task { await self.check() }.value }
                 delay = Self.checkInterval
             }
+        }
+    }
+
+    /// Whether an automatic check goes from here: a check or an install under way, and a copy
+    /// waiting for the user's answer, are left alone. A release already found is not the last one:
+    /// a newer one may be out by the next check.
+    static func looksAgain(from state: State, isDemo: Bool) -> Bool {
+        switch state {
+        case .idle, .upToDate, .failed: true
+        case .available: !isDemo
+        case .checking, .downloading, .installing, .differentSigner, .relaunching, .manual: false
         }
     }
 
@@ -111,7 +124,7 @@ import Security
 
     /// The notice's Update: installs it (a demo's release only logs).
     func installFromNotice() {
-        guard let release = notice, !isBusy else { return }
+        guard let release = notice, !isInstalling else { return }
         guard !isDemo else {
             Log.app.notice("demo update: Update pressed")
             return
@@ -147,23 +160,42 @@ import Security
         }
     }
 
+    /// An update is under way. A check is no reason to pass over Update: the notice stays up during one,
+    /// and `check` leaves the state alone once it is another.
+    var isInstalling: Bool { isBusy && state != .checking }
+
     func check() async {
         guard !isBusy else { return }
-        state = .checking
-        do {
-            let release = try await Self.latestRelease()
-            let isNewer = DiagnosticsVersions.isOlder(current, than: release.version)
-            state = isNewer ? .available(release) : .upToDate(release.version)
-            if !isDemo { offered = isNewer ? release : nil }
-        } catch {
-            state = .failed(String(localized: "GitHub could not be reached. Try again later."))
-        }
+        // A release found before stays shown, and can be installed, while a newer one is looked for.
+        var found: Release?
+        if case .available(let release) = state { found = release } else { state = .checking }
+        let before = state
+        let latest = try? await Self.latestRelease()
+        // Update was pressed meanwhile (or a demo came up): the install goes on.
+        guard state == before else { return }
+        state = Self.state(after: latest, current: current, found: found)
+        if let latest, !isDemo { offered = DiagnosticsVersions.isOlder(current, than: latest.version) ? latest : nil }
         Log.app.notice("update check: \(String(describing: self.state), privacy: .public)")
+    }
+
+    /// What a check comes to: `latest`, nil when GitHub was not reached. A release `found` before
+    /// is still there to install then.
+    static func state(after latest: Release?, current: String, found: Release?) -> State {
+        guard let latest else {
+            return found.map(State.available) ?? .failed(String(localized: "GitHub could not be reached. Try again later."))
+        }
+        return DiagnosticsVersions.isOlder(current, than: latest.version) ? .available(latest) : .upToDate(latest.version)
     }
 
     /// Downloads `release`, checks it, puts it in place of this copy and reopens NotchIsland.
     func install(_ release: Release) async {
-        guard !isBusy else { return }
+        guard !isInstalling else { return }
+        // A copy signed differently still waited for its answer: it is fetched anew.
+        if case .differentSigner(_, let staged) = state { Self.discard(staged) }
+        if let needed = release.minimumSystem, !Self.runs(on: needed) {
+            state = Self.needsSystem(needed)
+            return
+        }
         state = .downloading(release, progress: nil)
         DiagnosticsFlow.record("update \(release.version) downloading")
         do {
@@ -174,7 +206,13 @@ import Security
                 }
             }
             state = .installing(release, step: String(localized: "Checking the download…"))
-            let staged = try await Self.stage(image: image)
+            let staged: URL
+            do {
+                staged = try await Self.stage(image: image)
+            } catch {
+                try? FileManager.default.removeItem(at: image)
+                throw error
+            }
             try? FileManager.default.removeItem(at: image)
             switch await Self.verifyInBackground(staged, version: release.version) {
             case .sameSigner:
@@ -182,8 +220,12 @@ import Security
             case .otherSigner:
                 Log.app.notice("update \(release.version, privacy: .public): signed differently from this copy")
                 state = .differentSigner(release, staged: staged)
+            case .needsSystem(let needed):
+                Self.discard(staged)
+                Log.app.notice("update \(release.version, privacy: .public) needs macOS \(needed, privacy: .public)")
+                state = Self.needsSystem(needed)
             case .invalid(let reason):
-                try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+                Self.discard(staged)
                 throw UpdateError.invalid(reason)
             }
         } catch UpdateError.invalid(let reason) {
@@ -191,7 +233,7 @@ import Security
             Log.app.error("update rejected: \(reason, privacy: .public)")
         } catch {
             state = .failed(String(localized: "The update could not be installed. Nothing was changed; try again later."))
-            Log.app.error("update failed: \(String(describing: error), privacy: .public)")
+            Log.app.error("update failed: \(Log.code(error), privacy: .public)")
         }
     }
 
@@ -203,14 +245,12 @@ import Security
             try await replace(with: staged, release: release)
         } catch {
             state = .failed(String(localized: "The update could not be installed. Nothing was changed; try again later."))
-            Log.app.error("update failed: \(String(describing: error), privacy: .public)")
+            Log.app.error("update failed: \(Log.code(error), privacy: .public)")
         }
     }
 
     func cancel() {
-        if case .differentSigner(_, let staged) = state {
-            try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
-        }
+        if case .differentSigner(_, let staged) = state { Self.discard(staged) }
         state = .idle
         Task { await check() }
     }
@@ -230,20 +270,30 @@ import Security
             }
         } catch {
             // A location this user cannot write to (an admin's /Applications): the old way.
-            Log.app.error("update in place failed: \(String(describing: error), privacy: .public)")
+            Log.app.error("update in place failed: \(Log.code(error), privacy: .public)")
+            Self.discard(staged)
             let image = try await Self.fetch(release) { _ in }
             NSWorkspace.shared.open(image)
             state = .manual(release, image)
             return
         }
-        try? manager.removeItem(at: staged.deletingLastPathComponent())
+        Self.discard(staged)
         UserDefaults.standard.set(current, forKey: Self.updatedFromKey)
-        Log.app.notice("update \(release.version, privacy: .public) installed at \(target.path, privacy: .public)")
+        Log.app.notice("update \(release.version, privacy: .public) installed")
         DiagnosticsFlow.record("update \(release.version) installed")
         state = .relaunching(release)
         Self.reopenAfterExit(target)
         try? await Task.sleep(for: .milliseconds(600))
         NSApp.terminate(nil)
+    }
+
+    /// A staged copy with the folder made for it.
+    private nonisolated static func discard(_ staged: URL) {
+        try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+    }
+
+    private static func needsSystem(_ version: String) -> State {
+        .failed(String(localized: "This update needs macOS \(version) or later. Nothing was changed."))
     }
 
     /// Where the new copy goes: in place of this one, unless this one runs from somewhere that
@@ -269,7 +319,7 @@ import Security
 
     // MARK: Checking
 
-    nonisolated enum Verdict: Equatable { case sameSigner, otherSigner, invalid(String) }
+    nonisolated enum Verdict: Equatable { case sameSigner, otherSigner, needsSystem(String), invalid(String) }
 
     /// `verify` off the main thread: checking every sealed file of a whole app takes a while, and
     /// on the main thread macOS flagged it ("should not be called on the main thread as it may lead
@@ -278,7 +328,7 @@ import Security
         verify(app, version: version)
     }
 
-    /// The staged copy is NotchIsland, newer, intact (every file sealed by its signature) and,
+    /// The staged copy is NotchIsland, the version the release said, able to run here, intact (every file sealed by its signature) and,
     /// for `.sameSigner`, satisfies this copy's own designated requirement: the one macOS keys the
     /// permissions on.
     nonisolated static func verify(_ app: URL, version: String) -> Verdict {
@@ -287,11 +337,33 @@ import Security
         let installed = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
         let staged = info["CFBundleShortVersionString"] as? String ?? "0"
         guard !DiagnosticsVersions.isOlder(staged, than: installed) else { return .invalid("older than this copy") }
+        // A release tagged newer than the copy in it would be offered again after every update.
+        guard isSame(staged, version) else { return .invalid("not the version of the release") }
+        // One that needs a newer macOS would take this copy's place and never open.
+        if let needed = info["LSMinimumSystemVersion"] as? String, !runs(on: needed) { return .needsSystem(needed) }
         guard let staticCode = staticCode(app) else { return .invalid("unreadable signature") }
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
         guard SecStaticCodeCheckValidity(staticCode, flags, nil) == errSecSuccess else { return .invalid("broken signature") }
         guard let own = ownRequirement() else { return .otherSigner }
         return SecStaticCodeCheckValidity(staticCode, flags, own) == errSecSuccess ? .sameSigner : .otherSigner
+    }
+
+    /// "1.0" and "v1.0.0" are one version.
+    nonisolated static func isSame(_ a: String, _ b: String) -> Bool {
+        func parts(_ version: String) -> [Substring] {
+            var parts = DiagnosticsVersions.normalized(version).split(separator: ".")
+            while parts.last == "0" { parts.removeLast() }
+            return parts
+        }
+        return parts(a) == parts(b)
+    }
+
+    /// Whether `system` (this macOS) is `needed` ("27.1") or later.
+    nonisolated static func runs(on needed: String,
+                                 system: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) -> Bool {
+        let this = [system.majorVersion, system.minorVersion, system.patchVersion]
+        let wanted = needed.split(separator: ".").prefix(3).map { Int($0) ?? 0 }
+        return !this.lexicographicallyPrecedes(wanted + Array(repeating: 0, count: 3 - wanted.count))
     }
 
     private nonisolated static func staticCode(_ url: URL) -> SecStaticCode? {
@@ -324,7 +396,12 @@ import Security
                                      appropriateFor: installLocation().deletingLastPathComponent(), create: true)
         let staged = folder.appendingPathComponent("NotchIsland.app")
         // ditto keeps the signature's extended attributes and symlinks exactly.
-        try run("/usr/bin/ditto", [source.path, staged.path])
+        do {
+            try run("/usr/bin/ditto", [source.path, staged.path])
+        } catch {
+            discard(staged)
+            throw error
+        }
         return staged
     }
 

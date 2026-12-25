@@ -128,6 +128,37 @@ import Testing
         #expect(try! JSONDecoder().decode(WidgetConfig.self, from: data).symbolRows == widget.config.symbolRows)
     }
 
+    /// A symbol taken away or put back in a small widget leaves the rows a larger one has as they were.
+    @MainActor @Test func clipboardSymbolsBeyondItsRowsStay() {
+        var widget = IslandWidget(kind: .clipboard, frame: GridRect(column: 0, row: 0, width: 4, height: 2),
+                                  options: IslandWidgetKind.clipboard.defaultOptions)
+        func rows(_ count: Int) -> [Int] {
+            var larger = widget
+            larger.frame.height = 3
+            larger.config.count = count
+            return larger.clipSymbolRows
+        }
+        widget.config.count = 3
+        // Every row had one until one went.
+        widget.removeClipSymbol(2)
+        #expect(widget.clipSymbolRows == [1, 3] && rows(5) == [1, 3, 4, 5])
+        // Put back, they are all of them again.
+        #expect(widget.addClipSymbol() == .clipSymbol(2))
+        #expect(widget.config.symbolRows == nil && rows(5) == [1, 2, 3, 4, 5])
+        // Set one by one: the fifth stays with it, the fourth without.
+        widget.config.symbolRows = [1, 3, 5]
+        widget.removeClipSymbol(1)
+        #expect(widget.clipSymbolRows == [3] && rows(5) == [3, 5])
+        widget.addClipSymbol()
+        widget.addClipSymbol()
+        #expect(widget.clipSymbolRows == [1, 2, 3] && rows(5) == [1, 2, 3, 5])
+        // Symbols off, then on with one: that one alone, at any size.
+        widget.delete([.clipSymbol(1), .clipSymbol(2), .clipSymbol(3)])
+        #expect(!widget.shows(.clipSymbols))
+        #expect(widget.addClipSymbol() == .clipSymbol(1))
+        #expect(widget.clipSymbolRows == [1] && rows(5) == [1])
+    }
+
     /// ⌘C ⌘V elsewhere: a shape as a second one beside it; a text's style on another text (its own
     /// box kept); nothing where the sorts differ.
     @MainActor @Test func copyAndPasteParts() {

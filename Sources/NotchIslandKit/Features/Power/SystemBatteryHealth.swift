@@ -11,6 +11,10 @@ import Foundation
 nonisolated enum SystemBatteryHealth {
     static let key = "ni2.battery.maximumCapacity"
     static let lifetime: TimeInterval = 24 * 3600
+    /// When it last had no figure to give, and how long it is not asked again: `system_profiler` was
+    /// started at every reading of the details (every five seconds) on a Mac without one.
+    static let failedKey = "ni2.battery.maximumCapacity.failed"
+    static let failedLifetime: TimeInterval = 3600
 
     struct Reading: Codable, Equatable, Sendable {
         var percent: Int
@@ -25,7 +29,12 @@ nonisolated enum SystemBatteryHealth {
            cached.cycleCount == cycleCount, now.timeIntervalSince(cached.date) < lifetime, now >= cached.date {
             return cached.percent
         }
-        guard let percent = read() else { return nil }
+        if let failed = defaults.object(forKey: failedKey) as? Date, now >= failed,
+           now.timeIntervalSince(failed) < failedLifetime { return nil }
+        guard let percent = read() else {
+            defaults.set(now, forKey: failedKey)
+            return nil
+        }
         if let data = try? JSONEncoder().encode(Reading(percent: percent, cycleCount: cycleCount, date: now)) {
             defaults.set(data, forKey: key)
         }

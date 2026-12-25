@@ -85,6 +85,8 @@ struct WidgetSettingsSection: View {
                 .focused($isEditingCaption)
                 .onSubmit(commitCaption)
                 .onChange(of: isEditingCaption) { _, editing in if !editing { commitCaption() } }
+                // Taken away while it is typed in (Settings closed): the field never loses the keyboard first.
+                .onDisappear { if isEditingCaption { commitCaption() } }
                 .labelsHidden()
         }
     }
@@ -108,9 +110,13 @@ struct WidgetSettingsSection: View {
     // MARK: The rows
 
     private var count: some View {
-        let value = widget.kind == .appUsage ? AppUsageWidget.count(widget) : ClipboardWidget.count(widget)
+        let (value, range) = switch widget.kind {
+        case .appUsage: (AppUsageWidget.count(widget), 1...AppUsageLayout.most)
+        case .upNext: (UpNextLayout.rows(widget), 1...UpNextLayout.most)
+        default: (ClipboardWidget.count(widget), ClipboardLayout.rows)
+        }
         return Stepper(value: Binding(get: { value }, set: { new in withAnimation(Motion.content) { update { $0.count = new } } }),
-                       in: widget.kind == .appUsage ? 1...AppUsageLayout.most : ClipboardLayout.rows) {
+                       in: range) {
             HStack {
                 Text("Rows")
                 Spacer(minLength: 8)

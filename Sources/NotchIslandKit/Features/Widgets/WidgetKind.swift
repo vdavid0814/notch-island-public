@@ -72,6 +72,10 @@ nonisolated enum IslandWidgetKind: String, Sendable, Codable, CaseIterable, Iden
     /// A control: the Mac's camera on or off; on, its live picture in the widget's place, which the
     /// green button grows to fill the island (`CameraCenter`).
     case camera
+    /// A list: the coming events of the calendars, Join beside those held in a call.
+    case upNext
+    /// The words of the song that plays, going on with it.
+    case lyrics
 
     var id: String { rawValue }
 

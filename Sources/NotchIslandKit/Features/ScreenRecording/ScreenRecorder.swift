@@ -101,9 +101,9 @@ import ScreenCaptureKit
             try process.run()
             helper = process
             helperInput = input.fileHandleForWriting
-            Log.recording.notice("recording display \(displayID, privacy: .public) to \(url.lastPathComponent, privacy: .public)")
+            Log.recording.notice("recording display \(displayID, privacy: .public)")
         } catch {
-            Log.recording.error("could not start the helper: \(error.localizedDescription, privacy: .public)")
+            Log.recording.error("could not start the helper: \(Log.code(error), privacy: .public)")
             state = .idle
         }
     }
@@ -113,7 +113,8 @@ import ScreenCaptureKit
         guard state != .idle else { return }
         state = .idle
         if let helperInput {
-            helperInput.write(Data("stop\n".utf8))
+            // The helper may have ended by itself a moment ago: `write(_:)` would end the app then.
+            try? helperInput.write(contentsOf: Data("stop\n".utf8))
             try? helperInput.close()
             self.helperInput = nil
         } else {
@@ -141,7 +142,7 @@ import ScreenCaptureKit
             guard generation == self.generation, state == .starting else { return }
             state = .recording(since: .now)
         case "saved":
-            Log.recording.notice("saved \(url.lastPathComponent, privacy: .public)")
+            Log.recording.notice("saved the recording")
             lastMovie = url
             onSaved?(url, display)
         case "stopped":
@@ -151,7 +152,8 @@ import ScreenCaptureKit
             state = .idle
             onStop?()
         default:
-            if line.hasPrefix("error") { Log.recording.error("could not start: \(line, privacy: .public)") }
+            // It could not start, or the movie could not be written: the helper quits (`helperEnded`).
+            if line.hasPrefix("error") { Log.recording.error("the recording failed: \(line, privacy: .public)") }
         }
     }
 
@@ -196,14 +198,17 @@ import ScreenCaptureKit
     }
 }
 
-/// Hears the stream end without being asked to, and the movie being finished.
+/// Hears the stream end without being asked to, and the movie being finished or failing.
 nonisolated final class RecordingWatch: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, @unchecked Sendable {
     private let stopped: @MainActor @Sendable () -> Void
     private let finished: @MainActor @Sendable () -> Void
+    private let failed: @MainActor @Sendable (String) -> Void
 
-    init(stopped: @escaping @MainActor @Sendable () -> Void, finished: @escaping @MainActor @Sendable () -> Void) {
+    init(stopped: @escaping @MainActor @Sendable () -> Void, finished: @escaping @MainActor @Sendable () -> Void,
+         failed: @escaping @MainActor @Sendable (String) -> Void) {
         self.stopped = stopped
         self.finished = finished
+        self.failed = failed
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
@@ -217,6 +222,8 @@ nonisolated final class RecordingWatch: NSObject, SCStreamDelegate, SCRecordingO
     }
 
     func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
-        Log.recording.error("the movie failed: \(error.localizedDescription, privacy: .public)")
+        // The stream may well go on without it (the disk full): recording on, with nothing written.
+        let failed = failed, why = error.localizedDescription
+        Task { @MainActor in failed(why) }
     }
 }

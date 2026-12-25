@@ -78,6 +78,9 @@ enum ResizeHandle: CaseIterable {
 }
 
 struct HandleDot: View {
+    /// Its pointer is on the pointers' stack.
+    @State private var isPushed = false
+
     var body: some View {
         Circle()
             .fill(.white)
@@ -86,8 +89,15 @@ struct HandleDot: View {
             .shadow(color: .black.opacity(0.4), radius: 2)
             .frame(width: 26, height: 26)
             .contentShape(.rect)
-            .onHover { inside in
-                if inside { NSCursor.crosshair.push() } else { NSCursor.pop() }
-            }
+            .onHover(perform: point)
+            // Gone from under the pointer (another widget picked, the editor closed), it is never left: the crosshair stayed
+            // over the whole app.
+            .onDisappear { point(false) }
+    }
+
+    private func point(_ isInside: Bool) {
+        guard isInside != isPushed else { return }
+        isPushed = isInside
+        if isInside { NSCursor.crosshair.push() } else { NSCursor.pop() }
     }
 }

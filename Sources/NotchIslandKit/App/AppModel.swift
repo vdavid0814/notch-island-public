@@ -59,8 +59,16 @@ import Observation
     let clipboard = ClipboardHistory()
     /// Control Center switches (the Wi-Fi widget, the top bar's toggles).
     let controls = SystemControls()
-    /// The coming events, read only while Spotlight shows them.
+    /// The coming events, read only while something shows them or watches for the next one (`MeetingWatch`).
     let calendar = CalendarService()
+    /// The notice of an event about to start (Live Activities ▸ Calendar).
+    let meetings = MeetingWatch()
+    /// The words of the song that plays (Live Activities ▸ Lyrics).
+    let lyrics = LyricsCenter()
+    /// Coding agents: at work, done, or waiting for a permission (Live Activities ▸ Permission Requests).
+    let agents = AgentCenter()
+    /// The notch while the Mac is locked (Live Activities ▸ Lock Screen).
+    let lockScreen = LockScreenNotch()
     /// The screens connected, and the notice a monitor plugged in brings.
     let displays = DisplayCenter()
     @ObservationIgnored private let commandSpaceTap = CommandSpaceTap()
@@ -85,9 +93,14 @@ import Observation
     /// observes it to re-stage the panel when any changes, a page of another size too.
     var layout: IslandLayout {
         var layout = layout(for: island.page)
+        if agents.cardHeight > 0 { layout.agentCardHeight = agents.cardHeight }
+        layout.liveRows = liveItems.count
         layout.shelfPreview = island.page == .shelf && shelf.preview != nil
         return layout
     }
+
+    /// What is going on, as the panel's strip shows it (`IslandController.updateLiveItems`).
+    var liveItems: [LiveItem] = []
 
     /// The island at `page`'s size: its own (`PageSize`), or every page's.
     func layout(for page: ExpandedPage) -> IslandLayout { layout(for: size(of: page)) }
@@ -269,7 +282,7 @@ import Observation
             if let bars = MusicBarsStyle(rawValue: look.musicBarsOnPower) { preferences.musicBarsOnPower = bars }
             if let level = LevelHUDStyle(rawValue: look.levelStyle) { preferences.levelStyle = level }
         }
-        preferences.header = style.header
+        preferences.header = style.header.replacing(preferences.header)
         boards.sync(preferences.header.orderedPages)
         preferences.scale = style.scale
         preferences.panel = style.panel
@@ -371,7 +384,7 @@ import Observation
 
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var hasStartedController = false
-    @ObservationIgnored private var hasInstalledTransitionHaptics = false
+    @ObservationIgnored private var isFollowingTransitions = false
     /// Commands that arrive before `start()`: a URL that launches the app is delivered before
     /// `applicationDidFinishLaunching`.
     @ObservationIgnored private var pendingCommands: [AppCommand] = []
@@ -444,8 +457,7 @@ import Observation
         }
         assistant.calendarEvents = { [weak self] query in
             guard let self else { return [] }
-            let events = self.calendar.upcoming(calendars: nil, count: CalendarService.limit)
-            return query.isEmpty ? events : events.filter { $0.title.localizedCaseInsensitiveContains(query) }
+            return CalendarService.upcoming(self.calendar.events, matching: query)
         }
         assistant.requestCalendar = { [weak self] in self?.calendar.requestAccess() }
         assistant.onCalendarLease = { [weak self] holds in
@@ -471,9 +483,10 @@ import Observation
         assistant.onPaste = { [weak self] item, plain in
             guard let self else { return }
             // Siri gives the keyboard back to the app the user was typing in, then ⌘V lands there.
-            self.clipboard.place(item, plain: plain)
+            let placed = self.clipboard.place(item, plain: plain)
             self.controller.closeAssistant()
             Task { @MainActor in
+                await placed?.value
                 try? await Task.sleep(for: .milliseconds(180))
                 ClipboardHistory.pasteIntoFrontApp()
             }
@@ -530,7 +543,11 @@ import Observation
         airPods.start()
         displays.onConnected = { [weak self] _ in self?.displayConnected() }
         displays.start()
+        meetings.start(self)
+        lyrics.start(self)
+        agents.start(self)
         shelf.pruneMissingInBackground()
+        shelf.clearLeftMadeFilesInBackground()
         startShelfClearing()
         lightBackdrop = LightGlassBackdrop(model: self)
         lightBackdrop.start()
@@ -544,15 +561,13 @@ import Observation
             hasStartedController = true
             controller.start()
         }
-        installTransitionHaptics()
+        followTransitions()
         observeFeatures()
         diagnostics.start(model: self)
         updater.startAutomaticChecks()
         // Fan Control's graphs: their past kept once one is on a board (and its readings recorded).
         fans.onRead = { [weak self] in self?.thermals.record(speed: $0, maximum: $1) }
-        if FanSensors.hasFans, boards.snapshot().values.contains(where: { $0.widgets.contains { $0.kind == .fanControl } }) {
-            thermals.keepHistory()
-        }
+        if FanSensors.hasFans, boards.hasFanControl { thermals.keepHistory() }
         // The liquid card's frames for where macOS's card is expected, once the launch has settled.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(20))
@@ -570,7 +585,7 @@ import Observation
                 if self.permissionsNeedAttention {
                     self.controller.openSettings(pane: .about)
                 } else if ReleaseNotes.current.version == self.updater.current {
-                    self.controller.showWhatsNew()
+                    self.controller.showWhatsNew(byItself: true)
                 }
             }
         }
@@ -647,12 +662,20 @@ import Observation
             switch item.kind {
             case .files: shelf.add(item.fileURLs)
             case .image:
-                if let data = item.imageURL.flatMap({ try? Data(contentsOf: $0) }) { shelf.add(.image(data)) }
+                // Read off the main thread: a screenshot is several megabytes.
+                if let url = item.imageURL {
+                    Task { [shelf] in
+                        if let data = await Task.detached(priority: .userInitiated, operation: { try? Data(contentsOf: url) }).value {
+                            shelf.add(.image(data))
+                        }
+                    }
+                }
             case .text:
                 if case .link(let url)? = item.smart, let url = ClipboardSmart.link(url).openURL { shelf.add(.link(url)) }
                 else { shelf.add(.text(item.text)) }
             }
-            haptics.play(.drop)
+            // A click in a menu, not something dropped.
+            haptics.play(.tick)
         }
     }
 
@@ -673,6 +696,10 @@ import Observation
         shelfClearingTimer = nil
         power.stop()
         displays.stop()
+        meetings.stop()
+        lyrics.stop()
+        agents.stop()
+        lockScreen.setEnabled(false, model: self)
         battery.stop()
         airPods.stop()
         listeningModes.stop()
@@ -853,7 +880,7 @@ import Observation
         if settingsInfo == .whatsNew, !wasOnWhatsNew {
             controller.showWhatsNewOverSettings()
         } else if settingsInfo != .whatsNew, wasOnWhatsNew {
-            controller.openSettings(pane: settingsPane)
+            controller.openSettings(pane: settingsPane, isStep: true)
         }
     }
 
@@ -1450,7 +1477,7 @@ import Observation
     }
 
     func airPodsConnected(_ info: AirPodsInfo) {
-        DiagnosticsFlow.record(info.listeningMode.map { "airpods mode: \(info.name) → \($0)" } ?? "airpods connected: \(info)")
+        DiagnosticsFlow.record(info.listeningMode.map { "airpods mode: \($0)" } ?? "airpods connected: \(info)")
         // Passive, like a power notice: nothing appears by itself over a full-screen video — but
         // macOS's own card does, and covering it is hiding it, not showing something more.
         guard preferences.showAirPods,
@@ -1491,6 +1518,7 @@ import Observation
     static let coveringExtra: Double = 0.2
 
     private func levelChanged(_ kind: LevelKind, source: LevelChangeSource) {
+        if kind == .volume { controls.soundChanged() }
         // `.island`: the user is dragging the island's own slider and already sees the value.
         if source == .external { DiagnosticsFlow.record("\(kind) changed elsewhere") }
         guard preferences.showLevelHUD, source != .island else { return }
@@ -1521,6 +1549,8 @@ import Observation
     /// asked for: it buries no other banner, waits for no open island, and stays away over a
     /// full-screen video.
     private func trackChanged() {
+        // On the Lock Screen the player is listened to (`LockScreenNotch`), the island is not there to say it.
+        guard !activity.isSuspended else { return }
         guard preferences.showNowPlaying, preferences.trackTitle, !demoQuietsMedia,
               appliedFeatures?.hidden != true, !island.presentation.isOpen else { return }
         // New Track ▸ "Browser videos too" off: YouTube and other web media change quietly.
@@ -1529,7 +1559,7 @@ import Observation
     }
 
     private func timerFinished() {
-        banners.post(.timerFinished, duration: 30)
+        banners.post(.timerFinished, duration: IslandController.finishedTimerBanner)
         if preferences.timerSound {
             NSSound(named: "Glass")?.play()
         }
@@ -1549,16 +1579,17 @@ import Observation
         controller.externalDragEnded()
     }
 
-    /// Open/close haptics. Chained onto whatever the island layer installed rather than replacing
-    /// it; should that layer also buzz, the per-event throttle in `Haptics` absorbs the duplicate.
-    private func installTransitionHaptics() {
-        guard !hasInstalledTransitionHaptics else { return }
-        hasInstalledTransitionHaptics = true
+    /// Told of every change of the island's, after the island layer's own. (Opening and closing are felt
+    /// by `IslandController.presentationChanged` alone: played here too, one opening was asked for twice.)
+    private func followTransitions() {
+        guard !isFollowingTransitions else { return }
+        isFollowingTransitions = true
         let previous = island.didTransition
         island.didTransition = { [weak self] from, to in
             previous?(from, to)
-            self?.transitionHaptic(from: from, to: to)
             self?.updateAnchorIslandReach(to)
+            self?.meetings.islandChanged()
+            self?.agents.islandChanged()
         }
     }
 
@@ -1569,14 +1600,6 @@ import Observation
         let layout = self.layout
         let reach = (layout.size(for: presentation).width - layout.notch.width) / 2 + layout.shoulderRadius(for: presentation)
         anchorMirror.setIslandReach(reach.rounded(.up))
-    }
-
-    private func transitionHaptic(from: IslandPresentation, to: IslandPresentation) {
-        if to.isOpen && !from.isOpen {
-            haptics.play(.open)
-        } else if from.isOpen && !to.isOpen {
-            haptics.play(.close)
-        }
     }
 
     // MARK: Feature observation
@@ -1602,7 +1625,9 @@ import Observation
             anchorByDrag: preferences.anchorByDrag,
             anchorMirror: preferences.anchorMirror,
             anchorPaused: metrics == nil,
-            anchorAway: !fullscreen.fullscreenApps.isEmpty
+            anchorAway: !fullscreen.fullscreenApps.isEmpty,
+            lockScreen: preferences.lockScreen,
+            lockedAwake: activity.isLockedAwake
         )
     }
 
@@ -1611,9 +1636,10 @@ import Observation
     /// difference to the applied state is acted on.
     private func observeFeatures() {
         let generation = featureGeneration
-        let (state, watchesClipboard, quietsMusic) = withObservationTracking {
+        let (state, watchesClipboard, quietsMusic, hasFanControl, hasLoadGraph) = withObservationTracking {
             (currentFeatureState(), preferences.siri.showsClipboard,
-             preferences.showNowPlaying && preferences.trackTitle && preferences.trackTitleQuietsMusic)
+             preferences.showNowPlaying && preferences.trackTitle && preferences.trackTitleQuietsMusic,
+             boards.hasFanControl, boards.hasLoadGraph)
         } onChange: { [weak self] in
             // Fires in willSet on the mutating thread; the hop lands after the new value is set.
             Task { @MainActor [weak self] in
@@ -1623,6 +1649,10 @@ import Observation
         }
         clipboard.setWatching(watchesClipboard)
         musicNotifications.apply(quiet: quietsMusic)
+        // The widget with the graph taken off the boards: its past is kept no more (one put back
+        // starts it as it is shown).
+        if !hasFanControl { thermals.stopHistory() }
+        if !hasLoadGraph { stats.stopHistory() }
         let siri = preferences.siri
         clipboard.keepsImages = siri.clipboardKeepsImages
         clipboard.forgetAfterDays = siri.clipboardForgetDays
@@ -1716,7 +1746,14 @@ import Observation
         case .setSuspended(let suspended):
             if suspended { controller.closeAssistant() }
             windowController?.setSuspended(suspended)
-            media.setSuspended(suspended)
+            media.setSuspended(appliedFeatures?.mediaSuspended ?? suspended)
+            thermals.setSuspended(suspended)
+            stats.setSuspended(suspended)
+            if !suspended { meetings.returned(); agents.returned() }
+        case .setLockScreen(let enabled): lockScreen.setEnabled(enabled, model: self)
+        case .showLockScreen(let shown):
+            media.setSuspended(appliedFeatures?.mediaSuspended ?? activity.isSuspended)
+            lockScreen.setShown(shown)
         case .setFullscreenMonitor(let enabled):
             if enabled {
                 fullscreen.screen = { [weak self] in self?.notchScreen }
@@ -1727,6 +1764,7 @@ import Observation
         case .setHidden(let hidden):
             // Media keeps running: it is what tells us when the video stops playing.
             controller.setHidden(hidden)
+            if !hidden { meetings.returned(); agents.returned() }
         case .setFullscreenPresent(let present):
             controller.setFullscreenPresent(present)
             // Where macOS's card comes up depends on it: its frames, if not worked out yet.

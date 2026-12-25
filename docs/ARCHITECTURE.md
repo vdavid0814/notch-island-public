@@ -18,7 +18,7 @@ main actor and hop back explicitly.
 ## Layers
 
 ```
-App/            NotchIslandApp (MenuBarExtra scene), AppDelegate, AppModel (composition root),
+App/            NotchIslandApp, MenuBarItem (the menu bar's icon), AppDelegate, AppModel (composition root),
                 AppCommand (URL parser), DemoDirector, FeaturePlan (preference → feature diff)
 Island/         the island's brain
   IslandPresentation   idle | compact(activity) | banner(kind) | expanded(page) — KIND only, never data
@@ -27,6 +27,7 @@ Island/         the island's brain
   IslandModel          presentation, page, pin, hover; apply() brackets willTransition/didTransition
   BannerCenter         the one transient banner, deadlines, hold, pre-empting vs non-pre-empting posts
   IslandController     policy: hover dwell, close grace, never-visited timeout, drag & drop, banner hold
+  PointerRest          a pointer already lying where a notice comes up holds nothing until it moves
   Window/              IslandPanel (the stage), IslandHostingView (hit test, hover, drops),
                        IslandWindowController (staging, re-anchoring, suspension), StageGeometry,
                        NotchMetrics, PointerMonitor
@@ -66,7 +67,10 @@ Two rules came out of a live crash and are load-bearing:
    a non-resizable window it resized the window to its SwiftUI content on every
    animation frame (even with `sizingOptions = []`), which moved the window during
    AppKit's constraint passes until AppKit threw. A plain `NSView` is the content
-   view and the hosting view fills it; the panel refuses any frame it did not stage.
+   view (`IslandStageView`); the panel refuses any frame it did not stage. The hosting view does not
+   follow the window either: it lies in the window's `StageContentView` on a canvas that stays as
+   large as the open panel's stage, top centre on top centre, so a window that grows or shrinks
+   round it has nothing laid out again. (Settings and 1x screens: it fills the window.)
 2. Pointer state is never reported synchronously from inside a frame or rect
    change; it is re-evaluated on the next main-actor turn, coalesced.
 
@@ -141,7 +145,15 @@ layers cannot be found, SwiftUI animates as before.
 The panel's last page is kept for ten minutes after a close (`IslandContentStack.keptPage`), also at
 rest: there the content stack stays in the tree, unseen (opacity 0, the rest's own hit target over
 it), so an opening from an empty notch only shows the page (system page picker included) instead of
-building it.
+building it. The other pages opened since are kept with it; only pages the picker does not have
+(What's New, a removed page) go a second after the close.
+
+A kept panel must not notice that it is hidden or shown: whatever changes in its environment goes
+through all of its views, twice per opening. What pauses there reads an object instead of a value
+(`PanelHiding`), and the surface's style is set on each content, not on what they share
+(`ContentGlass`). A `.geometryGroup()` round the panel keeps part of what the glass's change of material (a volume card's)
+sets off out of it; the system's page picker still measures itself again, whatever is put between. To find what still changes: `Self._logChanges()` in a body and the
+log of the subsystem `com.apple.SwiftUI`.
 
 Memory macOS counts twice is counted once (`AliasTrim`, at rest, off the main thread): SwiftUI's
 graph table leaves its old places mapped as it grows, and a page touched through two mappings is
@@ -154,6 +166,8 @@ open: built a few seconds after launch, unseen, on the efficiency cores (sidebar
 General drawn once in the window at no opacity). Each page has a view graph of its own
 (`SettingsPageDeckView`); the pages not shown are hidden and lay nothing out (`DeferringHostingView`).
 Every page but General is built when gone to and let go a minute after it is left (`unkeptPagesLinger`).
+The window server frees what it had of such a page only once it has seen the window without it, so a
+window that is out is ordered in and out again in one turn, unseen (`forgetLetGoPages`).
 The island's SwiftUI only holds an empty anchor (`SettingsSurfaceAnchor`) that puts the window over
 its place. The window is cut by the island's lower corners at rest and by the island's moving outline
 while Settings closes (`IslandOutlineMotion` hands it the same keyframes). While closed, Settings'
@@ -192,6 +206,108 @@ app the user was in. Play/pause from the island is always the explicit command, 
 next or previous the page did not register falls back to the end (the page's autoplay moves on) or
 the start of the video.
 
+## Events about to start
+
+`Features/Calendar/`. Four pieces, each on its own:
+
+* **`MeetingLink`** finds the call an event is held in: a service's own address (its exact hosts, and only the paths that
+  join) in the event's link, place or notes, also inside a mail filter's or Google's wrapper. Anything else is never
+  opened. Where Calendar keeps a call apart from all three (FaceTime's), `CalendarService` asks EventKit for it by name,
+  only if this macOS answers to that name.
+* **`MeetingSchedule`** is when there is something to say, pure: from `lead` minutes before the start to five after it.
+  `nextChange` is the next moment anything differs, and all that is ever waited for.
+* **`MeetingWatch`** says it: the notice (`BannerKind.meeting`) before the start and, for a call, as it starts; between the
+  two the minutes left (`CompactActivity.meeting`), whose card under the pointer (`ExpandedPage.meeting`) is the notice
+  again. It takes no other notice's place and waits for an open island, a locked Mac and a video in full screen. ✕ or Join
+  ends it for that event. It holds the calendar's lease only while it is on and the calendars are allowed.
+* **`UpNextWidget`** lists the coming events and joins through the same watch.
+
+Nothing about an event leaves the Mac: the presentation and the log carry the kind and the service, never a title.
+`demo/meeting` shows made-up events, whose Join opens nothing.
+
+## The Lock Screen
+
+`Features/LockScreen/`. Off until turned on (Live Activities ▸ Lock Screen); off, there is no observer and no window.
+
+* **`LockScreenContent`** is all that may show there: a countdown, a stopwatch, the song, the battery charging, in the
+  island's own order. A list of what is allowed; a file, an event or a copied text has no case.
+* **`LockScreenNotch`** is a window of its own, not the island raised: made when the Mac is locked, its screen is on and there
+  is something to show, gone at the unlock, when the displays sleep and while a screen saver runs. It never takes the
+  keyboard and lies in the top quarter of the screen. The song's card opens under the pointer.
+* **`LockScreenSpace`** puts it over the Lock Screen: a Space of the window server's at level 400, where macOS shows its own
+  notifications there (the Lock Screen is at 300). Private calls, looked up; without them nothing is shown and the switch
+  says so.
+
+While it shows the song, the player is listened to although the island is suspended (`FeatureState.mediaSuspended`).
+`demo/lockscreen?show=song,timer,charge&open=1` shows it over the desktop without locking.
+
+## Lyrics
+
+`Features/Lyrics/`. Off until turned on (Live Activities ▸ Lyrics); off, nothing is read of the player and nothing is sent.
+
+* **`LyricsQuery`** is all that is sent: a song's title, artist and length. Stations, podcasts and films are not asked for;
+  a browser only where the user allows it, since it does not say which of its videos are music.
+* **`LyricsSource`** is where words come from: `LRCLIB`, over an ephemeral session (no cookies, no cache), asked for the song
+  and, if it has no times, once more by a search. What it answers is data: limited, parsed (`Lyrics.timed`), shown as text.
+  Times come from its `lyricsfile` where the words are timed one by one (`LyricsFile`), else from the LRC text; a text whose
+  lines run on after the song has ended is believed for its words alone (some are spread evenly over a song by a machine).
+  `LyricsStore` keeps the answers in Caches, under names that do not tell the song, and is emptied as the switch goes off.
+* **`LyricsCenter`** follows the player: words are looked up only while somebody looks (the widget shown, or the line wanted
+  under the notch as a song plays) and the song has played 1.5 s. It sleeps from one line to the next and not at all while
+  paused; every ten seconds or more, at a line's change, it asks the player where it is.
+* Under the notch it is `CompactActivity.lyrics`, Now Playing's own pill with a row under it, only while a line is sung;
+  anything the pill gives way to, it gives way to as well.
+* The Lyrics widget and Now Playing (its Lyrics element; `docs/WIDGET-SYSTEM.md`) draw them with one view, `SongWords`.
+* **The words** are layers (`LyricLine`, `LyricsScrollView`). `SungLayer` is a line while it is sung: `SungLayout` says where
+  each word stands (by `enumerateEnclosingRects`: since macOS 27 `boundingRect(forGlyphRange:)` is over half a letter too
+  wide on both sides, which left a line's first letter unlit), one mask a row carries a soft edge from grey to white over them, each word rises as it is sung and one held
+  0.9 s or more shines. The whole line is told to the render server once, by the player's clock (`follow`); paused it stands
+  where the song does. Without words' times the line is lit whole. While words are shown the player's place is corrected from
+  0.05 s off (`MediaController.clockTolerance`, else 0.25). Layers go in and out with actions disabled: a plain layer's own
+  fade leaves a picture of the line behind beside the moving one.
+  The list takes all the scrolling over it, sideways too (given on, the panel's page went along with the fingers), and goes up
+  and down only (`LyricsClipView`); 5 s after the last of it (`browseTime`) it is back at the line being sung.
+
+`demo/lyrics?state=timed|plain|instrumental|missing|searching|unreachable&at=30&notch=0` shows made-up words; no real ones may
+be in the repository, its tests or its pictures.
+
+
+## Permission requests
+
+`Features/Agents/`, `Sources/NotchIslandAgentHook/`. Off until turned on (Live Activities ▸ Permission Requests: Claude Code, Codex and
+ChatGPT, other apps, each by itself); off, there is no socket, no hook and no observer.
+
+* **`ClaudeHooks`** puts the app's hooks into an agent's settings and takes them out, a pure function of the file's text:
+  what is not the app's stays letter for letter, and what is not strict JSON is refused. **`ClaudeSettingsFile`** reads and
+  writes it (`~/.claude/settings.json`, `~/.codex/hooks.json`: `AgentMaker`), in one step, with a copy beside it
+  (`….before-notchisland`) until it is off again. Our entries are known by the helper's name in their command, which does nothing once the app is gone.
+* **`NotchIslandAgentHook`** is what the hooks start. It hands what the agent says to the app over the socket and, for a
+  permission, prints the answer. Anything out of the way — no app, no word from it in two seconds, another user — and it prints
+  nothing and ends with 0, which is the agent without a hook. Runs with nobody there are left alone: `claude -p`, and the SDK in a
+  script (in an app, such as T3 Code, it is answered: the hook's answer withdraws the app's own question).
+* **`AgentSocket`** listens in the user's own temporary folder (folder 0700, socket 0600, the other end's user checked).
+  `AgentWire` is the message.
+* **`AgentEvent`** reads the payload. `AgentRequest.parts` is everything of a call: fields it does not know are written out too,
+  letters nobody sees by their number, and what is longer than a card holds cannot be allowed there.
+* **`AgentCenter`** holds the sessions at work, the questions and the notices. `click(_:on:)` is the only way to an answer: the
+  question shown, by its button, 0.6 s after it came up at the earliest. No time-out, URL or key leads there.
+* **`WaitingApps`** finds what other apps, and macOS, ask in a dialog behind other windows (`WaitingWindow`: by its shape, so in any
+  language) or in a notification (`WaitingBanner`: by its words). Accessibility events only, no polling; standard windows are never
+  looked into. It never presses a button in them: the card leads there (`AgentRequest.Kind.elsewhere`). Covered, a dialog is told
+  of after 3 s, in plain sight after 20 s; in the app in front, never.
+
+Claude Code asks in the terminal at the same time, and the first answer counts. It does not tell a waiting hook that the
+terminal was answered, so a question goes when the tool has run, the turn has ended or was interrupted, or the process is gone.
+
+Codex (0.179, tried) is different: it asks by itself only once the hook has ended, so `holdsAsker` questions are held only while their
+card is seen and then handed back (`handBack`): Codex asks, the notch leads there. With Codex in front the hook ends at once. It runs a new hook
+only after its user has looked at it (`/hooks`; known by its place in the file, so ours go last), and the app does not write that
+trust itself. When another model reviews what is asked (`approvals_reviewer` in the session's record), nothing is shown.
+
+On the island: a question comes down once (`BannerKind.agentRequest`), then waits beside the notch (`CompactActivity.agentWaiting`,
+above a call and timers, below a recording), its card under the pointer (`ExpandedPage.agent`). Work stands below what plays
+(`.agentWorking`); the pointer on its terminal or dot opens who works (`ExpandedPage.agentsAtWork`), on the notch itself the panel. A question is shown over a video in full screen as well; work and notices are not. `demo/agent?state=…` shows made-up ones; what is pressed on them goes nowhere.
+
 ## Diagnostics
 
 `notchisland://demo/state` logs the presentation, staged frame, island rect and the
@@ -201,7 +317,7 @@ frames, banner changes, feature start/stop and permission changes log at
 
 ### Reports to the developer
 
-`Features/Diagnostics/`. Off until the user turns it on in About; bug reports and feature requests
+`Features/Diagnostics/`. On until the user turns it off in About; bug reports and feature requests
 (About's two buttons) work either way.
 
 * **What is read.** `DiagnosticsProbes` (the Mac, the bundle, permissions, Spotlight against the disk,

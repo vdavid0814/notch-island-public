@@ -82,11 +82,11 @@ nonisolated struct NowPlayingSnapshot: Sendable, Equatable {
     /// Dedupe rule: the full item must match (title, artist, album, duration, artwork bytes, player) —
     /// comparing a token instead lost metadata that arrived in a later update — and the clocks must
     /// project the same timeline.
-    func isEquivalent(to other: NowPlayingSnapshot) -> Bool {
+    func isEquivalent(to other: NowPlayingSnapshot, tolerance: TimeInterval = 0.25) -> Bool {
         guard item == other.item, isPlaying == other.isPlaying else { return false }
         switch (clock, other.clock) {
         case (nil, nil): return true
-        case let (lhs?, rhs?): return lhs.isEquivalent(to: rhs)
+        case let (lhs?, rhs?): return lhs.isEquivalent(to: rhs, tolerance: tolerance)
         default: return false
         }
     }

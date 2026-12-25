@@ -17,7 +17,7 @@ struct MonthCalendarWidget: View {
         if let fixedDate {
             content(MonthGrid(date: fixedDate, calendar: calendar, locale: locale))
         } else {
-            PanelTimelineView(.periodic(from: calendar.startOfDay(for: .now), by: 86400)) { [calendar] context in
+            PanelTimelineView(MidnightSchedule(calendar: calendar)) { [calendar] context in
                 content(MonthGrid(date: context.date, calendar: calendar, locale: locale))
             }
         }
@@ -46,6 +46,20 @@ struct MonthCalendarWidget: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(grid.title))
+    }
+}
+
+/// Every midnight, from the last one on. Not every 86,400 seconds: the day the clocks change is an hour longer or shorter,
+/// and today was marked an hour off from then on.
+nonisolated struct MidnightSchedule: TimelineSchedule {
+    let calendar: Calendar
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        var next: Date? = calendar.startOfDay(for: startDate)
+        return AnyIterator {
+            defer { next = next.flatMap { calendar.dateInterval(of: .day, for: $0)?.end } }
+            return next
+        }
     }
 }
 

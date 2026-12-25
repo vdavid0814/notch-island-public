@@ -12,6 +12,15 @@ extension View {
     }
 }
 
+/// Whether the panel is hidden while its views are kept (`IslandContentStack.keptPage`). One object
+/// for as long as the app runs, set with the presentation (`IslandModel`), and only the leaves that
+/// pause read it. As an environment value it went through every view of the panel at each opening
+/// and each close (the page picker measured itself again each time), and at every banner over it.
+@Observable final class PanelHiding {
+    var isHidden: Bool
+    init(_ isHidden: Bool) { self.isHidden = isHidden }
+}
+
 /// A page of the open panel kept built while another one is shown (`ExpandedView`): whether it is
 /// the shown one. An object only the leaves that pause read (`WhileShown`, `PanelTimelineView`, the
 /// scrubber's line), so a page switch re-derives only them: an environment value written at each
@@ -22,6 +31,8 @@ extension View {
 }
 
 extension EnvironmentValues {
+    /// The panel this view is on (nil: not on the island's, Settings' previews and pictures).
+    @Entry var panelHiding: PanelHiding? = nil
     /// The page this view is on, in the open panel (nil: not on one of its pages).
     @Entry var panelPageShown: PanelPageShown? = nil
 }
@@ -29,14 +40,14 @@ extension EnvironmentValues {
 private struct WhileShown: ViewModifier {
     let start: () -> Void
     let stop: () -> Void
-    @Environment(\.isIslandPanelHidden) private var isPanelHidden
+    @Environment(\.panelHiding) private var panelHiding
     @Environment(\.panelPageShown) private var pageShown
     @Environment(\.isWidgetPreview) private var isPreview
     @Environment(\.isHeaderPicture) private var isHeaderPicture
     @State private var isRunning = false
 
     func body(content: Content) -> some View {
-        let isHidden = isPanelHidden || pageShown?.isShown == false
+        let isHidden = panelHiding?.isHidden == true || pageShown?.isShown == false
             || ((isPreview || isHeaderPicture) && !SettingsPresence.shared.isShown)
         content
             .onAppear { set(!isHidden) }
@@ -48,6 +59,33 @@ private struct WhileShown: ViewModifier {
         guard running != isRunning else { return }
         isRunning = running
         running ? start() : stop()
+    }
+}
+
+/// `content` with a `reading` that stands still while its page is hidden: neither asked for nor
+/// observed then. A graph of the last minutes is drawn into a picture, and the monitors go on
+/// noting for it at rest: every page kept hidden drew its graph anew each 15 s, unseen.
+struct ReadWhileShown<Reading, Content: View>: View {
+    let reading: () -> Reading
+    @ViewBuilder let content: (Reading) -> Content
+    @Environment(\.panelHiding) private var panelHiding
+    @Environment(\.panelPageShown) private var pageShown
+    @State private var last = Last()
+
+    private final class Last { var reading: Reading? }
+
+    init(_ reading: @escaping () -> Reading, @ViewBuilder content: @escaping (Reading) -> Content) {
+        self.reading = reading
+        self.content = content
+    }
+
+    var body: some View { content(current(isHidden: panelHiding?.isHidden == true || pageShown?.isShown == false)) }
+
+    private func current(isHidden: Bool) -> Reading {
+        if isHidden, let kept = last.reading { return kept }
+        let reading = reading()
+        last.reading = reading
+        return reading
     }
 }
 
@@ -70,7 +108,7 @@ struct PanelTimeline<Base: TimelineSchedule>: TimelineSchedule {
 struct PanelTimelineView<Schedule: TimelineSchedule, Content: View>: View {
     let schedule: Schedule
     @ViewBuilder let content: (TimelineViewDefaultContext) -> Content
-    @Environment(\.isIslandPanelHidden) private var isPanelHidden
+    @Environment(\.panelHiding) private var panelHiding
     @Environment(\.panelPageShown) private var pageShown
     /// The editor's canvas is a picture: one entry, never a tick.
     @Environment(\.widgetRenderMode) private var renderMode
@@ -81,7 +119,7 @@ struct PanelTimelineView<Schedule: TimelineSchedule, Content: View>: View {
     @Environment(\.isHeaderPicture) private var isHeaderPicture
 
     private var isHidden: Bool {
-        isPanelHidden || pageShown?.isShown == false || ((isPreview || isHeaderPicture) && !SettingsPresence.shared.isShown)
+        panelHiding?.isHidden == true || pageShown?.isShown == false || ((isPreview || isHeaderPicture) && !SettingsPresence.shared.isShown)
     }
 
     init(_ schedule: Schedule, @ViewBuilder content: @escaping (TimelineViewDefaultContext) -> Content) {

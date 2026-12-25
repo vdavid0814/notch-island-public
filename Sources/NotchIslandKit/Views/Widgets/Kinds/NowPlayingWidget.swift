@@ -11,10 +11,11 @@ struct NowPlayingWidget: View {
     @Environment(\.widgetRenderMode) private var renderMode
     @Environment(\.isElementEditing) private var isEditing
     @Environment(\.isWidgetSample) private var isSample
+    @Environment(\.isWidgetPreview) private var isPreview
     @Environment(\.widgetSampleSong) private var sampleSong
 
     var body: some View {
-        let media = model.media
+        let media = model.media, isPicture = isPreview || isSample || isEditing || renderMode == .canvas
         // In the editor, a track even while none plays: every part is there to be moved.
         let item = isSample ? sampleSong ?? SampleSong.item : media.item ?? (isEditing ? Self.sample : nil)
         // Nothing plays: the song last played in Music, offered again (General ▸ Listen Again).
@@ -22,18 +23,25 @@ struct NowPlayingWidget: View {
         // Nothing to name, neither playing nor to hear again: the widget's own words, shorter where there is less room.
         let isEmpty = item == nil && again == nil
         let whole = Self.title(item, again: again), artist = Self.subtitle(item, again: again)
-        let free = item == nil ? Self.idleRoom(room, again: again != nil) : room, widget = item == nil ? Self.idle(widget, in: free) : widget
+        // The song's words, where they are switched on and there are any: else it is laid out and arranged as without them.
+        let words = NowPlayingWordsState.now(self.widget, item, model, isPicture: isPicture), now = self.widget.showingSongWords(words.isShown)
+        let free = item == nil ? Self.idleRoom(room, again: again != nil) : room, widget = item == nil ? Self.idle(now, in: free) : now
         let told = SongTexts.fit(whole, artist: artist, of: widget, in: free, keepsParts: isEditing), title = told.song?.title ?? whole
         WidgetCanvas(widget: widget, room: told) { part in
             switch part.id {
             case .artwork: artwork(part)
             case .trackInfo:
                 WidgetText(part: part, text: title, shorter: isEmpty ? [String(localized: "Not Playing")] : [])
-                    .help(title == whole ? "" : whole)
-            case .artist: WidgetText(part: part, text: told.song?.artist ?? artist, shorter: isEmpty ? [String(localized: "Play some music."), String(localized: "Play music")] : [])
+                    .modifier(SongWordsSwitch(part: part, marked: title, state: words, title: title == whole ? nil : whole) { switchWords() })
+            case .artist:
+                let artist = told.song?.artist ?? artist
+                WidgetText(part: part, text: artist, shorter: isEmpty ? [String(localized: "Play some music."), String(localized: "Play music")] : [])
+                    .modifier(SongWordsSwitch(part: part, marked: marksArtist(words, title, widget, told) ? artist : nil, state: words, title: nil) { switchWords() })
+            case .lyrics: NowPlayingWords(size: part.frame.size, isPicture: isPicture)
             case .progress:
                 if let item {
-                    PlaybackScrubber(clock: isSample ? SampleSong.clock : media.clock, duration: item.duration, isPlaying: media.isPlaying, look: part.line,
+                    PlaybackScrubber(clock: isSample ? SampleSong.clock : media.clock, duration: item.duration, isPlaying: media.isPlaying,
+                                     track: item.title + "\n" + item.artist, look: part.line,
                                      elapsedStyle: part.texts[.elapsedTime], remainingStyle: part.texts[.remainingTime])
                 }
             default:
@@ -44,8 +52,27 @@ struct NowPlayingWidget: View {
                 }
             }
         }
+        .animation(Motion.content, value: words.isShown)
         .whileShown { if renderMode == .live { withoutAnimation { media.refreshPosition() } } }
+        // Looked for only while they are switched on and seen.
+        .background { if self.widget.hasSongWords, !self.widget.hidesSongWords, !isPicture { Color.clear.whileShown { model.lyrics.acquire() } stop: { model.lyrics.release() } } }
         .task(id: again?.title) { if again != nil { media.loadListenAgainCover() } }
+    }
+
+    /// A double click on the title: the words put away, or there again; asked for again where there was no answer. Only while they
+    /// are switched on in the widget's settings, where it changes nothing.
+    private func switchWords() {
+        let isLost = model.lyrics.state == .unreachable
+        if isLost { model.lyrics.tryAgain() }
+        guard !isLost || widget.hidesSongWords else { return }
+        let store = model.boards.store(containing: widget.id) ?? model.widgets
+        withAnimation(Motion.content) { store.updateOutsideHistory(widget.id) { $0.hidesSongWords.toggle() } }
+    }
+
+    /// The mark for that is after the artist, where the title leaves it no room.
+    private func marksArtist(_ words: NowPlayingWordsState, _ title: String, _ widget: IslandWidget, _ room: WidgetRoom) -> Bool {
+        guard words.canSwitch else { return false }
+        return WidgetPlacement.parts(of: widget, in: room).first { $0.id == .trackInfo }.map { SongWordsSwitch.place($0, title) == nil } ?? true
     }
 
     /// The parts there only with a track: without one, Listen Again and Open Music take their room.
@@ -179,14 +206,27 @@ struct NowPlayingArtwork: View {
                 ArtworkView(image: SampleSong.cover, bundleIdentifier: nil, minimumRadius: radius, drawsAsPicture: true)
             } else if let item = media.item {
                 ArtworkView(image: media.artwork, bundleIdentifier: item.bundleIdentifier, minimumRadius: radius, drawsAsPicture: isGrown)
+                    // The whole cover: its layer takes no clicks (`CoverLayerView`).
+                    .contentShape(.rect)
                     .onTapGesture { media.openPlayerApp() }
                     .help("Open the player")
+                    // The cover hides itself from VoiceOver: here it is a button.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Open the player"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { media.openPlayerApp() }
             } else if NowPlayingWidget.listenAgain(model) != nil {
                 // The last song's own cover, no note: a click plays it again.
                 ArtworkView(image: media.lastPlayedArtwork, bundleIdentifier: ScriptablePlayer.music.bundleID, minimumRadius: radius,
                             drawsAsPicture: isGrown)
+                    .contentShape(.rect)
                     .onTapGesture { media.listenAgain() }
                     .help("Show the last song in Music")
+                    // The cover hides itself from VoiceOver: here it is a button.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Show the last song in Music"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { media.listenAgain() }
             } else {
                 Image(systemName: "music.note")
                     .font(.system(size: min(size.width, size.height) * 0.36))

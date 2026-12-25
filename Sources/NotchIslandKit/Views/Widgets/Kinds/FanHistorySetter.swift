@@ -27,8 +27,12 @@ struct HistoryGraph<Graph: View>: View {
         .frame(width: size.width, height: size.height, alignment: .top)
         // A hair wider than its frame: the capitals' and figures' rounds reach past it.
         .clipShape(Rectangle().inset(by: -2))
-        // Away before Done (the island closed): what was set stays.
-        .onDisappear { if isSetting { commit() } }
+        // Away before Done (the island closed, another page): what was set stays, the graph is back.
+        .whileShown {} stop: {
+            guard isSetting else { return }
+            commit()
+            withoutAnimation { isSetting = false }
+        }
     }
 
     private func unfold() {

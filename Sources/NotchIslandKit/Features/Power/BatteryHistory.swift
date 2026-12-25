@@ -136,7 +136,7 @@ nonisolated enum BatteryHistory {
             try handle.seekToEnd()
             try handle.write(contentsOf: data)
         } catch {
-            Log.power.error("battery history write failed: \(String(describing: error), privacy: .public)")
+            Log.power.error("battery history write failed: \(Log.code(error), privacy: .public)")
         }
     }
 
@@ -157,7 +157,7 @@ nonisolated enum BatteryHistory {
             try Data(kept.flatMap(\.bytes)).write(to: url, options: .atomic)
             Log.power.notice("battery history compacted to \(kept.count, privacy: .public) records")
         } catch {
-            Log.power.error("battery history compaction failed: \(String(describing: error), privacy: .public)")
+            Log.power.error("battery history compaction failed: \(Log.code(error), privacy: .public)")
         }
     }
 

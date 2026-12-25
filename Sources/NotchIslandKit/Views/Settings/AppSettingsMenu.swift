@@ -71,7 +71,8 @@ struct AppSettingsPanel: View {
                 ScrollView {
                     VStack(spacing: 2) {
                         ForEach(saved) { settings in
-                            AppSettingsRow(settings: settings, isCurrent: model.appSettings.isCurrent(settings),
+                            // Compared with every setting there is: only while the list is open (it is built with its page).
+                            AppSettingsRow(settings: settings, isCurrent: model.studio.showsAppSettings && model.appSettings.isCurrent(settings),
                                            open: { model.open(settings) }, rename: { model.appSettings.rename(settings.id, to: $0) },
                                            delete: { withAnimation(.spring(duration: 0.3)) { model.appSettings.delete(settings.id) } })
                         }

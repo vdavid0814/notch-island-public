@@ -59,6 +59,16 @@ import Testing
         #expect(pages.store(for: .timer).board.widgets.isEmpty)
         #expect(pages.store(for: custom).board.widgets.isEmpty)
 
+        // The graphs whose past is kept: on any page, only while they are there and shown.
+        #expect(!pages.hasFanControl)
+        let fans = try #require(pages.store(for: custom).add(.fanControl))
+        #expect(pages.hasFanControl)
+        pages.store(for: custom).remove(fans)
+        #expect(!pages.hasFanControl)
+        let loads = try #require(pages.store(for: custom).add(.systemStats))
+        #expect(pages.hasLoadGraph || home.board.contains(.systemStats))
+        pages.store(for: custom).remove(loads)
+
         let clock = pages.store(for: custom).add(.dateTime)
         let added = try #require(clock)
         #expect(pages.page(containing: added) == custom)

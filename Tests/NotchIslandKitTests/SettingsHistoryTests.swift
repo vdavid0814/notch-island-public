@@ -51,4 +51,27 @@ import Testing
         })
         #expect(history.back.isEmpty && history.forward == [SettingsPlace(pane: .siri)])
     }
+
+    /// Settings closed and opened again: nowhere to go back to. Back from What's New it goes on.
+    @Test func aFreshOpeningStartsItsHistoryAnew() {
+        let model = AppModel()
+        let history = model.settingsHistory
+        let first = SettingsPlace(pane: .general), then = SettingsPlace(pane: .siri)
+        history.moved(from: first, to: then)
+        model.controller.openSettings()
+        #expect(history.back.isEmpty && history.forward.isEmpty)
+
+        // Already open: a link to a page is a step.
+        history.moved(from: first, to: then)
+        model.controller.openSettings()
+        #expect(history.back == [first])
+
+        model.controller.showWhatsNewOverSettings()
+        model.controller.openSettings(pane: model.settingsPane, isStep: true)
+        #expect(history.back == [first])
+        model.controller.collapse()
+        model.controller.openSettings()
+        #expect(history.back.isEmpty)
+        model.controller.collapse()
+    }
 }

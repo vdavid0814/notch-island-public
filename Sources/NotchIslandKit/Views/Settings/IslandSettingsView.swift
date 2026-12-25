@@ -327,7 +327,9 @@ struct SettingsCloseBand: View {
 
     var body: some View {
         let layout = model.layout
-        let level = model.banners.current?.levelKind
+        // Only while Settings is on screen: its window is kept closed, and each volume or brightness
+        // key built this slider (a native one) in it, unseen, under the island's own card.
+        let level = SettingsPresence.shared.isShown ? model.banners.current?.levelKind : nil
         NotchSplitBand(split: IslandSettingsView.split(layout), height: layout.notch.height,
                        leadingAlignment: .trailing) {
             if let level {

@@ -12,9 +12,9 @@ extension ElementInspector {
                 InspectorLive {
                     // As the editor's handles have it, a drag's steps included.
                     let drawn = editing.parts[id]
-                    FrameNumbers(values: [("W", drawn?.width, { width in place { $0.sizing(id, width: width) } }),
-                                          ("H", drawn?.height, { height in place { $0.sizing(id, height: height) } }),
-                                          ("X", drawn?.minX, { x in place { $0.placing(id, x: x) } }), ("Y", drawn?.minY, { y in place { $0.placing(id, y: y) } })])
+                    FrameNumbers(part: id, values: [("W", drawn?.width, { width in place { $0.sizing(id, width: width) } }),
+                                                    ("H", drawn?.height, { height in place { $0.sizing(id, height: height) } }),
+                                                    ("X", drawn?.minX, { x in place { $0.placing(id, x: x) } }), ("Y", drawn?.minY, { y in place { $0.placing(id, y: y) } })])
                         .disabled(drawn == nil)
                 }
                 AlignBar { edge in place { $0.aligning([id], to: edge) } }
@@ -70,8 +70,8 @@ extension ElementInspector {
         }
         StudioDivider()
         InspectorSection("Size", caption: "One size for all of them, each from its own top-left corner.") {
-            FrameNumbers(values: [("W", Self.shared(frames.map(\.width)), { new in place { edited in ids.reduce(edited) { $0.sizing($1, width: new) } } }),
-                                  ("H", Self.shared(frames.map(\.height)), { new in place { edited in ids.reduce(edited) { $0.sizing($1, height: new) } } })])
+            FrameNumbers(part: ids, values: [("W", Self.shared(frames.map(\.width)), { new in place { edited in ids.reduce(edited) { $0.sizing($1, width: new) } } }),
+                                             ("H", Self.shared(frames.map(\.height)), { new in place { edited in ids.reduce(edited) { $0.sizing($1, height: new) } } })])
                 .disabled(frames.isEmpty)
         }
     }

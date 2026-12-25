@@ -248,6 +248,14 @@ final class SettingsPageDeckView: NSView {
             WallpaperLibrary.shared.release()
             IslandPhoto.forget()
         }
+        // Once the views are torn down (a turn later their layers were still there).
+        let forget = Timer(timeInterval: 2, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                MainThrift.lowPowerTurn(unattended: true) { SettingsWindow.current?.forgetLetGoPages() }
+            }
+        }
+        forget.tolerance = 1
+        RunLoop.main.add(forget, forMode: .common)
         AliasTrim.soon()
         // Told a moment later, the page's views and what was given back then known: a page
         // something still holds would show here as a view not gone.
@@ -286,9 +294,9 @@ final class SettingsPageDeckView: NSView {
     }
 }
 
-/// A kept page. (Its pictures stand still while Settings is closed through `SettingsPresence`; an
-/// `isIslandPanelHidden` written here at each change of page went through every view of both
-/// pages and made a switch a 60–80 ms turn of the main thread, measured.)
+/// A kept page. (Its pictures stand still while Settings is closed through `SettingsPresence`; a
+/// hidden flag written into the environment here at each change of page went through every view of
+/// both pages and made a switch a 60–80 ms turn of the main thread, measured.)
 private struct SettingsPageRoot: View {
     let pane: IslandSettingsPane
     let visit: SettingsPageVisit

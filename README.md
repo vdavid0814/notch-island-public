@@ -3,6 +3,8 @@
 Turns the MacBook notch into a Dynamic-Island-style surface made of Liquid Glass.
 Rest the pointer on the notch and it grows into a panel; music, timers, battery
 events, volume/brightness and dropped files live there the rest of the time.
+On a screen without a notch, such as a monitor or a MacBook Air M1, it comes out
+of the top of the screen instead.
 
 <p align="center">
   <img src="docs/NotchIsland.png" width="220" alt="NotchIsland">
@@ -12,7 +14,7 @@ events, volume/brightness and dropped files live there the rest of the time.
   <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.5 (.dmg)</a>
 </h2>
 <p align="center">
-  <sub>Latest version · macOS 27 · MacBook with a notch (Apple silicon) · <a href="#download">How to install</a></sub>
+  <sub>Latest version · macOS 27 · Mac with Apple silicon, with or without a notch · <a href="#download">How to install</a></sub>
 </p>
 
 For older versions, see the **[Releases page](https://github.com/vdavid0814/notch-island-public/releases)**.
@@ -1415,7 +1417,8 @@ your Mac.
 - Both go straight to the developer, with the app's state attached if you allow it. Without a
   connection they are kept and sent later.
 
-**Diagnostics** (Settings ▸ About ▸ Diagnostics, off by default)
+**Diagnostics** (Settings ▸ About ▸ Diagnostics, off by default in this version; on by default
+since v0.8.2)
 - Crashes, hangs and errors go to the developer through Sentry, and the hourly numbers (energy,
   memory, which features run) through Mixpanel, both in the EU, under an anonymous id. A full
   report (the Mac, macOS, displays and sound devices, permissions, every setting and feature's
@@ -1732,7 +1735,8 @@ volume/brightness Minimal for 1.5 s, AirPods card 5 s.
 6. Later versions install themselves from Settings ▸ About ▸ **Update Now**, keeping
    your settings and permissions.
 
-Needs a MacBook with a notch (Apple silicon) and **macOS 27** or later.
+Needs a Mac with Apple silicon and **macOS 27** or later. It is made for a MacBook
+with a notch, and works on screens without one too.
 All releases: [Releases](https://github.com/vdavid0814/notch-island-public/releases).
 
 ---
@@ -1750,15 +1754,19 @@ and launches it.
 
 | Script | Does |
 |---|---|
-| `Scripts/build.sh` | build + assemble + sign (`CONFIG=release` for a release build) |
+| `Scripts/build.sh` | build + assemble + sign (`CONFIG=release` for a release build: stripped, hardened runtime; `NO_HARDENED=1` to profile it) |
 | `Scripts/run.sh` | build, quit the old instance, launch |
 | `Scripts/test.sh` | `swift test` (Swift Testing) |
 | `Scripts/logs.sh` | stream the app's log |
 | `Scripts/vendor-mediaremote.sh` | optional: vendor ungive/mediaremote-adapter for Now Playing from every player |
 
-The scripts use the Xcode 27 beta toolchain through `DEVELOPER_DIR`, because
-`xcode-select` on this machine points at the Command Line Tools. Override it if
-your setup differs.
+You need a Mac with Apple silicon and Xcode 27 (the macOS 27 SDK). The scripts
+take `DEVELOPER_DIR` if you set it, otherwise `/Applications/Xcode-beta.app`,
+then `/Applications/Xcode.app`, then what `xcode-select` points at.
+
+The files with report addresses (`Support/telemetry.json`,
+`Support/diagnostics-webhooks.json`) are not in the repository and are optional:
+without them the app builds and runs, and sends no diagnostics or bug reports.
 
 To read persisted logs: `/usr/bin/log show --last 5m --predicate 'subsystem == "com.davidvarga.notchisland"'`
 (in zsh, `log` without the path is a shell builtin).
@@ -1846,9 +1854,33 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it fits together.
 
 ---
 
+## Privacy
+
+No account and no advertising. What the app sends, and where:
+
+| What | Where | Turning it off |
+|---|---|---|
+| Diagnostics: energy, errors, features in use and the Mac's model under a random ID; a full report after a crash or fault, which can include what you typed into search, Shelf files with their folders, the model of your headphones and your apps, and your name if you filled it in. Your account's, your Mac's and your devices' names and the song playing are left out | Sentry and Mixpanel (EU) | On by default: Settings ▸ About ▸ Send Diagnostics |
+| Bug reports and requests you write, with what you attach | Sentry (EU) and Discord | Only when you press Send |
+| Looking for a new version (and, with diagnostics on, comparison figures) | GitHub | The update check has no switch |
+| Lyrics: the song's title, artist and length | lrclib.net | Off by default |
+| Exchange rates in search | European Central Bank | Off by default |
+| Pictures in Siri's answers | Wikipedia | Only while you use Siri AI in search |
+| A Spotify cover macOS doesn't hand over | Spotify's servers | With Now Playing |
+
+As with any website, each of these also sees your internet address. A web search
+or ChatGPT opens in your browser only when you choose it. Permission Requests
+(off by default) adds hooks to the settings of Claude Code or Codex on your Mac
+and sends nothing.
+
 ## Third-party
 
 The downloadable app bundles [ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)
 (BSD 3-Clause License, © 2025 Jonas van den Berg and contributors) to read Now
 Playing from browsers and video apps; its license is inside the app at
 `Contents/Resources/MediaRemoteAdapter/LICENSE`.
+
+Crash and error reports use the [Sentry Cocoa SDK](https://github.com/getsentry/sentry-cocoa)
+(MIT License, © 2015 Sentry), which includes code from KSCrash, fishhook and
+others; their licences are inside the app at
+`Contents/Resources/ThirdPartyLicenses/`.

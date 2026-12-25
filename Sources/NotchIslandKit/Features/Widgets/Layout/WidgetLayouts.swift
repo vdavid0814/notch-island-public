@@ -29,6 +29,8 @@ nonisolated enum WidgetLayouts {
         case .batteryChart: BatteryChartLayout.layout(widget, room)
         case .batteryUsage: DailyUsageLayout.layout(widget, room)
         case .appUsage: AppUsageLayout.layout(widget, room)
+        case .upNext: UpNextLayout.layout(widget, room)
+        case .lyrics: LyricsLayout.layout(widget, room)
         case .shelf: ShelfLayout.layout(widget, room)
         case .clipboard: ClipboardLayout.layout(widget, room)
         case .systemStats: SystemStatsLayout.layout(widget, room)

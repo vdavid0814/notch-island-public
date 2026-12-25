@@ -42,7 +42,9 @@ struct InfoHint: View {
             .foregroundStyle(isShown ? AnyShapeStyle(Color.islandAccent) : AnyShapeStyle(SettingsPalette.secondary))
             .contentShape(.circle)
             .onHover { overIcon = $0 }
-            .onTapGesture { isShown.toggle() }
+            // Only shown by a click, never taken away: the pointer coming to it has opened it by then, and the
+            // click meant to open it closed it.
+            .onTapGesture { isShown = true }
             .popover(isPresented: $isShown, arrowEdge: .top) {
                 Text(text)
                     .font(.callout)
@@ -592,7 +594,7 @@ final class GrowthLoopView: NSView {
     /// When the running loop's first cycle started (media time), and the next move to add.
     private var cycleStart: CFTimeInterval = 0
     private var nextStep = 0
-    private var timer: (any DispatchSourceTimer)?
+    private(set) var timer: (any DispatchSourceTimer)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -616,6 +618,7 @@ final class GrowthLoopView: NSView {
         if IslandRevealMotion.blurRadius > 0 {
             for layer in [widgets, content] { layer.filters = IslandRevealMotion.revealFilter().map { [$0] } }
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(followPresence), name: SettingsPresence.didChange, object: nil)
     }
 
     @available(*, unavailable)
@@ -640,6 +643,15 @@ final class GrowthLoopView: NSView {
 
     override func viewDidUnhide() {
         super.viewDidUnhide()
+        restart()
+    }
+
+    /// Settings closed (kept, its window ordered out): no timer either. It went on for as long as the
+    /// app ran, twice a loop, working out a move nobody saw. The loop starts over as Settings opens,
+    /// before its pages are seen (`SettingsWindow.prestage`).
+    @objc private func followPresence() {
+        // Said again at each change of page (`SettingsPageDeckView.show`): a running loop goes on.
+        guard window is SettingsWindow, (timer == nil) == SettingsPresence.shared.isShown else { return }
         restart()
     }
 
@@ -683,7 +695,7 @@ final class GrowthLoopView: NSView {
         widgets.transform = CATransform3DIdentity
         content.transform = CATransform3DIdentity
         CATransaction.commit()
-        guard let window, duration > 0, !isHiddenOrHasHiddenAncestor else { return }
+        guard let window, duration > 0, !isHiddenOrHasHiddenAncestor, !isInClosedSettings else { return }
         if photo == nil, widgets.contents == nil { renderWidgets(scale: window.backingScaleFactor) }
         cycleStart = CACurrentMediaTime() + Self.lead
         nextStep = 0
@@ -706,7 +718,7 @@ final class GrowthLoopView: NSView {
     /// Adds the next move at its exact place in the loop, then waits until just before the one
     /// after it.
     private func addNextMove() {
-        guard window != nil, duration > 0, !isHiddenOrHasHiddenAncestor else { return }
+        guard window != nil, duration > 0, !isHiddenOrHasHiddenAncestor, !isInClosedSettings else { return }
         let opens = nextStep % 2 == 0
         var begin = cycleStart + Double(nextStep / 2) * cycle + (opens ? 0 : closeAt)
         // Woken late (a busy main thread, say a page being built), the loop waits for it rather
@@ -723,8 +735,13 @@ final class GrowthLoopView: NSView {
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let grower = grower
 
+        // Scrolled out of sight (the picture sits at the foot of General), the loop keeps its place
+        // in time without a single frame: the moves are only skipped, and it carries on as soon as
+        // it scrolls back into view.
+        let isSeen = !visibleRect.isEmpty
+
         // The spring's way at each frame: the outline's size, and the content's scale with it.
-        let count = max(2, Int((length * Self.framesPerSecond).rounded(.up)) + 1)
+        let count = isSeen ? max(2, Int((length * Self.framesPerSecond).rounded(.up)) + 1) : 0
         var keyTimes: [NSNumber] = [], paths: [CGPath] = [], transforms: [NSValue] = []
         for frame in 0..<count {
             let share = Double(frame) / Double(count - 1)
@@ -763,10 +780,7 @@ final class GrowthLoopView: NSView {
         CATransaction.setDisableActions(true)
         island.path = opens ? path(open) : path(closed)
         grower?.opacity = opens ? 1 : 0
-        // Scrolled out of sight (the picture sits at the foot of General), the loop keeps its place
-        // in time without a single frame: the moves are only skipped, and it carries on as soon as
-        // it scrolls back into view.
-        if !visibleRect.isEmpty {
+        if isSeen {
             island.add(keyframes("path", paths), forKey: Self.animationKey)
             if let grower {
                 let blur = IslandRevealMotion.blurRadius * Double(pictureScale)
@@ -954,16 +968,6 @@ struct RestLinePicture: View {
         .frame(width: IslandPhoto.activitySize.width * scale, height: IslandPhoto.activitySize.height * scale, alignment: .top)
         .clipShape(.rect(cornerRadius: radius, style: .continuous))
         .accessibilityHidden(true)
-    }
-}
-
-/// The pill's own bars in miniature: Core Animation, so an open Settings page costs no frames.
-/// (A SwiftUI `TimelineView` here re-rendered the page 8 times a second for as long as it was open.)
-private struct MiniEqualizer: View {
-    @Environment(\.settingsPictureScale) private var k
-
-    var body: some View {
-        EqualizerView(isAnimating: true, onBattery: true, size: CGSize(width: 9.5 * k, height: 7 * k), barWidth: 1.2 * k)
     }
 }
 

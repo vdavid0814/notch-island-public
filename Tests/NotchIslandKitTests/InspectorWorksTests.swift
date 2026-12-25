@@ -213,6 +213,8 @@ import Testing
                         // Already so.
                         if widget.kind.spec.buttons.contains(id), changed.buttonLook(of: id).shape == widget.buttonLook(of: id).shape,
                            change.name == "circle" || change.name == "capsule" { continue }
+                        // A cover standing in the corner has no edges to go to: of its own size as it is.
+                        if change.name == "own", let slot = edited.parts[id]?.slot, slot.edges == slot.frame { continue }
                         total += 1
                         if Self.isAlike(try Self.pixels(changed), solid ?? before) {
                             idle.append("\(kind.rawValue) \(widget.frame.width)×\(widget.frame.height) \(id.rawValue): \(change.name)")

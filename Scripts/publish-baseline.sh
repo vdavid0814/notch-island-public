@@ -4,10 +4,13 @@
 # usual (the energy averages need the time), then commit and push docs/diagnostics-baseline.json.
 #
 #   Scripts/publish-baseline.sh            # numbers from a shorter run than the published one are
-#                                          # not taken, only this Mac's settings (and missing numbers)
+#                                          # not taken (only missing numbers)
 #   Scripts/publish-baseline.sh --replace  # every number from this run
 #
 # The `rules` of the file already in docs/ (thresholds tuned by hand) are kept.
+# This Mac's settings are never published: the file is public, and they say who set the Mac up
+# (input sources, region, Dock, permissions). The app writes them into its own copy; they are
+# taken out here.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,10 +41,10 @@ if os.path.exists(dest):
     old = json.load(open(dest))
     if old.get("rules"):
         new["rules"] = old["rules"]
+for key in ("settings", "settingsCreated"):
+    new.pop(key, None)
 json.dump(new, open(dest, "w"), indent=2, sort_keys=True)
 print(f"==> reference for v{new['version']} ({new['build']}) on {new['machine']}, {new['uptimeHours']} h of running")
-if new.get("settings"):
-    print(f"    {len(new['settings'])} settings, taken {new.get('settingsCreated', '?')}")
 for key, value in sorted(new["metrics"].items()):
     print(f"    {key:26} {value}")
 if new["uptimeHours"] < 2:

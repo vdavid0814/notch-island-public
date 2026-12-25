@@ -12,7 +12,7 @@ import ScreenCaptureKit
 ///
 /// It talks over its standard input and output, a line each: it writes `started`, then `saved`
 /// once the movie is closed (or `stopped` when the system ended it, `error <why>` when it could not
-/// start); `stop` on its input — or the input closing, the app gone — ends the recording.
+/// start or the movie could not be written); `stop` on its input — or the input closing, the app gone — ends the recording.
 public enum RecordingHelper {
     public static let flag = "--record-screen"
 
@@ -69,7 +69,8 @@ public enum RecordingHelper {
                 recording.outputFileType = .mov
                 recording.videoCodecType = .hevc
                 let watch = RecordingWatch(stopped: { [weak self] in self?.stoppedBySystem() },
-                                           finished: { Self.say("saved"); exit(0) })
+                                           finished: { Self.say("saved"); exit(0) },
+                                           failed: { Self.fail($0) })
                 let output = SCRecordingOutput(configuration: recording, delegate: watch)
                 let stream = SCStream(filter: filter, configuration: configuration, delegate: watch)
                 try stream.addRecordingOutput(output)

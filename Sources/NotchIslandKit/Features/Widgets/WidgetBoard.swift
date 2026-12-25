@@ -17,7 +17,8 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
     private(set) var widgets: [IslandWidget]
     /// Widgets that did not fit, in the grid's cells as they would be: the editor's "Didn't fit" tray.
     private(set) var parked: [IslandWidget]
-    /// Widgets of kinds a newer build saved, verbatim: written back as they were read.
+    /// Widgets this build cannot read (of kinds a newer one saved, or stored otherwise), verbatim: written back as they
+    /// were read.
     private(set) var foreign: [JSONValue]
 
     /// Every widget that is free and valid goes on the board, the others are parked. An id met
@@ -242,8 +243,18 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         widget.id = id
         widget.kind = widgets[index].kind
         widget.frame = widgets[index].frame
-        widget.sanitize()
-        widget.noteArrangedSize(from: widgets[index])
+        let before = widgets[index]
+        if widget.hasSongWords != before.hasSongWords, widget.arrangement == before.arrangement, widget.arrangements == before.arrangements,
+           widget.otherArrangements == before.otherArrangements {
+            // Only switched: laid out the other way, it is arranged as it was left in that one. (One put there whole is that.)
+            let shows = widget.hasSongWords
+            if shows { widget.options.remove(.lyrics) } else { widget.options.insert(.lyrics) }
+            widget = widget.showingSongWords(shows)
+            widget.sanitize()
+        } else {
+            widget.sanitize()
+            widget.noteArrangedSize(from: before)
+        }
         widgets[index] = widget
     }
 
@@ -287,7 +298,7 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
         widgets = placedBefore.compactMap { widget in
             landed[widget.id].map { rect in
                 // (As large as it was, in other cells: nothing set on it, it has no other size to know of.)
-                guard widget.isUnarranged else { return widget.landed(on: rect) }
+                guard widget.isUnarranged, widget.otherArrangements.isEmpty else { return widget.landed(on: rect) }
                 var widget = widget
                 widget.frame = rect
                 return widget
@@ -362,41 +373,25 @@ nonisolated struct WidgetBoard: Sendable, Codable, Equatable {
     }
 
     // Decoding keeps whatever it can: one widget at a time, so a bad one (a hand-edited or older
-    // plist) never loses the board; a widget that is out of bounds or over another is parked; a
-    // kind this build does not know goes to `foreign`, and one it has come to know since comes
-    // back from there, placed where there is room, else parked.
+    // plist) never loses the board; a widget that is out of bounds or over another is parked; one
+    // this build cannot read (of a kind it does not know, or stored otherwise) goes to `foreign`,
+    // and one it has come to read since comes back from there, placed where there is room, else parked.
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let grid = (try? container.decodeIfPresent(BoardGrid.self, forKey: .grid)).flatMap { $0 } ?? .standard
+        typealias Entry = SavedEntry<IslandWidget>
         let placed = (try? container.decodeIfPresent([Entry].self, forKey: .widgets)).flatMap { $0 } ?? []
         let parked = (try? container.decodeIfPresent([Entry].self, forKey: .parked)).flatMap { $0 } ?? []
         let foreign = (try? container.decodeIfPresent([Entry].self, forKey: .foreign)).flatMap { $0 } ?? []
         func sanitized(_ entries: [Entry]) -> [IslandWidget] {
-            entries.compactMap(\.widget).map { widget in
+            entries.compactMap(\.entry).map { widget in
                 var widget = widget
                 widget.sanitize()
                 return widget
             }
         }
         self.init(widgets: sanitized(placed + foreign), grid: grid, parked: sanitized(parked),
-                  foreign: (foreign + placed + parked).compactMap(\.foreign))
-    }
-
-    /// One saved widget: decoded, kept raw when its kind is unknown, or neither (dropped).
-    private struct Entry: Decodable {
-        var widget: IslandWidget?
-        var foreign: JSONValue?
-
-        private enum Key: String, CodingKey { case kind }
-
-        init(from decoder: any Decoder) throws {
-            if let widget = try? IslandWidget(from: decoder) {
-                self.widget = widget
-            } else if let kind = try? decoder.container(keyedBy: Key.self).decode(String.self, forKey: .kind),
-                      IslandWidgetKind(rawValue: kind) == nil {
-                foreign = try? JSONValue(from: decoder)
-            }
-        }
+                  foreign: (foreign + placed + parked).compactMap(\.raw))
     }
 }
 

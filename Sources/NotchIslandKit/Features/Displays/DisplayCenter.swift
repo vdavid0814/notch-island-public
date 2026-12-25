@@ -60,7 +60,7 @@ import Observation
         let fresh = IslandScreenPicker.connected(next, since: known)
         let isQuiet = quietUntil.map { ContinuousClock.now < $0 } ?? false
         guard announces, !isQuiet, next.count > 1, let monitor = fresh.first else { return }
-        Log.window.notice("display connected: \(monitor.id.name, privacy: .public) (\(next.count, privacy: .public) screens)")
+        Log.window.notice("display connected (\(next.count, privacy: .public) screens)")
         onConnected?(monitor)
     }
 }

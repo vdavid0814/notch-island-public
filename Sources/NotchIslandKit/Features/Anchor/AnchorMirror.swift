@@ -73,6 +73,9 @@ import SwiftUI
     @ObservationIgnored private var panel: StagePanel?
     /// The window whose sharing was stopped from macOS's indicator: not streamed again while held.
     @ObservationIgnored private var declined: CGWindowID?
+    /// How many times the stream was started again after it ended by itself, and when it last started.
+    @ObservationIgnored private var restarts = 0
+    @ObservationIgnored private var streamStart: ContinuousClock.Instant?
     @ObservationIgnored private var stopWatch: StopWatch?
     @ObservationIgnored private var activation: (any NSObjectProtocol)?
     @ObservationIgnored private var powerState: (any NSObjectProtocol)?
@@ -110,6 +113,8 @@ import SwiftUI
 
     func setPaused(_ paused: Bool) {
         isPaused = paused
+        // The Mac woke, or its screens are back: what ended the stream before may be over.
+        if !paused { restarts = 0 }
         reconcile()
     }
 
@@ -132,6 +137,7 @@ import SwiftUI
         if held?.window.windowID != self.held?.window.windowID {
             isOverlaid = false
             declined = nil
+            restarts = 0
         }
         self.held = held
         self.screen = screen
@@ -165,7 +171,7 @@ import SwiftUI
 
     private func reconcile() {
         guard isEnabled, isAllowed, !isPaused, let held, !held.isDormant, let windowID = held.window.windowID,
-              let screen, let layout = layout(held), windowID != declined else {
+              let screen, let layout = layout(held), windowID != declined, restarts <= Self.restartDelays.count else {
             return tearDown()
         }
         if isOverlaid {
@@ -186,14 +192,19 @@ import SwiftUI
     private var rate: Int {
         if let forced = Self.forcedRate { return forced }
         if isAway, isQuiet, Self.quietRate > 0 { return Self.quietRate }
-        let notch = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
-        let screen = max(Self.minimumFrameRate, notch?.maximumFramesPerSecond ?? 0)
+        let screen = max(Self.minimumFrameRate, Self.notchScreen?.maximumFramesPerSecond ?? 0)
         let shown = ProcessInfo.processInfo.isLowPowerModeEnabled ? Self.minimumFrameRate : screen
         return shown < screen ? shown * 6 / 5 : screen * 2
     }
 
+    /// The screen the copy is on. (`NSScreen.main` is the one with the keyboard: on a second, plain
+    /// display it made the copy half as sharp.)
+    private static var notchScreen: NSScreen? {
+        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
+    }
+
     private static func configuration(size: CGSize, rate: Int) -> SCStreamConfiguration {
-        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let scale = notchScreen?.backingScaleFactor ?? 2
         let configuration = SCStreamConfiguration()
         configuration.width = Int((size.width * scale).rounded())
         configuration.height = Int((size.height * scale).rounded())
@@ -216,6 +227,10 @@ import SwiftUI
         Task { try? await stream.updateConfiguration(configuration) }
     }
 
+    private struct NotShareable: LocalizedError {
+        var errorDescription: String? { "the window is not shareable" }
+    }
+
     private func start(_ windowID: CGWindowID, held: WindowAnchor.Held) {
         stopStream()
         generation += 1
@@ -234,11 +249,9 @@ import SwiftUI
         Task { [weak self] in
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-                guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
-                    Log.anchor.notice("mirror: the window is not shareable")
-                    return
-                }
-                let watch = StopWatch { [weak self] in self?.stopped(windowID, generation: generation) }
+                // Caught below like any other failure, so that the window can be tried again.
+                guard let window = content.windows.first(where: { $0.windowID == windowID }) else { throw NotShareable() }
+                let watch = StopWatch { [weak self] declined in self?.stopped(windowID, generation: generation, byUser: declined) }
                 let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration, delegate: watch)
                 try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: MirrorOutput.queue)
                 try await stream.startCapture()
@@ -248,12 +261,15 @@ import SwiftUI
                 }
                 self.stream = stream
                 self.stopWatch = watch
+                self.streamStart = .now
                 Log.anchor.notice("mirror: streaming window \(windowID, privacy: .public)")
             } catch {
                 Log.anchor.notice("mirror: \(error.localizedDescription, privacy: .public)")
                 guard let self, self.generation == generation else { return }
                 self.streamedWindow = nil
                 self.refreshAccess()
+                // It is being started again: the next try, while there are any.
+                if self.restarts > 0 { self.startAgain() }
             }
         }
         if activation == nil {
@@ -277,14 +293,39 @@ import SwiftUI
         updateRate()
     }
 
-    /// macOS ended the stream: its sharing was stopped from the window's indicator (or the window
-    /// can no longer be shared). The real window is used, under the menu bar.
-    private func stopped(_ windowID: CGWindowID, generation: Int) {
+    /// macOS ended the stream. Its sharing was stopped from the window's indicator (`byUser`): the
+    /// real window is used, under the menu bar. For any other reason (the capture service was
+    /// restarted, a display came or went) it is started again.
+    private func stopped(_ windowID: CGWindowID, generation: Int, byUser: Bool) {
         guard generation == self.generation else { return }
-        Log.anchor.notice("mirror: the stream was stopped by the system")
-        declined = windowID
+        Log.anchor.notice("mirror: the stream was stopped by the \(byUser ? "user" : "system", privacy: .public)")
         stream = nil
-        reconcile()
+        guard !byUser else {
+            declined = windowID
+            return reconcile()
+        }
+        // It ran well since the last start: this is a new failure.
+        if let streamStart, .now - streamStart > .seconds(60) { restarts = 0 }
+        startAgain()
+    }
+
+    /// How long after each failure in a row the stream is started again; after the last, not until
+    /// a window is anchored anew or the Mac wakes.
+    static let restartDelays: [Duration] = [.seconds(1), .seconds(5), .seconds(20)]
+
+    private func startAgain() {
+        // Its last picture would stand still over the real window.
+        hide(animated: false)
+        stopStream()
+        restarts += 1
+        guard restarts <= Self.restartDelays.count else { return reconcile() }
+        let delay = Self.restartDelays[restarts - 1], generation = generation
+        Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, self.generation == generation else { return }
+            self.refreshAccess()
+            self.reconcile()
+        }
     }
 
     private func stopStream() {
@@ -334,7 +375,10 @@ import SwiftUI
             return
         }
         if animated, let screen, let held, let layout = layout(held) {
-            panel.stage.shrink(into: notchRect(screen, in: layout)) { [weak panel] in panel?.orderOut(nil) }
+            // (Shown again before it was gone: it stays.)
+            panel.stage.shrink(into: notchRect(screen, in: layout)) { [weak self, weak panel] in
+                if self?.isShowing != true { panel?.orderOut(nil) }
+            }
         } else {
             panel.orderOut(nil)
         }
@@ -355,18 +399,21 @@ import SwiftUI
     }
 }
 
-/// Hears the stream end without being asked to.
+/// Hears the stream end without being asked to, and whether the user ended it.
 nonisolated final class StopWatch: NSObject, SCStreamDelegate, @unchecked Sendable {
-    private let stopped: @MainActor @Sendable () -> Void
+    private let stopped: @MainActor @Sendable (_ byUser: Bool) -> Void
 
-    init(_ stopped: @escaping @MainActor @Sendable () -> Void) {
+    init(_ stopped: @escaping @MainActor @Sendable (_ byUser: Bool) -> Void) {
         self.stopped = stopped
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        let stopped = stopped
-        Task { @MainActor in stopped() }
+        let stopped = stopped, byUser = Self.isByUser(error)
+        Task { @MainActor in stopped(byUser) }
     }
+
+    /// The sharing was stopped from macOS's indicator.
+    static func isByUser(_ error: any Error) -> Bool { (error as? SCStreamError)?.code == .userStopped }
 }
 
 /// Takes the stream's frames on its own queue and hands each surface to the layer there.
@@ -854,6 +901,9 @@ final class StageView: NSView {
         guard Self.isOnActiveSpace(target.windowID) else { return forward(event) }
         // Its app in front first: an inactive window takes a click only as a way to come forward,
         // and the keyboard then types into it. The press and what follows wait (a few frames).
+        // A second press while the first still waits (a double-click) waits with it: begun anew, the
+        // first one was lost.
+        guard queued == nil else { return forward(event) }
         queued = []
         forward(event)
         let pid = target.pid

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import NotchIslandKit
@@ -13,7 +14,7 @@ struct CameraWidgetTests {
         #expect(kind.sizePresets.contains(GridSize(width: 4, height: 3)))
         #expect(!kind.sizePresets.contains { $0.width > 4 || $0.height > 3 })
         // After the six bases in the gallery, as every new kind.
-        #expect(IslandWidgetKind.allCases.last == .camera)
+        #expect(IslandWidgetKind.allCases.suffix(3) == [.camera, .upNext, .lyrics])
     }
 
     @Test func saysOnOrOff() {
@@ -30,6 +31,30 @@ struct CameraWidgetTests {
         // Boards saved before it decode without it: off.
         let old = try JSONDecoder().decode(WidgetConfig.self, from: Data(#"{"label":"x"}"#.utf8))
         #expect(old.autoStart == nil)
+    }
+
+    /// A camera macOS refuses: System Settings opens for a click, not as the widget turns it on by
+    /// itself each time the notch opens.
+    @Test @MainActor func onlyAClickOpensPrivacySettings() {
+        var opened = 0
+        let camera = CameraCenter(authorization: { .denied }, openPrivacy: { opened += 1 })
+        camera.autoStart()
+        #expect(camera.isDenied && !camera.isOn && opened == 0)
+        camera.turnOn(byClick: false)
+        #expect(opened == 0)
+        camera.toggle()
+        #expect(camera.isDenied && !camera.isOn && opened == 1)
+    }
+
+    /// Started again after an error, not for ever.
+    @Test func aCameraFailingOverAndOverIsLeftOff() {
+        var restarts = CameraRestarts()
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let first = (0..<5).map { restarts.admit(at: start.addingTimeInterval(Double($0))) }
+        #expect(first == [true, true, true, false, false])
+        // An error now and then is not one after another.
+        let later = restarts.admit(at: start.addingTimeInterval(11))
+        #expect(later)
     }
 
     @Test func stagesAreNeverInThePickerOrABoard() {

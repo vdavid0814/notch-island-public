@@ -388,7 +388,7 @@ nonisolated enum BandCoverPolicy {
 
 /// Opaque black, above the menu bar (`.statusBar`) and below the island (`IslandPanel`'s level), on
 /// every space including full-screen ones, never key, and never pushed below the menu bar.
-private final class BandCoverPanel: NSPanel {
+final class BandCoverPanel: NSPanel {
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         level = .statusBar

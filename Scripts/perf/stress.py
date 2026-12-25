@@ -69,9 +69,10 @@ PAGE = tuple(float(v) for v in os.environ.get("PAGE", "520,110").split(","))
 
 def page_cycle():
     # Two fingers swiped sideways over the open panel (on a widget that does not scroll): the next
-    # page, then back.
-    send("scroll -8 0 10 0"); time.sleep(1.2)
-    send("scroll 8 0 10 0"); time.sleep(1.2)
+    # page, then back. Farther than `IslandController.pageSwipeDistance` (85): at 80 points, as this was
+    # until December 24, no page turned.
+    send("scroll -12 0 10 0"); time.sleep(1.2)
+    send("scroll 12 0 10 0"); time.sleep(1.2)
 
 def page_open():
     move(NX, NY); time.sleep(1.2)

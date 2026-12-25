@@ -133,10 +133,7 @@ nonisolated struct WidgetBoardGeometry: Sendable, Equatable {
     /// out again for the smaller room, its texts came out larger and its parts elsewhere than on
     /// the island (seen with the island at its small size, 0.8.2).
     func laidSize(for rect: GridRect) -> CGSize {
-        let size = frame(for: rect).size
-        let scale = WidgetZoom.scale(span: rect.size, size: size)
-        guard scale < 0.999, scale > 0 else { return size }
-        return CGSize(width: size.width / scale, height: size.height / scale)
+        WidgetZoom.laidSize(span: rect.size, size: frame(for: rect).size)
     }
 
     /// The column whose leading edge is nearest to `x` (0…columns).

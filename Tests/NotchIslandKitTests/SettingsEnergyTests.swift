@@ -246,7 +246,7 @@ private func largestDifference(_ a: [UInt8], _ b: [UInt8]) -> Int {
         #expect(SettingsWindow.memoryCalm(warnings: 40) == 3600)
     }
 
-    /// Gergő's evening, October 14 (minutes after 18:00): warnings at 18:06, 18:08, 18:27, 18:34,
+    /// A tester's evening, October 14 (minutes after 18:00): warnings at 18:06, 18:08, 18:27, 18:34,
     /// 18:40, 18:51 and 20:17; Settings was built ahead at 18:14 and 20:45 and given up each time.
     @Test func aWarnedEveningBuildsNothingAhead() {
         let warnings = [6, 8, 27, 34, 40, 51, 137].map { minutes(Double($0)) }
@@ -254,7 +254,7 @@ private func largestDifference(_ a: [UInt8], _ b: [UInt8]) -> Int {
         #expect(SettingsWindow.isCalming(at: minutes(165), after: warnings))
         // An hour without a warning: built again.
         #expect(!SettingsWindow.isCalming(at: minutes(137 + 61), after: warnings))
-        // Gergő's morning: 09:12, 09:23, 09:33, 09:39; it was built at 09:44.
+        // The same Mac's morning: 09:12, 09:23, 09:33, 09:39; it was built at 09:44.
         #expect(SettingsWindow.isCalming(at: minutes(44), after: [12, 23, 33, 39].map { minutes(Double($0)) }))
     }
 }

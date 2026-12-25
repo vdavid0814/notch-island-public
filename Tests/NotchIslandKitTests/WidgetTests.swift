@@ -298,7 +298,7 @@ nonisolated let volumeID = WidgetID.legacy(.volume)
     @Test func everyKindHasElementsAndFitsItsBounds() {
         for kind in IslandWidgetKind.allCases {
             // A list's rows are all it has: nothing to switch off.
-            #expect(!kind.spec.elements.isEmpty && (!kind.options.isEmpty || kind == .clipboard), "\(kind)")
+            #expect(!kind.spec.elements.isEmpty && (!kind.options.isEmpty || [.clipboard, .lyrics].contains(kind)), "\(kind)")
             #expect(kind.defaultSize.width >= kind.minimumSize.width && kind.defaultSize.width <= kind.maximumSize.width)
             #expect(!kind.summary.isEmpty && kind.title != kind.rawValue)
         }

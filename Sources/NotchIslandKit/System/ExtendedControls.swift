@@ -286,12 +286,17 @@ nonisolated enum StageManager {
         return CFPreferencesCopyAppValue(key, domain) as? Bool ?? false
     }
 
+    /// The last switch asked for: an earlier one's look back does not take a later one for a refusal.
+    @MainActor private static var asked = 0
+
     @MainActor static func set(_ on: Bool) {
+        asked += 1
+        let asked = asked
         CFPreferencesSetAppValue(key, on as CFBoolean, domain)
         CFPreferencesAppSynchronize(domain)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(600))
-            guard isEnabled != on, let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") else { return }
+            guard asked == Self.asked, isEnabled != on, let url = URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension") else { return }
             NSWorkspace.shared.open(url)
         }
     }

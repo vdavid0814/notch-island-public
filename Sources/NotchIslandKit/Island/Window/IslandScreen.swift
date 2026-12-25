@@ -6,7 +6,7 @@ nonisolated struct ScreenID: Sendable, Hashable, Codable {
     /// "builtin" for the Mac's own screen, else "vendor-model-serial" (with "#2" for a second one
     /// alike and without a serial).
     var key: String
-    /// The name macOS gives it ("MAG 321CQ E18", "Built-in Retina Display").
+    /// The name macOS gives it ("Studio 27", "Built-in Retina Display").
     var name: String
 
     static let builtInKey = "builtin"

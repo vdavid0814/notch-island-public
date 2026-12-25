@@ -36,16 +36,21 @@ import Testing
     }
 
     /// The mixer draws the theme's colours exactly as the palette it replaced did: every pixel of
-    /// it equals the palette's drawn just before. (A process's first drawing can differ from later
-    /// ones, the palette's alike, so each is compared with its neighbour.)
+    /// it equals the palette's drawn just before and just after. (Early in a process the renderer goes over
+    /// once to rounding a little differently, the palette's alike: where that fell between the two
+    /// palettes nothing is told, and they are drawn again.)
     @Test(arguments: [1.0, 2.0]) func theThemeMixerDrawsAsThePaletteDid(scale: Double) {
         var theme = IslandTheme()
         theme.preset = .blue
         let palette = PaintPaletteReference(theme: .constant(theme)).frame(width: 520, height: 218).environment(\.colorScheme, .dark)
-        let old = pixels(palette, scale: scale), new = pixels(themeMixer(theme), scale: scale)
-        let oldAgain = pixels(palette, scale: scale), newAgain = pixels(themeMixer(theme), scale: scale)
-        #expect(differing(old, new) == 0)
-        #expect(differing(oldAgain, newAgain) == 0)
+        var compared = 0
+        for _ in 0..<8 where compared < 2 {
+            let before = pixels(palette, scale: scale), mixer = pixels(themeMixer(theme), scale: scale), after = pixels(palette, scale: scale)
+            guard differing(before, after) == 0 else { continue }
+            #expect(differing(before, mixer) == 0)
+            compared += 1
+        }
+        #expect(compared == 2, "the renderer never settled")
     }
 
     /// A basic colour picked in the theme's mixer names the theme's preset and nothing else.
@@ -99,6 +104,48 @@ import Testing
         mixer.pick(.green)
         #expect(rgb == IslandTheme.Preset.green.color)
         #expect(mixer.isSelected(.green))
+    }
+
+    /// A colour changed elsewhere is loaded; the one just mixed is not, which would lose the hue of a grey or of black.
+    @Test func onlyAnotherColourIsLoaded() {
+        func mixed(_ hue: Double, _ saturation: Double, _ brightness: Double) -> IslandTheme.RGB {
+            IslandTheme.RGB(NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1))
+        }
+        for hue in stride(from: 0, to: 1, by: 0.07) {
+            for (saturation, brightness) in [(1.0, 1.0), (0.4, 0.6), (0, 0.5), (0.7, 0)] {
+                #expect(ColorMixer.shows(mixed(hue, saturation, brightness), hue: hue, saturation: saturation, brightness: brightness))
+            }
+        }
+        #expect(!ColorMixer.shows(mixed(0.6, 1, 1), hue: 0.3, saturation: 1, brightness: 1))
+        #expect(!ColorMixer.shows(IslandTheme.RGB(red: 1, green: 1, blue: 1), hue: 0.3, saturation: 1, brightness: 1))
+    }
+
+    /// Basic colours only: a mixer going away keeps any other among the recent ones, in the tests' own defaults, and the
+    /// next run's mixers would show it.
+    @Observable final class Tint { var rgb = IslandTheme.Preset.blue.color! }
+
+    private struct TintMixer: View {
+        let tint: Tint
+        var body: some View { ColorMixer(rgb: Binding { tint.rgb } set: { tint.rgb = $0 }) }
+    }
+
+    /// The top bar's mixer stays as another button is picked: its code is that one's colour.
+    @Test func aMixerThatStaysFollowsTheColour() async throws {
+        _ = NSApplication.shared
+        let tint = Tint()
+        let window = NSWindow(contentRect: CGRect(x: -10_000, y: -10_000, width: 520, height: 218), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: TintMixer(tint: tint))
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(100))
+        let code = try #require(host.firstSubview(of: NSTextField.self))
+        #expect(code.stringValue == IslandTheme.Preset.blue.color?.hex)
+        tint.rgb = IslandTheme.Preset.teal.color!
+        for _ in 0..<100 where code.stringValue != IslandTheme.Preset.teal.color?.hex { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(code.stringValue == IslandTheme.Preset.teal.color?.hex)
     }
 }
 

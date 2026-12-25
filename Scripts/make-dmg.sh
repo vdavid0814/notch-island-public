@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds NotchIsland.dmg from build/NotchIsland.app: the app and a link to /Applications in a dark
 # window with a drag arrow (Scripts/dmg-background.swift), the volume and the .dmg file wearing the
-# app's icon (Support/AppIcon.icns).
+# app's icon from the same build.
 #
 #   CONFIG=release Scripts/build.sh && Scripts/make-dmg.sh
 #
@@ -12,10 +12,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer}"
+source "$ROOT/Scripts/developer-dir.sh"
 APP="$ROOT/build/NotchIsland.app"
 DMG="$ROOT/NotchIsland.dmg"
-ICON="$ROOT/Support/AppIcon.icns"
+ICON="$APP/Contents/Resources/AppIcon.icns"
 PINNED="$ROOT/Support/release-requirement.txt"
 [[ -d "$APP" ]] || { echo "error: build the app first (CONFIG=release Scripts/build.sh)" >&2; exit 1; }
 
@@ -33,6 +33,21 @@ WARN
   if [[ "${ALLOW_OTHER_SIGNER:-}" != 1 ]]; then exit 1; fi
   echo "    ALLOW_OTHER_SIGNER=1: making a test image anyway" >&2
 fi
+
+echo "==> release build, hardened runtime, adapter"
+[[ "$(/usr/libexec/PlistBuddy -c "Print :NIBuildConfiguration" "$APP/Contents/Info.plist" 2>/dev/null)" == release ]] \
+  || { echo "error: not a release build (CONFIG=release Scripts/build.sh)" >&2; exit 1; }
+for signed in "$APP" "$APP/Contents/Helpers/NotchIslandAgentHook"; do
+  FLAGS="$(codesign -dv "$signed" 2>&1 | sed -n 's/.* flags=0x[0-9a-f]*(\([^)]*\)).*/\1/p')"
+  [[ ",$FLAGS," == *,runtime,* ]] \
+    || { echo "error: ${signed#"$ROOT"/} is signed without the hardened runtime (build without NO_HARDENED)" >&2; exit 1; }
+done
+# Without it Now Playing knows Music and Spotify only (Vendor/ is git-ignored).
+ADAPTER="$APP/Contents/Resources/MediaRemoteAdapter"
+for part in MediaRemoteAdapter.framework/MediaRemoteAdapter mediaremote-adapter.pl LICENSE; do
+  [[ -f "$ADAPTER/$part" ]] \
+    || { echo "error: no MediaRemoteAdapter/$part in the app (Scripts/vendor-mediaremote.sh, then build again)" >&2; exit 1; }
+done
 
 echo "==> report addresses"
 # A release without them cannot send a bug report, a feature request or any diagnostics: About's

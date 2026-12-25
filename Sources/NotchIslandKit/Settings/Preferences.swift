@@ -82,6 +82,10 @@ import Foundation
         static let displayNotice = prefix + "display.notice"
         static let displayNoticeDuration = prefix + "display.noticeDuration"
         static let restLine = prefix + "display.restLine"
+        static let meetings = prefix + "meetings"
+        static let lockScreen = prefix + "lockScreen"
+        static let lyrics = prefix + "lyrics"
+        static let agents = prefix + "agents"
         static let trackTitle = prefix + "trackTitle"
         static let trackTitleSize = prefix + "trackTitle.size"
         static let trackTitleDuration = prefix + "trackTitle.duration"
@@ -246,6 +250,34 @@ import Foundation
             defaults.set(data, forKey: Key.restLine)
         }
     }
+    /// An event about to start brings a notice in the notch, a call's with Join (`MeetingWatch`).
+    var meetings: MeetingSettings {
+        didSet {
+            guard meetings != oldValue, let data = try? JSONEncoder().encode(meetings) else { return }
+            defaults.set(data, forKey: Key.meetings)
+        }
+    }
+    /// The words of the song that plays (`LyricsCenter`); off until turned on, for they are asked for on the network.
+    var lyrics: LyricsSettings {
+        didSet {
+            guard lyrics != oldValue, let data = try? JSONEncoder().encode(lyrics) else { return }
+            defaults.set(data, forKey: Key.lyrics)
+        }
+    }
+    /// Coding agents at the notch (`AgentCenter`); off until turned on, for it puts hooks into Claude Code's settings.
+    var agents: AgentSettings {
+        didSet {
+            guard agents != oldValue, let data = try? JSONEncoder().encode(agents) else { return }
+            defaults.set(data, forKey: Key.agents)
+        }
+    }
+    /// What the notch shows while the Mac is locked (`LockScreenNotch`); off until turned on.
+    var lockScreen: LockScreenSettings {
+        didSet {
+            guard lockScreen != oldValue, let data = try? JSONEncoder().encode(lockScreen) else { return }
+            defaults.set(data, forKey: Key.lockScreen)
+        }
+    }
     /// A new track (a song, a video) brings its title under the notch, in the cover's colour.
     var trackTitle: Bool { didSet { defaults.set(trackTitle, forKey: Key.trackTitle) } }
     /// How large that is, as a part of its usual size.
@@ -345,10 +377,14 @@ import Foundation
                                         Self.displayNoticeRange.lowerBound), Self.displayNoticeRange.upperBound)
         restLine = (defaults.data(forKey: Key.restLine).flatMap { try? JSONDecoder().decode(RestLine.self, from: $0) } ?? RestLine())
             .clamped()
+        meetings = defaults.data(forKey: Key.meetings).flatMap { try? JSONDecoder().decode(MeetingSettings.self, from: $0) } ?? MeetingSettings()
+        lyrics = defaults.data(forKey: Key.lyrics).flatMap { try? JSONDecoder().decode(LyricsSettings.self, from: $0) } ?? LyricsSettings()
+        agents = defaults.data(forKey: Key.agents).flatMap { try? JSONDecoder().decode(AgentSettings.self, from: $0) } ?? AgentSettings()
+        lockScreen = defaults.data(forKey: Key.lockScreen).flatMap { try? JSONDecoder().decode(LockScreenSettings.self, from: $0) } ?? LockScreenSettings()
         siri = defaults.data(forKey: Key.siri).flatMap { try? JSONDecoder().decode(SiriSettings.self, from: $0) } ?? SiriSettings()
         panel = defaults.data(forKey: Key.panel).flatMap { try? JSONDecoder().decode(PanelSettings.self, from: $0) } ?? PanelSettings()
-        pageSizes = defaults.data(forKey: Key.pageSizes).flatMap { try? JSONDecoder().decode([String: PageSize].self, from: $0) } ?? [:]
-        let header = defaults.data(forKey: Key.header).flatMap { try? JSONDecoder().decode(HeaderLayout.self, from: $0) } ?? .standard
+        pageSizes = defaults.saved([String: PageSize].self, forKey: Key.pageSizes) ?? [:]
+        let header = defaults.saved(HeaderLayout.self, forKey: Key.header) ?? .standard
         Self.catalogue(header)
         self.header = header
         let duration = defaults.object(forKey: Key.animationDuration) as? Double ?? Motion.defaultDuration

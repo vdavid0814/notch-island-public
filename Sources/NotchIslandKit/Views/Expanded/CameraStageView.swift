@@ -47,7 +47,7 @@ struct CameraStageView: View {
                 model.camera.attach(viewer)
                 // Grown from a widget that was on: it stays on. Opened straight onto this stage (a
                 // reopened island), it turns on again.
-                model.camera.turnOn()
+                model.camera.turnOn(byClick: false)
             } stop: {
                 model.camera.detach(viewer)
             }

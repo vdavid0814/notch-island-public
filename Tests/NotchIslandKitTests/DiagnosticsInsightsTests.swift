@@ -233,7 +233,7 @@ import Testing
         #expect(verdict.mostLikely?.cause.contains("Downloads/Xcode.app") == true)
     }
 
-    /// Gergő's steps, October 14: questions to Siri AI, not app searches.
+    /// A tester's steps, October 14: questions to Siri AI, not app searches.
     @Test func whatWasSaidToSiriAIIsNoAppSearch() {
         var report = DiagnosticsReport()
         report.sections = [.init("User flow", [.init(key: "Flow", value: """
@@ -241,7 +241,7 @@ import Testing
             15:56:27.129 siri: "how far is the moon" in root → 0 apps, 0 files (wordStart)
             15:56:28.970 siri: picked ask for "how far is the moon"
             15:56:28.989 island assistant(NotchIslandKit.AssistantRoom.search(0)) → assistant(NotchIslandKit.AssistantRoom.answer(48))
-            15:57:05.694 siri: "send a message to david on imessage" in root → 0 apps, 0 files (wordStart)
+            15:57:05.694 siri: "send a message to alex on imessage" in root → 0 apps, 0 files (wordStart)
             15:58:21.319 island assistant(NotchIslandKit.AssistantRoom.answer(48)) → idle
             15:58:23.173 island idle → assistant(NotchIslandKit.AssistantRoom.field)
             15:58:25.000 siri: "xcode" in root → 0 apps, 3 files (wordStart)

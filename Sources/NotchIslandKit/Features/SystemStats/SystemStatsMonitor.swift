@@ -8,7 +8,8 @@ import Foundation
 /// count them); then one Mach call each every two seconds (every second while a graph is shown, as
 /// Fan Control's is), with a generous timer tolerance so the wake-ups coalesce with the system's.
 /// The graphics processor is read only while a widget shows it. Once a graph has been shown, one
-/// reading every fifteen seconds keeps its past while nothing is on screen (`keepHistory`).
+/// reading every fifteen seconds keeps its past while nothing is on screen (`keepHistory`), until no
+/// board has one; none with the displays asleep or the Mac locked.
 @Observable final class SystemStatsMonitor {
     /// 0…1 of all cores since the previous sample.
     private(set) var cpu: Double = 0
@@ -51,6 +52,11 @@ import Foundation
     @ObservationIgnored private var graphObservers = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var historyTimer: Timer?
+    /// The graph's past is kept (`keepHistory`), and it rests (`setSuspended`).
+    @ObservationIgnored private(set) var keepsHistory = false
+    @ObservationIgnored private var isSuspended = false
+    /// It is read every fifteen seconds now.
+    var isReadingHistory: Bool { historyTimer != nil }
     /// The history keeps the graphics processor's load too (a graph showing it was on screen).
     @ObservationIgnored private var historyNeedsGPU = false
     @ObservationIgnored private var previousTicks: (busy: UInt64, total: UInt64)?
@@ -79,6 +85,31 @@ import Foundation
     /// while a widget reads them more often); the graphics processor's too where `gpu`.
     func keepHistory(gpu: Bool) {
         if gpu { historyNeedsGPU = true }
+        keepsHistory = true
+        updateHistory()
+    }
+
+    /// No board has a graph any more.
+    func stopHistory() {
+        keepsHistory = false
+        historyNeedsGPU = false
+        updateHistory()
+    }
+
+    /// The displays asleep, the Mac locked or another user's: nobody will see what it was meanwhile.
+    func setSuspended(_ suspended: Bool) {
+        isSuspended = suspended
+        updateHistory()
+    }
+
+    private func updateHistory() {
+        guard keepsHistory, !isSuspended else {
+            historyTimer?.invalidate()
+            historyTimer = nil
+            // The next reading starts the processor's share afresh, not over all the time between.
+            if timer == nil { previousTicks = nil }
+            return
+        }
         guard historyTimer == nil else { return }
         let timer = Timer(timeInterval: Self.historyInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {

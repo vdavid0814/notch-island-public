@@ -200,10 +200,19 @@ struct HapticsTests {
         func admit(_ event: Haptics.Event, at time: TimeInterval) -> Bool { throttle.admit(event, at: time) }
         #expect(admit(.open, at: 10.000))
         // A burst of volume ticks does not swallow the close pulse that lands inside it.
-        #expect(admit(.tick, at: 10.010))
-        #expect(admit(.close, at: 10.020))
-        #expect(!admit(.open, at: 10.100))
-        #expect(admit(.open, at: 10.125))
+        #expect(admit(.tick, at: 10.290))
+        #expect(admit(.close, at: 10.300))
+        #expect(admit(.open, at: 10.600))
+    }
+
+    /// A question that opens the island: its alert and the opening were felt as two.
+    @Test func oneMomentIsOnePulse() {
+        var throttle = HapticThrottle()
+        func admit(_ event: Haptics.Event, at time: TimeInterval) -> Bool { throttle.admit(event, at: time) }
+        #expect(admit(.alert, at: 5))
+        #expect(!admit(.open, at: 5.02))
+        #expect(admit(.tick, at: 5.03) && admit(.step, at: 5.04))
+        #expect(admit(.close, at: 5.26))
     }
 
     @Test func tickAllowsFortyMilliseconds() {
@@ -220,8 +229,8 @@ struct HapticsTests {
         var throttle = HapticThrottle()
         func admit(_ event: Haptics.Event, at time: TimeInterval) -> Bool { throttle.admit(event, at: time) }
         #expect(admit(.alert, at: 0))
-        #expect(!admit(.alert, at: 0.1))
-        #expect(admit(.alert, at: 0.12))
+        #expect(!admit(.alert, at: 0.2))
+        #expect(admit(.alert, at: 0.25))
     }
 
     @Test func patterns() {
@@ -512,5 +521,34 @@ struct AppModelWiringTests {
             model.preferences.scale = .large
             #expect(model.layout.scale == .large)
         }
+    }
+}
+
+@Suite struct HapticClickTests {
+    @Test func aClickIsNotFeltTwice() {
+        // Allow pressed: its button, the card closing, a notice coming with it.
+        for event in [Haptics.Event.tick, .open, .close, .alert] {
+            #expect(Haptics.isFelt(event, sinceUp: 0.01, sinceDown: 0.1))
+            #expect(!Haptics.isFelt(event, sinceUp: 5, sinceDown: 5))
+        }
+        // The island opened as the button went down.
+        #expect(Haptics.isFelt(.open, sinceUp: 60, sinceDown: 0.02))
+    }
+
+    @Test func aDragKeepsItsPulses() {
+        #expect(!Haptics.isFelt(.tick, sinceUp: 60, sinceDown: 0.1))
+        for event in [Haptics.Event.snap, .drop, .pageTurn] { #expect(!Haptics.isFelt(event, sinceUp: 0, sinceDown: 0)) }
+        #expect(!Haptics.isFelt(.step, sinceUp: 60, sinceDown: 0.3))
+        // A drag begun right after a click; a button that moves something into its place.
+        #expect(!Haptics.isFelt(.snap, sinceUp: 0.3, sinceDown: 0.1))
+        #expect(Haptics.isFelt(.snap, sinceUp: 0.01, sinceDown: 0.1))
+    }
+
+    /// Now Playing's line clicked: the press, and the jump to it.
+    @Test func aSliderClickedIsNotFeltTwice() {
+        #expect(Haptics.isFelt(.step, sinceUp: 60, sinceDown: 0.01))
+        #expect(Haptics.isFelt(.step, sinceUp: 0.01, sinceDown: 0.12))
+        // A key on a slider, long after any click.
+        #expect(!Haptics.isFelt(.step, sinceUp: 60, sinceDown: 61))
     }
 }

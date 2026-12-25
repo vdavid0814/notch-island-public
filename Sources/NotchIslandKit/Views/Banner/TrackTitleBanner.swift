@@ -62,7 +62,7 @@ struct TrackTitleBanner: View {
     }
 }
 
-/// A title in one line. It fits: centred, still. Wider than its room: from its start, still for
+/// A title in one line. It fits: centred (or at its start, `isLeading`), still. Wider than its room: from its start, still for
 /// `hold`, then gliding once to its end at `speed`, with its edges fading where it goes on — one
 /// animation on the render server, no frame of the app's own.
 struct MarqueeTitle: NSViewRepresentable {
@@ -77,11 +77,12 @@ struct MarqueeTitle: NSViewRepresentable {
     /// Seconds the glide must have ended within, from the start (the notice's time): faster where
     /// `speed` would not reach the end.
     var within: Double?
+    var isLeading = false
 
     func makeNSView(context: Context) -> MarqueeTitleView { MarqueeTitleView() }
 
     func updateNSView(_ view: MarqueeTitleView, context: Context) {
-        view.update(MarqueeTitleView.Content(text: text, fontSize: fontSize, color: color, weight: weight),
+        view.update(MarqueeTitleView.Content(text: text, fontSize: fontSize, color: color, weight: weight, isLeading: isLeading),
                     timing: MarqueeTitleView.Timing(hold: hold, speed: speed, within: within))
     }
 }
@@ -92,6 +93,7 @@ final class MarqueeTitleView: NSView {
         var fontSize: CGFloat
         var color: NSColor
         var weight: NSFont.Weight = .semibold
+        var isLeading = false
     }
 
     struct Timing: Equatable {
@@ -194,7 +196,7 @@ final class MarqueeTitleView: NSView {
         defer { CATransaction.commit() }
         guard overflow > 0.5, room > 2 * Self.fadeWidth else {
             layer?.mask = nil
-            text.frame = CGRect(origin: CGPoint(x: ((room - textSize.width) / 2).rounded(), y: y), size: textSize)
+            text.frame = CGRect(origin: CGPoint(x: content?.isLeading == true ? 0 : ((room - textSize.width) / 2).rounded(), y: y), size: textSize)
             return
         }
         // Each edge fades while the title goes on past it: at first the end, at last the start.
@@ -243,7 +245,7 @@ final class MarqueeTitleView: NSView {
     }
 
     /// `string` drawn into a bitmap `scale` times as large as `size`.
-    static func image(of string: NSAttributedString, size: CGSize, scale: CGFloat) -> CGImage? {
+    static func image(of string: NSAttributedString, size: CGSize, scale: CGFloat, at place: CGPoint = .zero) -> CGImage? {
         let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
@@ -252,7 +254,7 @@ final class MarqueeTitleView: NSView {
         context.scaleBy(x: scale, y: scale)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        string.draw(at: .zero)
+        string.draw(at: place)
         NSGraphicsContext.restoreGraphicsState()
         return context.makeImage()
     }

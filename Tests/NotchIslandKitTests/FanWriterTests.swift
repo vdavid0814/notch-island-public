@@ -148,6 +148,24 @@ struct FanWriterTests {
         #expect(!keys.writes.contains { $0.key.hasSuffix("Tg") })
     }
 
+    /// A helper that crashed left its fans held: the next one gives them back as it starts, and only
+    /// that — no speed is written. Fans macOS turns are left alone.
+    @Test(arguments: [FakeFanKeys.Chip.m5, .m4]) func fansLeftHeldAreGivenBackAtTheStart(_ chip: FakeFanKeys.Chip) {
+        let keys = FakeFanKeys(chip)
+        keys.writer().giveBackLeftOvers()
+        #expect(keys.writes.isEmpty)
+        #expect(keys.writer().set([3000, 3100]) == nil)
+        keys.writes = []
+        let next = keys.writer()
+        next.giveBackLeftOvers()
+        #expect(keys.number("F0\(keys.mode)") != 1 && keys.number("F1\(keys.mode)") != 1 && keys.number("Ftst") != 1)
+        #expect(!next.isHolding && !keys.writes.isEmpty && !keys.writes.contains { $0.key.hasSuffix("Tg") })
+        // One that holds them itself keeps them.
+        #expect(next.set([3000, 3100]) == nil)
+        next.giveBackLeftOvers()
+        #expect(next.held == [3000, 3100] && keys.number("F0\(keys.mode)") == 1)
+    }
+
     @Test func anM4IsAskedToLetGoFirst() {
         let keys = FakeFanKeys(.m4)
         let writer = keys.writer()
@@ -224,8 +242,7 @@ struct FanInstallerTests {
     }
 
     @Test func theInstallPutsACopyOwnedByRootAndStartsItsJob() {
-        let script = FanInstaller.installScript(executable: "/Applications/My Apps/NotchIsland.app/Contents/MacOS/NotchIsland",
-                                                jobSource: "/tmp/job.plist")
+        let script = FanInstaller.installScript(executable: "/Applications/My Apps/NotchIsland.app/Contents/MacOS/NotchIsland")
         #expect(script.contains("/bin/cp -X '/Applications/My Apps/NotchIsland.app/Contents/MacOS/NotchIsland' '\(FanInstaller.tool).new'"))
         #expect(script.contains("/usr/sbin/chown root:wheel '\(FanInstaller.tool).new'"))
         #expect(script.contains("/bin/launchctl bootstrap system '\(FanInstaller.job)'"))

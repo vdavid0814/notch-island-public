@@ -304,19 +304,23 @@ private struct FanGraphPart: View {
 
     var body: some View {
         HistoryGraph(widget: widget, picture: picture, size: part.frame.size) { setHistory in
-            let now = fixedDate ?? .now
             let look = widget.chartLook(of: .tempGraph)
             let colors = FanHeatGraph.colors(look, model: model)
-            let history: (temperatures: [SensorSample], speeds: [SensorSample]) =
-                picture ? FanControlWidget.sampleHistory(now: now) : (model.thermals.temperatures, model.thermals.speeds)
             let stopped = !picture && model.fans.isManual ? String(localized: "Fan off") : String(localized: "Fan resting")
             let window = TimeInterval(FanControlWidget.seconds(widget))
             let range = look.range(own: FanHeatGraph.temperatureRange, gap: 5)
             let fans = picture || model.fans.fans.isEmpty ? FanControlWidget.sample : model.fans.fans
-            FanHeatGraph(temperatures: history.temperatures, speeds: history.speeds, now: now, window: window, range: range,
-                         heat: colors.heat, fan: colors.fan, fanMaximum: fans.map(\.maximum).max() ?? 5800, look: look,
-                         stopped: stopped, locale: locale, size: part.frame.size, textStyle: part.texts[.tempGraphText],
-                         setHistory: setHistory)
+            ReadWhileShown {
+                let now = fixedDate ?? .now
+                let history: (temperatures: [SensorSample], speeds: [SensorSample]) =
+                    picture ? FanControlWidget.sampleHistory(now: now) : (model.thermals.temperatures, model.thermals.speeds)
+                return (now: now, history: history)
+            } content: { read in
+                FanHeatGraph(temperatures: read.history.temperatures, speeds: read.history.speeds, now: read.now,
+                             window: window, range: range, heat: colors.heat, fan: colors.fan,
+                             fanMaximum: fans.map(\.maximum).max() ?? 5800, look: look, stopped: stopped, locale: locale,
+                             size: part.frame.size, textStyle: part.texts[.tempGraphText], setHistory: setHistory)
+            }
         }
     }
 }

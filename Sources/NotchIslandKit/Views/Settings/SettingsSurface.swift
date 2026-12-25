@@ -88,8 +88,7 @@ final class SettingsSurfaceAnchor: NSView {
         // from the start of it (`IslandSettingsView.pagesJoinShare`), stood beside the island
         // until they jumped into place (seen on video, Dec 14).
         guard let metrics = model.metrics else { return frame }
-        return CGRect(x: (metrics.notchRect.midX - frame.width / 2).rounded(), y: metrics.screenFrame.maxY - frame.height,
-                      width: frame.width, height: frame.height)
+        return SettingsWindow.frame(size: frame.size, metrics: metrics)
     }
 
     /// Settings' window over this view's place.
@@ -168,9 +167,6 @@ final class SettingsSurfaceView: NSView {
         sidebarHost.sizingOptions = []
         sidebarHost.safeAreaRegions = []
         sidebarHost.rootView = pagesRoot
-        if let id = model.studio.customizing, let presentation = customizePresentation {
-            customizeHost?.rootView = customizeRoot(id, presentation)
-        }
         pagesHost.addSubview(sidebarHost)
         pagesHost.addSubview(deck)
         pagesHost.addSubview(edgeScroller)
@@ -361,6 +357,11 @@ final class SettingsSurfaceView: NSView {
     /// Goes out; the pages come back.
     private func closeCustomize() {
         guard let presentation = customizePresentation else { return }
+        // What is still being typed is set as it goes (Done takes no keyboard from a field), so the widget
+        // goes back with it.
+        if let host = customizeHost, let editor = window?.firstResponder as? NSText, editor.isDescendant(of: host) {
+            window?.makeFirstResponder(nil)
+        }
         presentation.isShown = false
         pagesHost.isHidden = false
         NSAnimationContext.runAnimationGroup { context in
@@ -397,6 +398,9 @@ final class SettingsSurfaceView: NSView {
         self.placement = placement
         needsLayout = true
         sidebarHost.rootView = pagesRoot
+        if let id = model.studio.customizing, let presentation = customizePresentation {
+            customizeHost?.rootView = customizeRoot(id, presentation)
+        }
     }
 
     private var pagesRoot: AnyView {

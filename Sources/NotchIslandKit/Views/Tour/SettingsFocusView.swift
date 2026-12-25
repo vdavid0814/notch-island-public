@@ -206,6 +206,7 @@ final class SettingsFocusView: NSView {
         withObservationTracking {
             _ = model.tour.focus
             _ = SettingsPresence.shared.isShown
+            _ = SettingsPresence.shared.isAway
             // A hands-on step goes on once it is done on Settings itself; an Add step once its
             // widget is on the board, by its card's Add or dragged.
             if model.tour.focus?.isHandsOn == true || model.tour.focus?.widgetKind != nil {
@@ -226,8 +227,8 @@ final class SettingsFocusView: NSView {
                 guard let self else { return }
                 self.model.tourProgress()
                 // Settings closing ends the tour's focus (not its opening, which comes after the focus is set;
-                // nor a step on the island, which closes it).
-                let isSettings = SettingsPresence.shared.isShown
+                // nor a step on the island, which closes it; nor the session locking over it).
+                let isSettings = SettingsPresence.shared.isShown || SettingsPresence.shared.isAway
                 if self.wasSettings, !isSettings, self.model.tour.focus?.pane != nil { self.model.showTour(nil) }
                 self.wasSettings = isSettings
                 self.update()
@@ -238,7 +239,7 @@ final class SettingsFocusView: NSView {
 
     private func update() {
         // Settings' steps only (the welcome is over the screen).
-        let focus = SettingsPresence.shared.isShown ? model.tour.focus.flatMap { $0.pane != nil ? $0 : nil } : nil
+        let focus = SettingsPresence.shared.isShown || SettingsPresence.shared.isAway ? model.tour.focus.flatMap { $0.pane != nil ? $0 : nil } : nil
         guard focus != shown else { return }
         let before = shown
         shown = focus
@@ -484,10 +485,21 @@ final class SettingsFocusView: NSView {
     }
 
     private func followRing(_ focus: TourFocus) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        follow(focus, after: 0.25) { $0.place() }
+    }
+
+    /// The next look at where a step's part is. One at a time: every layout places afresh, and with
+    /// a look of its own each time, the looks at one step multiplied for as long as it was up.
+    private var nextLook: DispatchWorkItem?
+
+    private func follow(_ focus: TourFocus, after delay: TimeInterval, _ look: @escaping (SettingsFocusView) -> Void) {
+        nextLook?.cancel()
+        let next = DispatchWorkItem { [weak self] in
             guard let self, self.shown == focus, self.placed == focus else { return }
-            self.place()
+            look(self)
         }
+        nextLook = next
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: next)
     }
 
     /// A hands-on step: Settings dimmed round its part, clicks let through to it, its headline beside
@@ -547,10 +559,7 @@ final class SettingsFocusView: NSView {
             held = focus
             model.tourHeadlineShown(focus)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self, self.shown == focus, self.placed == focus else { return }
-            self.placeHandsOn(focus)
-        }
+        follow(focus, after: 0.3) { $0.placeHandsOn(focus) }
     }
 
     /// Where Shelf goes (`shelfLast`): from its symbol to the far end of the pages.

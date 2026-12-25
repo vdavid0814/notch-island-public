@@ -149,6 +149,8 @@ struct WidgetCustomizeView: View {
             // A change shows the widget as it is now.
             if editing.showsOriginal { editing.showsOriginal = false }
         }
+        // Now Playing with its song's words or without them: placed another way, at a size of its own.
+        .onChange(of: model.editedWidgets.board.widget(id)?.hasSongWords) { anchor() }
         // Another part picked: nothing inside it.
         .onChange(of: editing.selected) { editing.innerPart = nil }
         // Another widget: its own history, nothing picked, the versions closed, its before.

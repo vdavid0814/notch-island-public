@@ -96,7 +96,7 @@ private struct OwnDrag: ViewModifier {
                     case .ended(let operation):
                         model.shelf.isDraggingOut = false
                         if operation != .cancel, operation != .forbidden, model.preferences.shelfClearing == .afterDrag {
-                            model.shelf.remove(item.id)
+                            model.shelf.forget([item.id])
                         }
                     case .dataTransferCompleted: model.shelf.isDraggingOut = false
                     default: break

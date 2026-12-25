@@ -28,17 +28,15 @@ import Testing
         #expect(IslandResolver.resolve(inputs) == .expanded(.timer))
     }
 
-    /// Recording outranks the ongoing activities but not a notice; the pointer opens its card, the
-    /// panel only when asked for.
-    @Test func recordingShowsRoundTheNotchAndItsCardOnOpen() {
+    /// Recording outranks the ongoing activities but not a notice; the pointer opens the
+    /// panel, where it stands under the widgets.
+    @Test func recordingShowsRoundTheNotchAndThePanelOnOpen() {
         var inputs = IslandInputs(countdownActive: true, stopwatchActive: true, nowPlayingActive: true, recordingActive: true)
         #expect(IslandResolver.resolve(inputs) == .compact(.recording))
         inputs.banner = .power(.connected)
         #expect(IslandResolver.resolve(inputs) == .banner(.power(.connected)))
         inputs.wantsExpanded = true
         inputs.page = .shelf
-        #expect(IslandResolver.resolve(inputs) == .expanded(.recording))
-        inputs.wantsPanelWhileRecording = true
         #expect(IslandResolver.resolve(inputs) == .expanded(.shelf))
         // The card is no page of the picker, and a little larger than the pill.
         #expect(!ExpandedPage.allCases.contains(.recording) && !ExpandedPage.recording.isBoard)
@@ -243,6 +241,81 @@ import Testing
         #expect(frame.minY == to.minY - IslandLayout.stageMargin)
         #expect(frame.midX == Self.metrics.notchRect.midX)
     }
+
+    /// The canvas SwiftUI lays the island out on stays as large as the open panel's stage, and holds a larger one.
+    @Test func theCanvasHoldsEveryStageAndLiesOnAPixel() {
+        let panel = StageGeometry.restingFrame(for: .expanded(.home), layout: Self.layout, metrics: Self.metrics).size
+        let standing = StageGeometry.canvas(panel, covering: Self.metrics.notchSize)
+        #expect(standing.width >= panel.width && standing.height >= panel.height)
+        #expect(StageGeometry.canvas(standing, covering: panel) == standing)
+        let larger = StageGeometry.canvas(standing, covering: CGSize(width: 901, height: 700.5))
+        #expect(larger == CGSize(width: 902, height: 702))
+        for width in [156, 157, 612, 613] as [CGFloat] {
+            let frame = StageContentView.frame(of: standing, in: CGSize(width: width, height: 28))
+            #expect(frame.midX == width / 2 && frame.maxY == 28)
+            #expect((frame.minX * 2).truncatingRemainder(dividingBy: 1) == 0)
+        }
+    }
+
+    /// What is as large as Settings stays off the canvas: grown to it, it would stay so for every pill after.
+    @Test func whatIsAsLargeAsSettingsHasNoCanvas() {
+        func stands(_ presentation: IslandPresentation) -> Bool {
+            let frame = StageGeometry.restingFrame(for: presentation, layout: Self.layout, metrics: Self.metrics)
+            return StageGeometry.standsOnCanvas(frame.size, layout: Self.layout, metrics: Self.metrics)
+        }
+        for small in [.idle, .compact(.nowPlaying), .banner(.level(.volume)), .expanded(.home), .expanded(.shelf), .assistant(.gallery), .expanded(.camera)] as [IslandPresentation] {
+            #expect(stands(small), "\(small)")
+        }
+        for large in [.settings, .expanded(.appInfo), .expanded(.whatsNew), .expanded(.cameraFull)] as [IslandPresentation] {
+            #expect(!stands(large), "\(large)")
+        }
+    }
+
+    /// A page asked for while the panel is not shown is there as it opens, not faded in over the opening.
+    @Test @MainActor func aPageChosenBeforeThePanelOpensIsNotAnimated() {
+        let model = IslandModel()
+        model.show(.shelf)
+        #expect(model.layerSwitchedPage == .shelf)
+        model.apply(.expanded(.shelf), animation: nil)
+        model.show(.home)
+        #expect(model.layerSwitchedPage == nil)
+    }
+
+    /// The window's size changes and the hosted view keeps its own, in place against the top centre; without a canvas
+    /// it fills the window.
+    @Test @MainActor func aWindowThatGrowsLeavesTheHostedViewAsItIs() {
+        let stage = IslandStageView(frame: CGRect(x: 0, y: 0, width: 156, height: 28)), hosted = NSView()
+        stage.content.host(hosted)
+        #expect(hosted.frame == stage.bounds)
+        stage.content.canvas = CGSize(width: 600, height: 194)
+        #expect(hosted.frame == CGRect(x: -222, y: -166, width: 600, height: 194))
+        stage.setFrameSize(CGSize(width: 600, height: 194))
+        #expect(hosted.frame == stage.bounds)
+        stage.setFrameSize(CGSize(width: 1000, height: 700))
+        #expect(hosted.frame == stage.bounds)
+        stage.content.canvas = .zero
+        stage.setFrameSize(CGSize(width: 156, height: 28))
+        #expect(hosted.frame == stage.bounds)
+    }
+
+    /// What pauses in the kept panel is told with the presentation, and only when that changes something for it.
+    @Test @MainActor func thePanelIsHiddenWheneverTheIslandShowsAnythingElse() {
+        let model = IslandModel()
+        #expect(model.panelHiding.isHidden)
+        model.apply(.expanded(.home), animation: nil)
+        #expect(!model.panelHiding.isHidden)
+        model.apply(.banner(.level(.volume)), animation: nil)
+        #expect(model.panelHiding.isHidden)
+        let told = Told()
+        withObservationTracking { _ = model.panelHiding.isHidden } onChange: { MainActor.assumeIsolated { told.count += 1 } }
+        model.apply(.compact(.nowPlaying), animation: nil)
+        model.apply(.idle, animation: nil)
+        #expect(told.count == 0)
+        model.apply(.expanded(.shelf), animation: nil)
+        #expect(told.count == 1 && !model.panelHiding.isHidden)
+    }
+
+    private final class Told { var count = 0 }
 }
 
 // MARK: - Banners

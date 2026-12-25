@@ -101,6 +101,18 @@ nonisolated struct DiagnosticsEnvelope: Sendable, Codable, Equatable {
     var media: [DiagnosticsMediaFile]? = nil
     /// The report read in one place (`DiagnosticsVerdict`): the embed's first field.
     var verdict: DiagnosticsVerdict? = nil
+    /// The report itself is posted, in this thread ("" in a plain channel): only `media` is left.
+    var postedIn: String? = nil
+
+    /// What still has to go once the report is posted: the pictures that did not (nil: nothing).
+    func remainder(_ undelivered: [DiagnosticsMediaFile], postedIn thread: String?) -> DiagnosticsEnvelope? {
+        guard !undelivered.isEmpty else { return nil }
+        var left = self
+        left.media = undelivered
+        left.files = []
+        left.postedIn = thread ?? ""
+        return left
+    }
 
     /// Worth a line in the alerts channel.
     var isAlert: Bool { kind != .report || !findings.isEmpty }
@@ -177,6 +189,13 @@ nonisolated enum DiagnosticsUploader {
         /// The thread or channel is gone (deleted in Discord): "Unknown Channel", code 10003.
         var isUnknownChannel: Bool {
             if case .status(let code, let body) = self { return code == 404 || body.contains("10003") }
+            return false
+        }
+
+        /// The server will say the same however often it is asked (a channel that is gone, a request
+        /// it does not take), unlike a rate limit, a server in trouble or no connection.
+        var isRefusal: Bool {
+            if case .status(let code, _) = self { return (400..<500).contains(code) && code != 408 }
             return false
         }
     }

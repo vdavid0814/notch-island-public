@@ -124,17 +124,82 @@ import Testing
         #expect(IslandResolver.resolve(inputs) == .idle)
     }
 
-    @Test func droppedTextLinksAndPicturesBecomeFilesTheShelfDeletesWithThem() throws {
+    @Test func droppedTextLinksAndPicturesBecomeFilesTheShelfDeletesWithThem() async throws {
         let defaults = try #require(UserDefaults(suiteName: "ShelfMoreTests.\(UUID().uuidString)"))
         let shelf = ShelfStore(defaults: defaults)
-        #expect(shelf.add(.text("Meeting notes for Monday")) == 1)
-        #expect(shelf.add(.link(URL(string: "https://example.com/page")!)) == 1)
+        #expect(await shelf.add(.text("Meeting notes for Monday")).value == 1)
+        #expect(await shelf.add(.link(URL(string: "https://example.com/page")!)).value == 1)
         let made = shelf.items.map(\.url)
         #expect(made[0].pathExtension == "txt")
         #expect(try String(contentsOf: made[0], encoding: .utf8) == "Meeting notes for Monday")
         #expect(made[1].lastPathComponent == "example.com.webloc")
         shelf.clear()
         #expect(made.allSatisfy { !FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
+    }
+
+    /// Dragged out (Clear ▸ After Dragging Out): the entry goes, the file the shelf made stays for
+    /// what it was dropped on, which may read it later. Removed by hand, it goes with the entry.
+    @Test func aMadeFileDraggedOutOutlivesItsEntry() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "ShelfMoreTests.\(UUID().uuidString)"))
+        let shelf = ShelfStore(defaults: defaults)
+        #expect(await shelf.add(.text("Dragged out \(UUID().uuidString)")).value == 1)
+        #expect(await shelf.add(.text("Removed by hand \(UUID().uuidString)")).value == 1)
+        let made = shelf.items.map(\.url)
+        try #require(made.count == 2)
+        defer { made.forEach { try? FileManager.default.removeItem(at: $0) } }
+        // Two days on the shelf before: its last day begins with the drag.
+        let old = Date.now.addingTimeInterval(-172_800)
+        try FileManager.default.setAttributes([.creationDate: old, .modificationDate: old], ofItemAtPath: made[0].path(percentEncoded: false))
+        shelf.preview = shelf.items[0].id
+        shelf.forget([shelf.items[0].id])
+        #expect(shelf.items.map(\.url) == [made[1]] && shelf.preview == nil)
+        #expect(ShelfStore(defaults: defaults).items.count == 1, "kept so")
+        #expect(FileManager.default.fileExists(atPath: made[0].path(percentEncoded: false)))
+        let changed = try #require(FileManager.default.attributesOfItem(atPath: made[0].path(percentEncoded: false))[.modificationDate] as? Date)
+        #expect(Date.now.timeIntervalSince(changed) < 60)
+        shelf.remove(shelf.items[0].id)
+        #expect(!FileManager.default.fileExists(atPath: made[1].path(percentEncoded: false)))
+    }
+
+    @Test func madeFilesNoEntryPointsAtGoAfterADay() throws {
+        let folder = try folder(), other = try self.folder()
+        defer { [folder, other].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let now = Date.now
+        func file(_ name: String, hours: Double, in folder: URL) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try name.write(to: url, atomically: true, encoding: .utf8)
+            let date = now.addingTimeInterval(-hours * 3600)
+            try FileManager.default.setAttributes([.creationDate: date, .modificationDate: date], ofItemAtPath: url.path(percentEncoded: false))
+            return url
+        }
+        let left = try file("left.txt", hours: 30, in: folder), recent = try file("recent.txt", hours: 20, in: folder)
+        let kept = try file("kept.txt", hours: 30, in: folder), outside = try file("outside.txt", hours: 30, in: other)
+        // On the shelf under its old name: its bookmark still finds it.
+        let before = try file("before.txt", hours: 30, in: folder), renamed = folder.appendingPathComponent("renamed.txt")
+        let bookmark = try #require(ShelfFiles.bookmark(for: before))
+        try FileManager.default.moveItem(at: before, to: renamed)
+        let inside = folder.appendingPathComponent("folder")
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        let nested = try file("nested.txt", hours: 30, in: inside)
+        func entry(_ url: URL, _ bookmark: Data? = nil) -> (item: ShelfItem, bookmark: Data?) {
+            (ShelfItem(id: UUID(), url: url, addedAt: now, displayName: url.lastPathComponent), bookmark)
+        }
+        ShelfFiles.clearLeft(in: folder, besides: [entry(kept), entry(before, bookmark)], now: now)
+        #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+        for url in [recent, kept, renamed, nested, outside] {
+            #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)), "\(url.lastPathComponent)")
+        }
+    }
+
+    /// Move to … the folder they are in already: they stay, under their own names.
+    @Test func filesAlreadyInTheFolderStay() throws {
+        let from = try folder(), to = try folder()
+        defer { [from, to].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let there = to.appendingPathComponent("a.txt"), coming = from.appendingPathComponent("a.txt")
+        for url in [there, coming] { try "a".write(to: url, atomically: true, encoding: .utf8) }
+        let moved = ShelfTools.run(.move, on: [there, coming], destination: to)
+        #expect(moved.map(\.lastPathComponent) == ["a.txt", "a 2.txt"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: to.path(percentEncoded: false)).sorted() == ["a 2.txt", "a.txt"])
     }
 
     @Test func filesTheUserDroppedAreNeverDeleted() throws {

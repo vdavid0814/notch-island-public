@@ -156,6 +156,11 @@ struct ColorMixer: View {
             load(rgb)
             appeared = true
         }
+        // Changed elsewhere (the top bar's mixer stays while other buttons are picked, Automatic):
+        // the spectrum, the brightness and the code follow. Not the colour just mixed here.
+        .onChange(of: rgb) { _, new in
+            if !Self.shows(new, hue: hue, saturation: saturation, brightness: brightness) { load(new) }
+        }
         // What was mixed here is offered again next time.
         .onDisappear { if preset.map({ $0.wrappedValue == .custom }) ?? true { RecentColors.add(rgb) } }
     }
@@ -182,6 +187,12 @@ struct ColorMixer: View {
             if let preset { preset.wrappedValue = basic } else { rgb = color }
         }
         load(color)
+    }
+
+    /// Whether the spectrum and the brightness stand at `rgb`, to a hex code's step: read back from a grey or
+    /// from black, the hue and the saturation chosen would be gone.
+    static func shows(_ rgb: IslandTheme.RGB, hue: Double, saturation: Double, brightness: Double) -> Bool {
+        IslandTheme.RGB(NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1)).hex == rgb.hex
     }
 
     /// The spectrum's colour becomes the colour.

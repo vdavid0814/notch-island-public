@@ -22,6 +22,9 @@ final class MediaRemoteAdapterSource: MediaSource {
     /// adapter coalesces a burst into one line, so the app wakes and decodes artwork once per burst;
     /// short enough that a play/pause from the keyboard still feels immediate.
     static let debounceMilliseconds = 150
+    /// `--micros`: without it the moment a position was true comes cut to a whole second, and the clock ran up to a second ahead,
+    /// by as much as chance had it at each report (lyrics half a second early, Dec 24 2026).
+    static let streamOptions = ["--debounce=\(debounceMilliseconds)", "--micros"]
 
     private struct Child {
         let process: Process
@@ -114,18 +117,26 @@ final class MediaRemoteAdapterSource: MediaSource {
     /// not read commands, and a user tap is rare enough that a second resident process is not worth it.
     func send(_ command: MediaCommand) {
         guard isStarted else { return }
+        // A play waiting for a browser to wake is given up: whatever is asked for now comes after it,
+        // and a pause pressed meanwhile was undone by it 0.6 s later.
+        wakeTask?.cancel()
+        wakeTask = nil
         // Toggle becomes the explicit command for the state the user sees. A browser that paused a
         // while ago can drift from what MediaRemote last heard, and a toggle then "pauses" the
         // paused video: the play button did nothing.
         let command: MediaCommand = switch command {
-        case .togglePlayPause: (reportedPlaying ?? track.isPlaying ?? false) ? .pause : .play
+        case .togglePlayPause: isPlayingForToggle ? .pause : .play
         default: command
         }
         let arguments = Self.arguments(for: command)
         let baseline = track
         switch command {
         case .play, .pause: hold(playing: command == .play)
-        default: release()
+        default:
+            // What the player said against the last play or pause is true then: it says it once only,
+            // and dropped here the button stayed wrong, its next press sending what already was.
+            if let heldPlaying { takeHeld(heldPlaying) }
+            release()
         }
         if let current = track.snapshot {
             track.adopt(current.applying(command, at: .now))
@@ -137,8 +148,28 @@ final class MediaRemoteAdapterSource: MediaSource {
         if let kind = AdapterCommandCheck.Kind(command) {
             arm(AdapterCommandCheck(kind: kind, baseline: baseline, at: .now, commandID: id))
         } else {
+            // Nothing waits for the woken browser any more: the focus goes back now.
             disarm()
+            releaseWake()
         }
+    }
+
+    /// How soon after a play or pause another press takes it back, whether the player has answered or
+    /// not. Its answer comes after `debounceMilliseconds` at the earliest: until then the second of two
+    /// quick presses sent the first one's command again. Later than this, an unanswered play is asked for again.
+    static let quickPress: TimeInterval = 0.6
+
+    private var isPlayingForToggle: Bool {
+        if let commandedPlaying, commandedPlaying.until.timeIntervalSinceNow > Self.commandSettle - Self.quickPress {
+            return commandedPlaying.playing
+        }
+        // With no stream (it is starting again) nothing is reported: the last known state, our own commands in it.
+        guard isListening else { return track.isPlaying ?? false }
+        return reportedPlaying ?? track.isPlaying ?? false
+    }
+
+    private var isListening: Bool {
+        if case .running = phase { true } else { false }
     }
 
     nonisolated static func arguments(for command: MediaCommand) -> [String] {
@@ -168,7 +199,7 @@ final class MediaRemoteAdapterSource: MediaSource {
             commands[id] = process
             return id
         } catch {
-            Log.media.error("adapter command failed to launch: \(error.localizedDescription, privacy: .public)")
+            Log.media.error("adapter command failed to launch: \(Log.code(error), privacy: .public)")
             return nil
         }
     }
@@ -189,8 +220,15 @@ final class MediaRemoteAdapterSource: MediaSource {
         check = new
         checkTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(new.patience), tolerance: .milliseconds(100))
-            guard !Task.isCancelled else { return }
-            self?.followUp()
+            guard !Task.isCancelled, let self else { return }
+            // Nobody listened (the stream is starting again): no answer says nothing, and a next sent
+            // another way skipped two songs.
+            guard self.isListening else {
+                self.disarm()
+                self.releaseWake()
+                return
+            }
+            self.followUp()
         }
     }
 
@@ -291,8 +329,7 @@ final class MediaRemoteAdapterSource: MediaSource {
         process.executableURL = AdapterInstallation.perlURL
         process.arguments = ["-e", Self.watchdog, "--", AdapterInstallation.perlURL.path] + [
             installation.scriptURL.path, installation.frameworkURL.path, "stream",
-            "--debounce=\(Self.debounceMilliseconds)",
-        ]
+        ] + Self.streamOptions
         let lifeline = Pipe()
         process.standardInput = lifeline
         // Background QoS: the adapter only relays what changed; it never needs a performance core.
@@ -382,13 +419,17 @@ final class MediaRemoteAdapterSource: MediaSource {
             self.commandedPlaying = nil
             guard let held = self.heldPlaying else { return }
             self.heldPlaying = nil
-            var update = AdapterUpdate()
-            update.isDiff = true
-            update.playing = .value(held)
-            self.track.apply(update, receivedAt: .now)
-            self.reportedPlaying = held
+            self.takeHeld(held)
             self.onEvent?(.nowPlaying(self.track.snapshot))
         }
+    }
+
+    private func takeHeld(_ held: Bool) {
+        var update = AdapterUpdate()
+        update.isDiff = true
+        update.playing = .value(held)
+        track.apply(update, receivedAt: .now)
+        reportedPlaying = held
     }
 
     private func release() {

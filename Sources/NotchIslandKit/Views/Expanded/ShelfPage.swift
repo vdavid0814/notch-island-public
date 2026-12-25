@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Files dropped on the notch, waiting to be dragged somewhere else. The pointer over a file lights
 /// it; a double click opens it; ⌘-click picks files (⇧-click a run of them) to drag out or act on
-/// together. The menu has Quick Look, Copy, AirDrop and the quick actions (`ShelfTool`).
+/// together. The menu has Quick Look, Copy, AirDrop, Combine PDFs and Move To Folder (`ShelfMenu`).
 ///
 /// The row does not scroll under two fingers (they turn the panel's page, as everywhere on it) and
 /// not at all while every file fits: once it is fuller than the panel, a small scroller rides on the
@@ -18,7 +18,8 @@ struct ShelfPage: View {
     let thumbnails: ThumbnailCache
 
     @Environment(AppModel.self) private var model
-    @Environment(\.isIslandPanelHidden) private var isPanelHidden
+    @Environment(\.panelHiding) private var panelHiding
+    private var isPanelHidden: Bool { panelHiding?.isHidden == true }
     @State private var keyTap = ShelfKeyTap()
     @State private var selection: Set<ShelfItem.ID> = []
     /// Where a ⇧-click's run starts.
@@ -54,6 +55,8 @@ struct ShelfPage: View {
             }
             .onChange(of: isPanelHidden) { _, hidden in
                 guard hidden else { return }
+                // Picked, then left for another page: not still picked when next here, unseen until then.
+                if model.island.page != .shelf { (selection, anchor) = ([], nil) }
                 // Closed with a preview open: it goes once the island has closed, so the closing
                 // island does not change size on the way.
                 Task { @MainActor in
@@ -120,8 +123,10 @@ struct ShelfPage: View {
                         updateHovered()
                     }
                     .draggable(containerItemID: item.id)
-                    .onTapGesture(count: 2) { model.shelf.open(item) }
+                    // Beside the click, not before it: a click waited for a second one that might come, and
+                    // its preview came late enough to be clicked again — which opened the file.
                     .onTapGesture { pick(item, in: items) }
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { model.shelf.open(item) })
                     .islandMenu { ShelfMenu.items(ids: menuIDs(for: item, in: model.shelf.items), model: model) }
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
@@ -140,7 +145,7 @@ struct ShelfPage: View {
                 model.shelf.isDraggingOut = false
                 let dragged = session.draggedItemIDs(for: ShelfItem.ID.self)
                 if operation != .cancel, operation != .forbidden, model.preferences.shelfClearing == .afterDrag {
-                    model.shelf.remove(Set(dragged))
+                    model.shelf.forget(Set(dragged))
                     selection.subtract(dragged)
                 }
             case .dataTransferCompleted:

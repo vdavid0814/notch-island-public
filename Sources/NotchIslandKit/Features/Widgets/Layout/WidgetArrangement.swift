@@ -232,6 +232,7 @@ nonisolated extension IslandWidget {
         var widget = self
         widget.frame = frame
         guard frame.size != self.frame.size else { return widget }
+        if widget.hasSongWords != hasSongWords { return landedWithOrWithoutSongWords(on: frame) }
         if !isLegacy, isUnarranged {
             // As it comes at the size it leaves: arranged at another one, it is that again once it is back.
             for id in buttonLooks.keys { widget.buttonLooks[id] = buttonLook(of: id) }

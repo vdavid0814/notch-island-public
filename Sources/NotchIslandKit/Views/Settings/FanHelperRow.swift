@@ -121,7 +121,7 @@ struct FanHelperRow: View {
                     .font(.caption.weight(.medium))
                 Text("1. Under Allow in the Background, switch NotchIsland on.")
                 Text("2. Come back and turn the Fan Control widget's dial.")
-                Text("The fans go back to macOS by themselves when NotchIsland quits, and when the chip reaches 95 °C.")
+                Text("The fans go back to macOS by themselves when NotchIsland quits, and when the chip stays at \(Int(HeatGuard.limit)) °C. You can set them again once it is under \(Int(HeatGuard.cooled)) °C.")
             }
             .font(.caption)
             .foregroundStyle(SettingsPalette.secondary)

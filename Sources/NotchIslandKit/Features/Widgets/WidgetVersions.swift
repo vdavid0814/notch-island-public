@@ -36,10 +36,12 @@ nonisolated struct WidgetVersion: Sendable, Codable, Hashable, Identifiable {
     private(set) var versions: [WidgetVersion]
 
     @ObservationIgnored private let defaults: UserDefaults
+    /// Those this version of the app cannot read, written back as they were.
+    @ObservationIgnored private let unread: [JSONValue]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        versions = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([WidgetVersion].self, from: $0) } ?? []
+        (versions, unread) = defaults.savedList(of: WidgetVersion.self, forKey: Self.key)
     }
 
     /// The versions of `kind`, newest first.
@@ -53,7 +55,7 @@ nonisolated struct WidgetVersion: Sendable, Codable, Hashable, Identifiable {
             guard version.name.hasPrefix("Version ") else { return nil }
             return Int(version.name.dropFirst("Version ".count))
         }
-        return "Version \((numbers.max() ?? 0) + 1)"
+        return "Version \(numbers.nextFree)"
     }
 
     @discardableResult
@@ -87,8 +89,5 @@ nonisolated struct WidgetVersion: Sendable, Codable, Hashable, Identifiable {
         persist()
     }
 
-    private func persist() {
-        guard let data = try? JSONEncoder().encode(versions) else { return }
-        defaults.set(data, forKey: Self.key)
-    }
+    private func persist() { defaults.saveList(versions, unread: unread, forKey: Self.key) }
 }

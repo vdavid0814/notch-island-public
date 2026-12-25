@@ -61,6 +61,10 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     /// The shelf shows a file's preview under its files (Space on one): the panel is taller by
     /// `shelfPreviewGap` + `shelfPreviewHeight` on the shelf page.
     var shelfPreview = false
+    /// What a coding agent asks, under the notch (`AgentCardMetrics`): as high as it is long.
+    var agentCardHeight: CGFloat = 0
+    /// What is going on under the open panel's widgets, a row each (`LiveStrip`).
+    var liveRows = 0
     /// The MacBook screen's own factor (`DisplayProfile`): 1 on the reference Mac and on any
     /// screen that is not a known MacBook panel.
     var display: CGFloat = 1
@@ -104,6 +108,17 @@ nonisolated struct IslandLayout: Sendable, Equatable {
         return CGSize(width: min(width, limit.width),
                       // The header band stays exactly the notch height.
                       height: notch.height + min(page, limit.height - notch.height))
+    }
+
+    /// The strip's line, the gap under it (over it is the page's own bottom inset), and the room round the rows in their tile;
+    /// under the tile it is as under the widgets.
+    static let liveLine: CGFloat = 1
+    static let liveGap: CGFloat = 7
+    static let liveInset: CGFloat = 3
+    var liveRowHeight: CGFloat { max(34, (40 * factor).rounded()) }
+    /// How much taller the panel is for what is going on; its widgets stay as they are.
+    var liveStripHeight: CGFloat {
+        liveRows == 0 ? 0 : Self.liveLine + Self.liveGap + 2 * Self.liveInset + CGFloat(liveRows) * liveRowHeight + Self.boardBottomInset
     }
 
     /// Between the shelf's buttons and the preview under them (the page's spacing).
@@ -352,6 +367,8 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     static let recordingCardMinimumWidth: CGFloat = 320
     /// The update card: its title, ✕ and Update on one row (wider than its two-line pill).
     static let updateCardMinimumWidth: CGFloat = 380
+    /// An event's notice and a call's card, one like the other (`MeetingRow`): its title, ✕ and Join on one row.
+    static let meetingWidth: CGFloat = 420
 
     /// Width of each ear beside the notch in compact and banner: as narrow as the
     /// glyph allows — the compact shoulder (6), the glyph's outer inset (4), the
@@ -363,13 +380,15 @@ nonisolated struct IslandLayout: Sendable, Equatable {
         switch p {
         case .idle:
             return notch
-        case .compact(.recording):
+        case .compact(.recording), .compact(.meeting):
             return CGSize(width: notch.width + 2 * recordingEar, height: notch.height)
         case .compact(.update):
             return CGSize(width: notch.width + 2 * updateEar, height: notch.height)
         case .compact(.nowPlaying):
             // The cover and the bars keep their size: wider, they move out with the ears' ends.
             return CGSize(width: notch.width + 2 * (ear * nowPlayingWidth).rounded(), height: notch.height)
+        case .compact(.lyrics):
+            return lyricsSize
         case .compact:
             // Never taller than the notch: a taller pill reads as a window stuck to the screen.
             return CGSize(width: notch.width + 2 * ear, height: notch.height)
@@ -399,6 +418,13 @@ nonisolated struct IslandLayout: Sendable, Equatable {
             let widest = screen == .zero ? CGFloat.greatestFiniteMagnitude : screen.width - 2 * Self.settingsSideMargin
             return CGSize(width: min((pill.width + 2 * trackTitleWidening).rounded(), widest),
                           height: notch.height + trackTitleRow)
+        case .banner(.meeting), .expanded(.meeting):
+            return CGSize(width: max(notch.width + 2 * recordingEar, Self.meetingWidth),
+                          height: notch.height + Self.recordingCardDetailHeight)
+        case .banner(.agentRequest), .expanded(.agent):
+            return CGSize(width: max(notch.width + 2 * recordingEar, AgentCardMetrics.width), height: notch.height + agentCardHeight)
+        case .banner(.agentNotice):
+            return CGSize(width: max(notch.width + 2 * recordingEar, Self.meetingWidth), height: notch.height + Self.recordingCardDetailHeight)
         case .banner(.levelPill):
             // Pill height; the trailing ear holds a small slider, so both ears are that wide.
             return CGSize(width: notch.width + 2 * Self.levelPillEar, height: notch.height)
@@ -435,9 +461,10 @@ nonisolated struct IslandLayout: Sendable, Equatable {
                           height: (notch.height + Self.whatsNewAround + ReleaseNotes.cardsHeight(rows: whatsNewRows)).rounded())
         case .expanded(.shelf) where shelfPreview:
             let panel = panelSize
-            return CGSize(width: panel.width, height: panel.height + Self.shelfPreviewGap + shelfPreviewHeight)
+            return CGSize(width: panel.width, height: panel.height + Self.shelfPreviewGap + shelfPreviewHeight + liveStripHeight)
         case .expanded:
-            return panelSize
+            let panel = panelSize
+            return CGSize(width: panel.width, height: panel.height + liveStripHeight)
         case .settings:
             // On a known MacBook (`DisplayProfile`) Settings takes the share of the screen it takes
             // on the reference Mac (1180 × 740 of 1280 × 832): the same size on the screen, with
@@ -509,13 +536,14 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     func bottomRadius(for p: IslandPresentation) -> CGFloat {
         switch p {
         case .idle: min(8, notch.height / 2)
+        case .compact(.lyrics): (min(notch.height, lyricsRow) * 0.7).rounded()
         case .compact, .banner(.levelPill): notch.height / 2
         // A little rounder than macOS's volume card under it.
         case .banner(.levelCovering): Self.coveringBottomRadius
         case .banner(.airPods) where Self.coversAirPodsCard: SystemVolumeCard.Kind.airPods.radius
         // Round as the pill's ends, scaled with its title.
         case .banner(.trackTitle): (min(notch.height, trackTitleRow) * 0.7).rounded()
-        case .banner, .expanded(.recording), .expanded(.update): 24
+        case .banner, .expanded(.recording), .expanded(.update), .expanded(.meeting), .expanded(.agent): 24
         // The widgets' corners (`WidgetMetrics.cornerRadius`) and the page's inset under them, so
         // the board's bottom corners are concentric with the panel's and as round as every widget's.
         case .expanded, .assistant, .settings: 28 * factor
@@ -526,6 +554,8 @@ nonisolated struct IslandLayout: Sendable, Equatable {
     func shoulderRadius(for p: IslandPresentation) -> CGFloat {
         switch p {
         case .idle: 0
+        // As with a new track's title, which it changes with in place.
+        case .compact(.lyrics): 8
         case .compact, .banner(.levelPill): 6
         case .banner(.levelCovering): Self.coveringShoulder
         case .banner(.airPods) where Self.coversAirPodsCard: Self.coveringShoulder

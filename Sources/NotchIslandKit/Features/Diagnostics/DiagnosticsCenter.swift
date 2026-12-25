@@ -253,6 +253,14 @@ import Observation
         }
         let first = Self.firstReport(history: history, newCrash: DiagnosticsProbes.crashCount(since: crashesSince) > 0)
         reschedule(firstDelay: first.delay, firstReason: first.reason)
+        // A bug report that could not go the last time was promised to go by itself, also with the
+        // automatic reports off.
+        if pending > 0, destinations.isConfigured {
+            Task(priority: .background) { [weak self] in
+                try? await Task.sleep(for: Self.urgentLaunchDelay, tolerance: .seconds(10))
+                await self?.sendWaiting()
+            }
+        }
     }
 
     /// The first report of this launch: soon after a crash, an unclean exit or an update, else
@@ -436,10 +444,9 @@ import Observation
         }
     }
 
-    /// The system reports a delivered report carried (listed in its section) go.
+    /// The system reports a delivered report carried go.
     nonisolated static func markSystemReportsSent(_ report: DiagnosticsReport) {
-        let names = report.sections.first { $0.title == DiagnosticsSystemReports.title }?.entries.map(\.key) ?? []
-        DiagnosticsSystemReports.markSent(names)
+        DiagnosticsSystemReports.markSent(DiagnosticsSystemReports.carried(by: report))
     }
 
     /// For About: fresh numbers for the energy and version lines.
@@ -460,6 +467,13 @@ import Observation
             Log.app.notice("diagnostics: sent \(Int(Date().timeIntervalSince(lastSent)), privacy: .public) s ago, not again")
             return true
         }
+        guard mayGo(reason) else { return false }
+        if reason == .manual {
+            // Collecting takes seconds before anything is sent: shown from the press on, or it was
+            // pressed again and two reports went.
+            guard state != .sending else { return false }
+            state = .sending
+        }
         // By hand: the newest version and reference, not an hour-old answer.
         await references.refresh(force: reason == .manual)
         let lastFull = defaults.object(forKey: Self.lastFullKey) as? Date ?? .distantPast
@@ -469,6 +483,9 @@ import Observation
         // bring none): 1 hour of it left five hours of errors unseen.
         let report = await makeReport(logHours: Self.reportLogHours, crashesSince: crashesSince, light: light,
                                       logSince: Self.logStart(for: reason, lastFull: lastFull), reason: reason)
+        // Collecting takes seconds: turned off meanwhile, it does not go (`withTelemetry` would start
+        // what was just stopped).
+        guard mayGo(reason) else { return false }
         if !light { defaults.set(Date(), forKey: Self.lastFullKey) }
         let crashes = report.attachments.count(where: \.isCrashReport)
         let kind: DiagnosticsEnvelope.Kind = crashes > 0 ? .crash : reason == .anomaly ? .anomaly : .report
@@ -478,10 +495,14 @@ import Observation
             remember(sent.verdict)
             defaults.set(Date(), forKey: Self.crashesSeenKey)
             Self.markSystemReportsSent(report)
+            await sendWaiting()
         }
         liveTrigger = []
         return delivered
     }
+
+    /// Whether a report may go: an automatic one only while the user allows them, one by hand always.
+    private func mayGo(_ reason: DiagnosticsReason) -> Bool { isEnabled || reason == .manual }
 
     /// A bug report or feature request, with a diagnostics report attached if the user allowed it.
     func sendFeedback(_ feedback: DiagnosticsFeedback, attachDiagnostics: Bool,
@@ -501,13 +522,13 @@ import Observation
         var envelope = envelope(kind: kind, reason: nil, report: report, feedback: feedback)
         if !media.isEmpty { envelope.media = media }
         // To both: Sentry's user feedback (with the report's files) and the developer's Discord.
-        let toSentry = await withTelemetry { $0.feedback(feedback, envelope: envelope, sender: self.sender) }
+        let toSentry = await withTelemetry { await $0.feedback(feedback, envelope: envelope, sender: self.sender) }
         let toDiscord = destinations.isConfigured ? await deliver(envelope) : false
         let delivered = toSentry || toDiscord
-        if toSentry, !toDiscord {
-            DiagnosticsMedia.discard(envelope.media ?? [])
-            markSent()
-        }
+        // Sentry's feedback has no pictures: with Discord not reached they wait in the outbox, in
+        // their report (`deliver`). A build without Discord keeps them there for one that has it.
+        if !destinations.isConfigured, !(toSentry && media.isEmpty) { save(envelope) }
+        if toSentry, !toDiscord { markSent() }
         if delivered, attachDiagnostics { remember(envelope.verdict) }
         return delivered
     }
@@ -517,6 +538,9 @@ import Observation
         guard let verdict else { return }
         defaults.set(verdict.remembered, forKey: DiagnosticsVerdict.rememberedKey)
     }
+
+    /// The bug report or feature request being filled in (About).
+    let feedbackForm = FeedbackForm()
 
     /// The report a bug report or request carries, started as the form opens
     /// (`prepareFeedback`): its day of log takes ~12 s to read (measured), which the user then
@@ -533,7 +557,14 @@ import Observation
             guard let self else { return DiagnosticsReport() }
             return await self.collectFeedbackReport(kind)
         }
-        preparedFeedback = (kind, Date(), task)
+        let started = Date()
+        preparedFeedback = (kind, started, task)
+        // The form can stay open for days: a report too old for it (`feedbackReport`) is not kept with it.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.preparedLifetime), tolerance: .seconds(60))
+            guard let self, self.preparedFeedback?.started == started else { return }
+            self.discardPreparedFeedback()
+        }
     }
 
     /// The form was closed without sending.
@@ -624,6 +655,12 @@ import Observation
             + "Quick diagnosis:\n\(diagnosis)\n\n"
     }
 
+    /// What the server answered, or the error's number (a connection's own description has the
+    /// webhook's address in it).
+    nonisolated private static func logged(_ error: any Error) -> String {
+        (error as? DiagnosticsUploader.Failure)?.description ?? Log.code(error)
+    }
+
     nonisolated static func isOffline(_ error: any Error) -> Bool {
         let offline: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed,
                                            .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .timedOut]
@@ -655,7 +692,8 @@ import Observation
         startTelemetry()
         let result = await body(telemetry)
         await telemetry.flush()
-        telemetry.stop()
+        // Turned on while it went: it keeps running.
+        if !isEnabled { telemetry.stop() }
         return result
     }
 
@@ -675,8 +713,7 @@ import Observation
         state = .sending
         await flushOutbox()
         do {
-            try await route(envelope)
-            DiagnosticsMedia.discard(envelope.media ?? [])
+            if let left = try await route(envelope) { save(left) }
             Log.app.notice("diagnostics sent: \(envelope.kind.rawValue, privacy: .public)")
             markSent()
             return true
@@ -685,7 +722,7 @@ import Observation
             if Self.isOffline(error) {
                 Log.app.notice("diagnostics waiting (offline): \(error.localizedDescription, privacy: .public)")
             } else {
-                Log.app.error("diagnostics failed: \(String(describing: error), privacy: .public)")
+                Log.app.error("diagnostics failed: \(Self.logged(error), privacy: .public)")
             }
             save(envelope)
             state = .failed("\(error.localizedDescription). It will be sent again later.")
@@ -694,23 +731,28 @@ import Observation
     }
 
     /// Reports into the install's own forum post; bugs and requests into their forums with a pointer
-    /// in the install's post; a line in the alerts channel for anything that needs a look.
-    private func route(_ envelope: DiagnosticsEnvelope) async throws {
+    /// in the install's post; a line in the alerts channel for anything that needs a look. Returns
+    /// what is left to send: the pictures that did not go under the posted report.
+    private func route(_ envelope: DiagnosticsEnvelope) async throws -> DiagnosticsEnvelope? {
         let destinations = destinations
         guard destinations.users != nil else {
-            guard let fallback = destinations.fallback else { return }
-            _ = try await DiagnosticsUploader.post(DiagnosticsUploader.payload(for: envelope), files: envelope.files, to: fallback)
-            await postMedia(envelope.media, to: fallback, threadID: nil)
-            return
+            guard let fallback = destinations.fallback else { throw DiagnosticsUploader.Failure.status(0, "no address") }
+            if envelope.postedIn == nil {
+                _ = try await DiagnosticsUploader.post(DiagnosticsUploader.payload(for: envelope), files: envelope.files, to: fallback)
+            }
+            return await postMedia(of: envelope, to: fallback, threadID: nil)
         }
         let detail: DiagnosticsUploader.Posted
         let forum = envelope.kind == .bug ? destinations.bugs : envelope.kind == .feature ? destinations.features : nil
-        if let forum {
+        var left: DiagnosticsEnvelope?
+        if let thread = envelope.postedIn {
+            return await postMedia(of: envelope, to: forum ?? destinations.users!, threadID: thread.isEmpty ? nil : thread)
+        } else if let forum {
             var payload = DiagnosticsUploader.payload(for: envelope)
             payload["thread_name"] = DiagnosticsUploader.feedbackThreadName(envelope)
             if let tag = envelope.kind == .bug ? destinations.bugTag : destinations.featureTag { payload["applied_tags"] = [tag] }
             detail = try await DiagnosticsUploader.post(payload, files: envelope.files, to: forum)
-            await postMedia(envelope.media, to: forum, threadID: detail.channelID)
+            left = await postMedia(of: envelope, to: forum, threadID: detail.channelID)
             let link = destinations.link(channel: detail.channelID, message: detail.id)
             _ = try? await postToUserThread(DiagnosticsUploader.pointerPayload(for: envelope, link: link), files: [])
         } else {
@@ -720,27 +762,41 @@ import Observation
             let link = destinations.link(channel: detail.channelID, message: detail.id)
             _ = try? await DiagnosticsUploader.post(DiagnosticsUploader.alertPayload(for: envelope, link: link), to: alerts)
         }
+        return left
     }
 
-    /// The screenshots and videos, one message each, under the report. The report itself is already
-    /// posted: a video that fails is retried (a rate limit waited out) rather than the whole report
-    /// sent again, and one that still fails is left out.
-    private func postMedia(_ media: [DiagnosticsMediaFile]?, to webhook: URL, threadID: String?) async {
-        guard let media, !media.isEmpty else { return }
+    /// The screenshots and videos, one message each, under the report; each prepared copy is deleted
+    /// once it is there. The report itself is already posted: a video that fails is retried (a rate
+    /// limit waited out) rather than the whole report sent again. Returns what is left to send: the
+    /// ones that still failed.
+    private func postMedia(of envelope: DiagnosticsEnvelope, to webhook: URL, threadID: String?) async -> DiagnosticsEnvelope? {
+        // A copy that is gone (its folder was cleaned) can never go.
+        let media = (envelope.media ?? []).filter { FileManager.default.fileExists(atPath: $0.path) }
+        var undelivered: [DiagnosticsMediaFile] = []
         for (index, file) in media.enumerated() {
-            for attempt in 0..<3 {
+            var isDelivered = false
+            for attempt in 0..<3 where !isDelivered {
                 do {
                     try await DiagnosticsUploader.postMedia(file, index: index, of: media.count, to: webhook, threadID: threadID)
-                    break
+                    isDelivered = true
                 } catch DiagnosticsUploader.Failure.rateLimited(let after) {
                     try? await Task.sleep(for: .seconds(min(after, 30)))
                 } catch {
-                    Log.app.error("diagnostics media \(index + 1) failed (attempt \(attempt + 1)): \(String(describing: error), privacy: .public)")
+                    Log.app.error("diagnostics media \(index + 1) failed (attempt \(attempt + 1)): \(Self.logged(error), privacy: .public)")
+                    if (error as? DiagnosticsUploader.Failure)?.isRefusal == true {
+                        refused.insert(envelope.id)
+                        break
+                    }
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
+            if isDelivered { DiagnosticsMedia.discard([file]) } else { undelivered.append(file) }
         }
+        return envelope.remainder(undelivered, postedIn: threadID)
     }
+
+    /// Deliveries the server refused: tried again after the next launch, not with every report.
+    @ObservationIgnored private var refused: Set<UUID> = []
 
     /// The same findings in a plain report alert once a day at most (reports go every hour and a
     /// lasting finding, a second copy on disk, would post the same alert each time). Crashes,
@@ -805,13 +861,28 @@ import Observation
         try? data.write(to: outbox.appendingPathComponent("\(stamp)-\(envelope.id.uuidString).json"), options: .atomic)
         // The oldest go first once the outbox is full.
         let files = Self.outboxFiles(outbox)
-        for file in files.dropLast(Self.outboxLimit) {
-            if let data = try? Data(contentsOf: file), let old = try? JSONDecoder().decode(DiagnosticsEnvelope.self, from: data) {
-                DiagnosticsMedia.discard(old.media ?? [])
+        if files.count > Self.outboxLimit {
+            let waiting = files.map { file in
+                (file: file, hasMedia: (try? JSONDecoder().decode(DiagnosticsEnvelope.self, from: Data(contentsOf: file)))?.media?.isEmpty == false)
             }
-            try? FileManager.default.removeItem(at: file)
+            for file in Self.overflow(waiting, limit: Self.outboxLimit) { try? FileManager.default.removeItem(at: file) }
         }
-        pending = min(files.count, Self.outboxLimit)
+        pending = Self.outboxFiles(outbox).count
+    }
+
+    /// The deliveries a full outbox (oldest first) lets go of: the oldest, but none with pictures
+    /// or videos that did not go anywhere yet.
+    nonisolated static func overflow(_ waiting: [(file: URL, hasMedia: Bool)], limit: Int) -> [URL] {
+        waiting.filter { !$0.hasMedia }.map(\.file).dropLast(limit)
+    }
+
+    /// What waits in the outbox, without a new bug report to carry it: a while after launch, and
+    /// after an automatic report that went (the connection is there).
+    private func sendWaiting() async {
+        guard pending > 0, destinations.isConfigured, !isSending else { return }
+        isSending = true
+        defer { isSending = false }
+        await flushOutbox()
     }
 
     private func flushOutbox() async {
@@ -822,12 +893,19 @@ import Observation
                 try? FileManager.default.removeItem(at: file)
                 continue
             }
+            guard !refused.contains(envelope.id) else { continue }
             do {
-                try await route(envelope)
-                DiagnosticsMedia.discard(envelope.media ?? [])
-                try? FileManager.default.removeItem(at: file)
+                if let left = try await route(envelope) {
+                    save(left)
+                } else {
+                    try? FileManager.default.removeItem(at: file)
+                }
             } catch {
-                break
+                // Only this one is refused: it stays, and the ones after it go. Offline, a rate
+                // limit or a server in trouble would meet all of them.
+                guard (error as? DiagnosticsUploader.Failure)?.isRefusal == true else { break }
+                Log.app.error("diagnostics refused: \(Self.logged(error), privacy: .public)")
+                refused.insert(envelope.id)
             }
         }
         pending = Self.outboxFiles(outbox).count
@@ -880,7 +958,12 @@ import Observation
             report.sections.insert(contentsOf: extra, at: min(6, report.sections.count))
         }
         report.metrics = metrics
-        return report
+        return await Self.anonymous(report)
+    }
+
+    /// Off the main thread: a day's log is over a megabyte to look through.
+    @concurrent nonisolated private static func anonymous(_ report: DiagnosticsReport) async -> DiagnosticsReport {
+        DiagnosticsPrivacy.current().redacted(report)
     }
 
     static let batteryJudgedAfter: TimeInterval = 30 * 60
@@ -1016,7 +1099,7 @@ import Observation
                                            lifetime: DiagnosticsCache.spotlightLifetime) { await DiagnosticsProbes.spotlight() }
         report.sections += spotlight.sections
         report.metrics = spotlight.metrics
-        report.sections += await cache.report("hardware", key: DiagnosticsCache.hardwareKey()) {
+        report.sections += await cache.report("hardware", key: DiagnosticsCache.hardwareKey() + "; unnamed") {
             DiagnosticsReport(sections: [DiagnosticsProbes.hardware()])
         }.sections
         let apps = await cache.report("apps", key: DiagnosticsCache.appsKey()) {
@@ -1117,8 +1200,14 @@ import Observation
         return merged
     }
 
+    @ObservationIgnored private var isPreviewing = false
+
     /// The report as it would be sent, in a folder of its own, opened for the user to read.
     func preview() async {
+        // Pressed again while it is collected: one is on its way.
+        guard !isPreviewing else { return }
+        isPreviewing = true
+        defer { isPreviewing = false }
         state = .sending
         await references.refresh()
         let report = await makeReport(logHours: Self.reportLogHours, crashesSince: Date().addingTimeInterval(-7 * 86400))

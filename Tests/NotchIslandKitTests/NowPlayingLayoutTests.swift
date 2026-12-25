@@ -32,7 +32,7 @@ import Testing
     }
 
     nonisolated static let songs = SharedTitlesTests.songs + [
-        Song(title: "Hírek, Game Awards és GTA VI | APUTEST Podcast - S06E11", artist: "APUTEST Gaming"),
+        Song(title: "Hírek, Film Díjak és ABC VI | PÉLDATÁR Podcast - S02E04", artist: "PÉLDATÁR Gaming"),
         Song(title: "Hotel California - 2013 Remaster", artist: "Eagles"), Song(title: "Birds", artist: ""),
         Song(title: "Rain Sounds for Sleeping, Studying and Relaxation (10 Hours, Dark Screen, No Ads in the Middle)", artist: "Relaxing White Noise"),
     ]
@@ -44,7 +44,7 @@ import Testing
         for size in sizes {
             for scale in scales {
                 let isExtreme = song.title == songs[0].title || song.title.hasPrefix("Hírek")
-                for options in isExtreme ? WidgetLayoutTests.options(.nowPlaying) : [IslandWidgetKind.nowPlaying.defaultOptions] {
+                for options in isExtreme ? WidgetLayoutTests.options(.nowPlaying).map({ $0.subtracting([.lyrics]) }) : [IslandWidgetKind.nowPlaying.defaultOptions] {
                     try check(shown(song, widget(size.width, size.height, options: options), scale))
                 }
             }

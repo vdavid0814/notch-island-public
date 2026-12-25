@@ -40,13 +40,19 @@ enum DiagnosticsAppState {
         return section
     }
 
+    /// A screen without its name, which is the user's own for an iPad or a TV: its maker and model.
+    private static func kind(of screen: NSScreen) -> String {
+        let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+        return CGDisplayIsBuiltin(id) != 0 ? "built-in" : "external \(CGDisplayVendorNumber(id))/\(CGDisplayModelNumber(id))"
+    }
+
     private static func screens() -> DiagnosticsReport.Section {
         var section = DiagnosticsReport.Section("Screens")
         for (index, screen) in NSScreen.screens.enumerated() {
             let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
             let left = screen.auxiliaryTopLeftArea.map { String(format: "%.0f", $0.width) } ?? "—"
             let right = screen.auxiliaryTopRightArea.map { String(format: "%.0f", $0.width) } ?? "—"
-            section.add("\(index) \(screen.localizedName)",
+            section.add("\(index) \(kind(of: screen))",
                         "id \(id), \(DiagnosticsFormat.rect(screen.frame)) @\(screen.backingScaleFactor)x, safe-area top \(screen.safeAreaInsets.top), aux widths \(left) | \(right)\(screen == NSScreen.main ? ", main" : "")")
         }
         if NSScreen.screens.isEmpty { section.add("Screens", "none") }
@@ -68,7 +74,8 @@ enum DiagnosticsAppState {
         section.add("Media status", String(describing: model.media.status))
         section.add("Media player", model.media.item?.bundleIdentifier ?? "none")
         if let item = model.media.item {
-            section.add("Now playing", "\(item.title) — \(item.artist) — \(item.album)\(item.duration.map { " (\(DiagnosticsFormat.duration($0)))" } ?? "")")
+            // What it has, not what it is: the song is the user's.
+            section.add("Now playing", "artist \(!item.artist.isEmpty), album \(!item.album.isEmpty), cover \(item.artworkData != nil), \(item.duration.map { DiagnosticsFormat.duration($0) } ?? "no length")")
         }
         section.add("Media playing / active", "\(model.media.isPlaying) / \(model.media.isActive)")
         section.add("Key interception", String(describing: model.levels.interception))
@@ -88,7 +95,7 @@ enum DiagnosticsAppState {
         section.add("Siri query / category", "\"\(model.assistant.query)\" / \(model.assistant.category.map { String(describing: $0) } ?? "root")")
         section.add("Siri hits (apps / files / selection)", "\(model.assistant.apps.count) / \(model.assistant.files.count) / \(model.assistant.selection)")
         section.add("Widgets", model.widgets.board.widgets.map { String(describing: $0.kind) }.joined(separator: ", "))
-        section.add("Bluetooth outputs now", model.airPods.connectedOutputs.sorted().joined(separator: ", "))
+        section.add("Bluetooth outputs now", model.airPods.connectedOutputs.map(AirPodsInfo.kind).sorted().joined(separator: ", "))
         section.add("AirPods events", model.airPods.recent.isEmpty ? "none since launch" : model.airPods.recent.joined(separator: "\n"))
         section.add("AirPods noise control", model.listeningModes.diagnosticsSummary)
         if !model.listeningModes.recent.isEmpty {
@@ -167,7 +174,7 @@ enum DiagnosticsAppState {
             let name = "\(index) \(type(of: window))\(window.title.isEmpty ? "" : " “\(window.title)”")"
             section.add(name, "\(DiagnosticsFormat.rect(window.frame)), level \(window.level.rawValue), visible \(window.isVisible), "
                         + "on screen \(window.occlusionState.contains(.visible)), alpha \(window.alphaValue), "
-                        + "ignores mouse \(window.ignoresMouseEvents), key \(window.isKeyWindow), screen \(window.screen?.localizedName ?? "—")")
+                        + "ignores mouse \(window.ignoresMouseEvents), key \(window.isKeyWindow), screen \(window.screen.map(kind) ?? "—")")
         }
         return section
     }

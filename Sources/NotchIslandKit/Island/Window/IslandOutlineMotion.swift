@@ -343,7 +343,7 @@ import SwiftUI
 final class IslandStageView: NSView {
     var onResize: (() -> Void)?
     /// What the outline mask cuts: the hosting view.
-    let content = NSView()
+    let content = StageContentView()
     private let restLine = RestLineStrip()
 
     override init(frame: NSRect) {
@@ -398,6 +398,40 @@ final class IslandStageView: NSView {
                 }
             }
         }
+    }
+}
+
+/// Holds the hosting view on its canvas: as large as the window at least, and at the window's top
+/// centre, where the island is. A canvas larger than the window reaches past its edges, where nothing
+/// is drawn; the window then grows and shrinks round the island without SwiftUI noticing. Filling the
+/// window, the hosting view laid the whole island out again, twice, at each of its sizes (AppKit's own
+/// layout in `setFrame`, then ours: ~20 ms as the panel opened and ~30 after it closed, measured).
+final class StageContentView: NSView {
+    private weak var hosted: NSView?
+    /// The size kept whatever the window's is; zero: the window's own.
+    var canvas: CGSize = .zero {
+        didSet { if canvas != oldValue { place() } }
+    }
+
+    func host(_ view: NSView) {
+        hosted = view
+        view.autoresizingMask = []
+        addSubview(view)
+        place()
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) { place() }
+
+    private func place() {
+        guard let hosted else { return }
+        let frame = Self.frame(of: canvas, in: bounds.size)
+        if hosted.frame != frame { hosted.frame = frame }
+    }
+
+    /// The canvas in a window of `size`: top edge on top edge, centre on centre.
+    nonisolated static func frame(of canvas: CGSize, in size: CGSize) -> CGRect {
+        let own = CGSize(width: max(canvas.width, size.width), height: max(canvas.height, size.height))
+        return CGRect(x: (size.width - own.width) / 2, y: size.height - own.height, width: own.width, height: own.height)
     }
 }
 

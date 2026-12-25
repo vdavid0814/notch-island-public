@@ -5,7 +5,7 @@ nonisolated extension IslandWidgetKind {
     /// between where a widget is arranged differently — a row, a square, wide, tall.
     func gallerySizes(on grid: BoardGrid) -> [GridSize] {
         let own = grid.defaultSize(for: self)
-        let steps = [(1, 1), (2, 1), (4, 1), (2, 2), (4, 2), (4, 3), (6, 3)].map { GridSize(width: $0.0, height: $0.1) }
+        let steps = ([(1, 1), (2, 1), (4, 1), (2, 2), (4, 2), (4, 3), (6, 3)] + (self == .lyrics ? [(3, 2), (2, 3)] : [])).map { GridSize(width: $0.0, height: $0.1) }
         // (One a cell longer than its own size, or shorter, shows nothing new.)
         let others = ([grid.minimum(for: self)] + steps).filter { size in
             grid.fits(size, self) && !(size.height == own.height && abs(size.width - own.width) <= 1)

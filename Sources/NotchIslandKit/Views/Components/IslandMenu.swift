@@ -270,6 +270,7 @@ final class IslandMenuPanel: NSPanel {
     /// Each row's top, from the menu's top.
     private let tops: [CGFloat]
     private var link: CADisplayLink?
+    private var lastPlace: CGPoint?
 
     var highlighted: Int? { state.highlighted }
 
@@ -346,8 +347,12 @@ final class IslandMenuPanel: NSPanel {
         link = nil
     }
 
+    /// Only as it moves: a row the keys chose stays under a pointer at rest.
     @objc private func followPointer() {
-        let row = row(atScreenPoint: NSEvent.mouseLocation)
+        let place = NSEvent.mouseLocation
+        guard place != lastPlace else { return }
+        lastPlace = place
+        let row = row(atScreenPoint: place)
         if row != state.highlighted { state.highlighted = row }
     }
 

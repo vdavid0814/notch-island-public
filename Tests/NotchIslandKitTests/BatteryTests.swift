@@ -342,6 +342,27 @@ private let t0: UInt32 = 1_790_000_000
         center.stop()
     }
 
+    /// The monitor tells of a change before it publishes it: the details are read with the new state.
+    @Test func aPowerChangeReadsTheDetailsWithTheNewState() async throws {
+        let states = Mutex<[PowerState]>([])
+        let center = BatteryCenter(recorder: BatteryRecorder(url: nil), appEnergy: AppEnergyRecorder(url: nil), detailsPause: 0) { power in
+            states.withLock { $0.append(power) }
+            return BatteryDetails.demo(power: power)
+        }
+        var state = reading(80, plugged: true)
+        let power = PowerMonitor(readState: { state })
+        center.start(power: power, activity: SystemActivity())
+        power.refresh()
+        center.acquire(.details)
+        state = reading(80, minutes: 300)
+        power.refresh()
+        for _ in 0..<100 where states.withLock({ $0.count }) < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        // Two reads side by side: in either order.
+        #expect(states.withLock { $0.count } == 2 && states.withLock { $0.contains(reading(80, minutes: 300)) })
+        center.release(.details)
+        center.stop()
+    }
+
     @Test func theDemoIsNeverWrittenAndGivesTheRealHistoryBack() async throws {
         let url = temporaryHistory()
         let recorder = BatteryRecorder(url: url)
@@ -637,6 +658,26 @@ private let t0: UInt32 = 1_790_000_000
         #expect(reads == 3, "read again after a day")
     }
 
+    /// A Mac whose System Information has no figure is not asked at every reading of the details.
+    @Test func aFigureNotGivenIsAskedForAgainAnHourLater() throws {
+        let defaults = try #require(UserDefaults(suiteName: "SystemBatteryHealthTests-\(UUID().uuidString)"))
+        var reads = 0
+        var figure: Int?
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        func read(at date: Date) -> Int? {
+            SystemBatteryHealth.maximumCapacity(cycleCount: 58, defaults: defaults, now: date) {
+                reads += 1
+                return figure
+            }
+        }
+        #expect(read(at: start) == nil && read(at: start.addingTimeInterval(5)) == nil && read(at: start.addingTimeInterval(3000)) == nil)
+        #expect(reads == 1)
+        figure = 97
+        #expect(read(at: start.addingTimeInterval(3700)) == 97 && read(at: start.addingTimeInterval(3705)) == 97)
+        #expect(reads == 2)
+        #expect(!AppSettingsStore.isSetting(SystemBatteryHealth.failedKey))
+    }
+
     @Test func unknownEstimatesAreNil() {
         #expect(BatteryDetails.estimate(65535) == nil)
         #expect(BatteryDetails.estimate(0) == nil)
@@ -691,6 +732,24 @@ private let t0: UInt32 = 1_790_000_000
         #expect(days.prefix(6).allSatisfy { !$0.hasData && $0.used == 0 })
         // Today: from midnight to noon, the displays off from 10 to 11.
         #expect(days[7].screenIdle == 3600 && days[7].screenActive == 11 * 3600)
+    }
+
+    /// Plugged in and held at a limit: neither charging nor used, whatever the level drops.
+    @Test func aDropOnTheChargerIsNotUse() {
+        let utc = calendar()
+        let today = utc.date(from: DateComponents(year: 2026, month: 9, day: 30))!
+        func record(_ hours: Double, _ level: Int, pluggedIn: Bool) -> BatteryRecord {
+            var state = state(level)
+            state.isPluggedIn = pluggedIn
+            return BatteryRecord(date: today.addingTimeInterval(hours * 3600), state: state, kind: .sample)
+        }
+        let records = [
+            record(8, 80, pluggedIn: true), record(9, 78, pluggedIn: true),
+            // Unplugged and plugged in again: used between them.
+            record(10, 77, pluggedIn: false), record(11, 70, pluggedIn: false), record(12, 69, pluggedIn: true),
+        ]
+        let days = BatteryUsage.days(records: records, now: today.addingTimeInterval(13 * 3600), calendar: utc)
+        #expect(days.last?.used == 9)
     }
 
     @Test func aDayComparesWithTheOthers() {

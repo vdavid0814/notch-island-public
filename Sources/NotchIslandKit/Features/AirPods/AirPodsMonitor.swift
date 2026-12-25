@@ -5,7 +5,15 @@ import os
 
 /// What the AirPods banner shows: the name, which picture, and each battery the system reports
 /// (nil when it does not: one-piece headphones have only `single`).
-nonisolated struct AirPodsInfo: Sendable, Equatable {
+nonisolated struct AirPodsInfo: Sendable, Equatable, CustomStringConvertible {
+    /// For the log and the user flow (a banner is written there with what it shows): without the
+    /// name, which is usually the user's own.
+    var description: String {
+        let batteries = [("L", left), ("R", right), ("case", chargingCase), ("", single)]
+            .compactMap { part, percent in percent.map { "\(part) \($0)%" } }
+        return (["\(model)"] + batteries + (listeningMode.map { ["\($0)"] } ?? [])).joined(separator: " ")
+    }
+
     var name: String
     var model: Model
     var left: Int?
@@ -35,6 +43,9 @@ nonisolated struct AirPodsInfo: Sendable, Equatable {
             } else { self = .headphones }
         }
     }
+
+    /// Which headphones `name` are, for the log and the reports: the name itself is usually the user's own.
+    static func kind(of name: String) -> String { "\(Model(name: name, productID: nil))" }
 
     /// The whole set, for the banner's leading ear.
     var symbol: String {
@@ -142,6 +153,8 @@ nonisolated enum AirPodsListeningMode: UInt8, Sendable, Equatable, CaseIterable 
         if recent.count > 30 { recent.removeFirst(recent.count - 30) }
     }
     private var pending: Task<Void, Never>?
+    /// The output `pending` is for.
+    private var pendingName: String?
 
     func start() {
         guard listener == nil else { return }
@@ -189,13 +202,20 @@ nonisolated enum AirPodsListeningMode: UInt8, Sendable, Equatable, CaseIterable 
         let arrived = current.subtracting(known)
         known = current
         onOutputsChanged?(current)
+        // Gone again before their card came up: it does not come.
+        if let pendingName, !current.contains(pendingName) {
+            pending?.cancel()
+            pending = nil
+            self.pendingName = nil
+        }
         guard let name = arrived.first else { return }
         let mode = systemCard()
         // What was already at the top of the screen: anything new there is macOS's own card (only
         // looked for when the island does not cover it).
         let before: Set<CGWindowID> = mode == .cover ? [] : Set(TopEdgeOverlays.current().keys)
-        note("connected: \(name) (outputs: \(current.sorted().joined(separator: ", ")); card mode: \(mode))")
+        note("connected: \(AirPodsInfo.kind(of: name)) (outputs: \(current.count); card mode: \(mode))")
         pending?.cancel()
+        pendingName = name
         pending = Task { [weak self] in
             if mode == .cover {
                 // At once, to come up over macOS's card as it appears; the batteries the profile
@@ -206,7 +226,7 @@ nonisolated enum AirPodsListeningMode: UInt8, Sendable, Equatable, CaseIterable 
                     self?.remember(info)
                     self?.onConnect?(info)
                 } else {
-                    self?.note("no headphone info yet for \(name)")
+                    self?.note("no headphone info yet for \(AirPodsInfo.kind(of: name))")
                 }
                 try? await Task.sleep(for: Self.settleDelay)
                 guard !Task.isCancelled, let fresh = await Self.readInfo(named: name), !Task.isCancelled else { return }
@@ -220,7 +240,7 @@ nonisolated enum AirPodsListeningMode: UInt8, Sendable, Equatable, CaseIterable 
             guard !Task.isCancelled, let self else { return }
             // Only headphones the profile knows as such (a Bluetooth speaker also has a name).
             guard let info, info.hasBattery || info.model != .headphones else {
-                self.note("not shown: \(name) is not headphones the profile knows")
+                self.note("not shown: \(AirPodsInfo.kind(of: name)), not headphones the profile knows")
                 return
             }
             // Never both at once: while macOS's own AirPods card is up, ours waits for it to go

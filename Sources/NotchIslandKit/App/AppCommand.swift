@@ -4,7 +4,7 @@ import Foundation
 /// the island is checked without waiting for a charger, a timer or a track change.
 /// What the notch shows in a picture of a live activity (`demo/picture?activity=`).
 nonisolated enum PictureActivity: String, Sendable, CaseIterable {
-    case idle, nowPlaying, airPods, volumeBanner, volumePill, power
+    case idle, nowPlaying, airPods, volumeBanner, volumePill, power, meeting, agent
 }
 
 nonisolated enum DemoCommand: Sendable, Equatable {
@@ -60,6 +60,18 @@ nonisolated enum DemoCommand: Sendable, Equatable {
     case airPods
     /// What plays left out of the island, the music going on (`demo/quiet?on=1|0`).
     case quiet(Bool)
+    /// A made-up event about to start (`demo/meeting?in=5&title=…&service=zoom|googleMeet|teams|webex|faceTime|none`):
+    /// `in` minutes from now; nil: the calendar's own events again (`on=0`).
+    case meeting(MeetingDemo?)
+    /// Made-up words for the made-up song (`demo/lyrics?state=timed|plain|instrumental|missing|searching|unreachable&at=30&notch=0`);
+    /// nil: the player's again (`on=0`).
+    case lyrics(LyricsDemo?)
+    /// The notch as on the Lock Screen, without locking (`demo/lockscreen?show=song,timer,charge&open=1`), with a made-up song;
+    /// nil: gone again (`on=0`).
+    case lockScreen(LockScreenDemo?)
+    /// Made-up coding agents (`demo/agent?state=working|several|command|edit|long|tool|question|plan|queue|done|failed|needs`);
+    /// nil: gone again (`on=0`). What is pressed on them goes nowhere.
+    case agent(AgentDemo?)
     /// The notice a monitor plugged in brings (`demo/displays`), with the screens connected now.
     case displays
     /// A demo track of this title starts playing, as a new track does (`demo/track?title=…`).
@@ -166,6 +178,15 @@ nonisolated enum AppCommand: Sendable, Equatable {
     case showAppInfo
     case demo(DemoCommand)
 
+    /// For testing and measuring (`demo/…`, `tour/…`, `diagnostics/…`): a URL with one of these is
+    /// ignored but on the developer's Mac (`ni2.diagnostics.reference`) and in debug builds.
+    var isDeveloperOnly: Bool {
+        switch self {
+        case .demo, .swipeSettings, .tour, .sendDiagnostics, .sendPeriodicDiagnostics, .publishBaseline: true
+        default: false
+        }
+    }
+
     static let scheme = "notchisland"
     /// `timer` without `minutes`.
     static let defaultTimerMinutes: Double = 5
@@ -188,6 +209,7 @@ nonisolated enum AppCommand: Sendable, Equatable {
     ///     demo/media|charging|unplug|low|timerdone|drop|shelf|shelfpreview[?index=]|pageswipe[?dir=next|back&short=1]|reset
     ///     demo/volume[?level=0…1]   demo/brightness[?level=0…1]
     ///     demo/hover[?inside=1|0]   demo/state   demo/surface?style=smoked|black|fade   demo/airpods
+    ///     demo/meeting[?in=minutes&title=…&service=zoom|…|none&on=0]
     ///     demo/freeze[?t=seconds]   demo/anchortarget[?on=0]   demo/picture?style=…&size=…|on=0
     ///     anchor/front   anchor/release
     static func parse(_ url: URL) -> AppCommand? {
@@ -294,6 +316,18 @@ nonisolated enum AppCommand: Sendable, Equatable {
         case "demo/segments": return .demo(.segments)
         case "demo/airpods": return .demo(.airPods)
         case "demo/displays": return .demo(.displays)
+        case "demo/meeting":
+            guard query["on"] != "0" else { return .demo(.meeting(nil)) }
+            return MeetingDemo(query).map { .demo(.meeting($0)) }
+        case "demo/agent":
+            guard query["on"] != "0" else { return .demo(.agent(nil)) }
+            return AgentDemo(rawValue: query["state"] ?? "command").map { .demo(.agent($0)) }
+        case "demo/lyrics":
+            guard query["on"] != "0" else { return .demo(.lyrics(nil)) }
+            return LyricsDemo(query).map { .demo(.lyrics($0)) }
+        case "demo/lockscreen":
+            guard query["on"] != "0" else { return .demo(.lockScreen(nil)) }
+            return LockScreenDemo(query).map { .demo(.lockScreen($0)) }
         case "demo/track": return .demo(.track(query["title"].flatMap { $0.isEmpty ? nil : $0 } ?? "Island Lights"))
         case "demo/lastplayed": return .demo(.lastPlayed(query["on"] != "0"))
         case "demo/quiet": return .demo(.quiet(query["on"] != "0"))

@@ -7,7 +7,8 @@ import SwiftUI
 /// Written with the `whats-new` skill at each release. Kept open until Done (or a click elsewhere).
 struct WhatsNewPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.isIslandPanelHidden) private var isPanelHidden
+    @Environment(\.panelHiding) private var panelHiding
+    private var isPanelHidden: Bool { panelHiding?.isHidden == true }
     /// From Settings the cards come in as How NotchIsland Works's do (`AppInfoMenu`).
     @State private var contentIn = true
     @State private var swipe = AssistantSwipe()

@@ -11,7 +11,8 @@ struct CompactView: View {
         let layout = model.layout
         let split = NotchSplit(
             layout: layout,
-            presentation: .compact(activity),
+            // (The pill's glyphs stay in their places over a line of the song.)
+            presentation: .compact(activity == .lyrics ? .nowPlaying : activity),
             outerInset: Metrics.Compact.inset,
             clearance: Metrics.Compact.notchClearance
         )
@@ -20,6 +21,8 @@ struct CompactView: View {
         switch activity {
         case .nowPlaying:
             NowPlayingCompact(split: split, height: layout.notch.height, glyphSide: glyphSide)
+        case .lyrics:
+            LyricsCompact(split: split, glyphSide: glyphSide)
         case .timer:
             TimerCompact(mode: .countdown, split: split, height: layout.notch.height, glyphSide: glyphSide)
         case .stopwatch:
@@ -28,6 +31,10 @@ struct CompactView: View {
             RecordingCompact(split: split, height: layout.notch.height, glyphSide: glyphSide)
         case .update:
             UpdateCompact(split: split, height: layout.notch.height, glyphSide: glyphSide)
+        case .meeting:
+            MeetingCompact(split: split, height: layout.notch.height, glyphSide: glyphSide)
+        case .agentWaiting, .agentWorking:
+            AgentCompact(isWaiting: activity == .agentWaiting, split: split, height: layout.notch.height, glyphSide: glyphSide)
         case .shelf:
             ShelfCompact(split: split, height: layout.notch.height, glyphSide: glyphSide)
         }

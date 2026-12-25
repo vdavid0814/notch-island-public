@@ -4,6 +4,8 @@
 (the noise floor), and prints how far apart they are. BEFORE=<route> is run (settled) first.
 Needs the backdrop (./backdrop) running. Images go to $OUT (default: /tmp/ni-frames)."""
 import subprocess, sys, time, os
+# The demo, tour and diagnostics links work only on a Mac marked as the reference (as publish-baseline.sh does).
+subprocess.run(["defaults", "write", "com.davidvarga.notchisland", "ni2.diagnostics.reference", "-bool", "true"])
 APP = os.environ.get("NI_APP", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../build/NotchIsland.app"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get("OUT", "/tmp/ni-frames"); os.makedirs(OUT, exist_ok=True)

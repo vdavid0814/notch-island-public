@@ -55,10 +55,12 @@ nonisolated struct NotchStyle: Sendable, Codable, Equatable, Identifiable {
     private(set) var styles: [NotchStyle]
 
     @ObservationIgnored private let defaults: UserDefaults
+    /// The styles this version cannot read, written back as they were.
+    @ObservationIgnored private let unread: [JSONValue]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        styles = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([NotchStyle].self, from: $0) } ?? []
+        (styles, unread) = defaults.savedList(of: NotchStyle.self, forKey: Self.key)
     }
 
     /// Newest first.
@@ -70,7 +72,7 @@ nonisolated struct NotchStyle: Sendable, Codable, Equatable, Identifiable {
             guard style.name.hasPrefix("Style ") else { return nil }
             return Int(style.name.dropFirst("Style ".count))
         }
-        return "Style \((numbers.max() ?? 0) + 1)"
+        return "Style \(numbers.nextFree)"
     }
 
     /// `style` kept, under the next name unless it has one of its own.
@@ -105,8 +107,5 @@ nonisolated struct NotchStyle: Sendable, Codable, Equatable, Identifiable {
         persist()
     }
 
-    private func persist() {
-        guard let data = try? JSONEncoder().encode(styles) else { return }
-        defaults.set(data, forKey: Self.key)
-    }
+    private func persist() { defaults.saveList(styles, unread: unread, forKey: Self.key) }
 }

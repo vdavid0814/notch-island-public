@@ -10,6 +10,8 @@ nonisolated struct VolumeSnapshot: Sendable, Equatable {
     var canSetVolume: Bool
     /// `kAudioDevicePropertyMute` settable: gates swallowing the mute key.
     var canSetMute: Bool
+    /// The output's own name (the cards over macOS's volume card show it).
+    var deviceName: String?
 
     static let noDevice = VolumeSnapshot(value: 0, isMuted: false, canSetVolume: false, canSetMute: false)
 
@@ -66,6 +68,8 @@ actor VolumeService {
 
     private var onUpdate: UpdateHandler?
     private var device = AudioObjectID(kAudioObjectUnknown)
+    /// Asked of the HAL as the output changes (or is renamed), not at every change of its volume.
+    private var deviceName: String?
     /// Listener blocks can only be removed with the identical block object, so they are kept with
     /// the address they were added for.
     private var systemListener: AudioObjectPropertyListenerBlock?
@@ -187,6 +191,7 @@ actor VolumeService {
         unbind()
         device = newDevice
         guard newDevice != kAudioObjectUnknown else { return }
+        deviceName = DiagnosticsEnvironment.deviceName(newDevice)
         // Channel scalars only matter (and only cost wakeups) when there is no virtual main volume.
         let volumeAddresses = HAL.has(newDevice, HAL.virtualMainVolumeAddress)
             ? [HAL.virtualMainVolumeAddress]
@@ -203,6 +208,20 @@ actor VolumeService {
                 Log.levels.error("volume listener failed (\(status)) on device \(newDevice)")
             }
         }
+        var address = HAL.nameAddress
+        let renamed: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.assumeIsolated { $0.nameChanged() }
+        }
+        if AudioObjectAddPropertyListenerBlock(newDevice, &address, queue, renamed) == noErr {
+            deviceListeners.append((address, renamed))
+        }
+    }
+
+    private func nameChanged() {
+        guard HAL.isAlive(device) else { return }
+        deviceName = DiagnosticsEnvironment.deviceName(device)
+        lastPublished = read()
+        onUpdate?(lastPublished, .silent)
     }
 
     private func unbind() {
@@ -215,11 +234,13 @@ actor VolumeService {
         }
         deviceListeners.removeAll()
         device = AudioObjectID(kAudioObjectUnknown)
+        deviceName = nil
     }
 
     private func read() -> VolumeSnapshot {
         guard device != kAudioObjectUnknown, HAL.isAlive(device) else { return .noDevice }
         var snapshot = VolumeSnapshot.noDevice
+        snapshot.deviceName = deviceName
         if HAL.has(device, HAL.virtualMainVolumeAddress) {
             snapshot.value = Double(HAL.float32(device, HAL.virtualMainVolumeAddress) ?? 0)
             snapshot.canSetVolume = HAL.isSettable(device, HAL.virtualMainVolumeAddress)
@@ -272,6 +293,11 @@ nonisolated enum HAL {
     static let muteAddress = AudioObjectPropertyAddress(
         mSelector: kAudioDevicePropertyMute,
         mScope: kAudioDevicePropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain)
+
+    static let nameAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioObjectPropertyName,
+        mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain)
 
     /// Fallback for devices without a virtual main volume: the left/right channel scalars.

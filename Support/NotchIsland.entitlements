@@ -12,5 +12,14 @@
 	<!-- The Camera widget's live picture (needed once the hardened runtime is on). -->
 	<key>com.apple.security.device.camera</key>
 	<true/>
+	<!-- Coming events: the notice before one, the Up Next widget, Spotlight. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<!-- Spotlight's People & Calendar: contacts found by name. -->
+	<key>com.apple.security.personal-information.addressbook</key>
+	<true/>
+	<!-- The photos Siri finds for Spotlight, shown in the island. -->
+	<key>com.apple.security.personal-information.photos-library</key>
+	<true/>
 </dict>
 </plist>

@@ -111,6 +111,26 @@ import Testing
         #expect(defaults.string(forKey: SettingsTour.restoreKey) == nil)
     }
 
+    /// The oldest of as many as are kept, opened: what is set now takes the place of none it needs.
+    @Test func openingTheOldestKeepsItUntilItIsOpened() throws {
+        let defaults = defaults()
+        let store = AppSettingsStore(defaults: defaults), start = Date(timeIntervalSince1970: 1_000_000)
+        for index in 0..<AppSettingsStore.limit {
+            defaults.set("style \(index)", forKey: "ni2.glassStyle")
+            store.save(now: start.addingTimeInterval(Double(index)))
+        }
+        defaults.set("now", forKey: "ni2.glassStyle")
+        let oldest = try #require(store.newestFirst.last)
+        store.openAtNextLaunch(oldest)
+        #expect(store.saved.contains(oldest) && store.saved.contains(where: { $0.isAutomatic }))
+        AppSettingsStore.applyPending(defaults: defaults)
+        #expect(defaults.string(forKey: "ni2.glassStyle") == "style 0")
+        // Opened, it is the oldest again: the next save lets it go.
+        let reopened = AppSettingsStore(defaults: defaults)
+        reopened.save()
+        #expect(reopened.saved.count == AppSettingsStore.limit && !reopened.saved.contains(oldest))
+    }
+
     /// What was set before is kept, in the place of the last one kept so.
     @Test func openingKeepsWhatWasSetToComeBackTo() throws {
         let defaults = defaults()

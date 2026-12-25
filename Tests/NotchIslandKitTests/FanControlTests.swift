@@ -67,6 +67,18 @@ import Testing
         #expect(!center.isManual && center.heldFraction == nil)
     }
 
+    /// The graphs' past: read while Fan Control is on a board and somebody at the Mac.
+    @Test func theHistoryRestsAndEnds() {
+        let thermals = ThermalMonitor()
+        thermals.setSuspended(true)
+        thermals.keepHistory()
+        #expect(!thermals.isReadingHistory && thermals.keepsHistory)
+        thermals.setSuspended(false)
+        #expect(thermals.isReadingHistory)
+        thermals.stopHistory()
+        #expect(!thermals.isReadingHistory && !thermals.keepsHistory)
+    }
+
     /// The graph reaches back ten seconds to ten minutes (ten its own), and the history keeps ten.
     @Test func theGraphReachesBackAsSet() {
         #expect(ThermalMonitor.window == 600)

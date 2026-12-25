@@ -21,7 +21,13 @@ nonisolated struct NowPlayingLayout {
     /// Which way it is laid out; what Customize placed is taken along between two sizes laid out the same way.
     private enum Arrangement: Int { case row, column, card, corner, bar, stack }
 
-    static func layout(_ widget: IslandWidget, _ room: WidgetRoom) -> WidgetLayout { NowPlayingLayout(widget, room).layout }
+    static func layout(_ widget: IslandWidget, _ room: WidgetRoom) -> WidgetLayout {
+        // (The song's words stand beside all of this, `NowPlayingWordsLayout.swift`: nothing here knows of them.)
+        widget.hasSongWords ? withSongWords(widget, room) : player(widget, room)
+    }
+
+    /// Everything but the words.
+    static func player(_ widget: IslandWidget, _ room: WidgetRoom) -> WidgetLayout { NowPlayingLayout(widget, room).layout }
 
     private let widget: IslandWidget
     private let room: WidgetRoom

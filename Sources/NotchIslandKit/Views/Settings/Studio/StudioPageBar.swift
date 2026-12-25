@@ -110,6 +110,8 @@ struct StudioPageBar: View {
                     .tourAnchor(.newPage)
                     .popover(isPresented: $isAdding, arrowEdge: .bottom) {
                         NewPageEditor(hidden: hidden, isFull: isFull) { title, symbol in
+                            // Once: Return or a second click while the popover goes made another page.
+                            guard isAdding else { return }
                             isAdding = false
                             addPage(title: title, symbol: symbol)
                         } show: { page in
@@ -175,7 +177,7 @@ private struct PagesLook: Hashable {
 
 /// A page of the user's: its name and its symbol in the picker, and taking it away.
 /// A page's name and its symbol in the picker: the editor of a page of the user's, and of a new one.
-private struct PageLookFields: View {
+struct PageLookFields: View {
     @Binding var title: String
     let symbol: String
     let pick: (String) -> Void
@@ -218,9 +220,40 @@ private struct PageLookFields: View {
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(candidate)
+                .accessibilityLabel(Text(Self.name(ofSymbol: candidate)))
                 .accessibilityAddTraits(isPicked ? .isSelected : [])
             }
+        }
+    }
+
+    /// What VoiceOver calls a symbol of `CustomPage.symbols`.
+    static func name(ofSymbol symbol: String) -> String {
+        switch symbol {
+        case "square.grid.2x2": String(localized: "Grid")
+        case "star": String(localized: "Star")
+        case "heart": String(localized: "Heart")
+        case "bolt": String(localized: "Lightning bolt")
+        case "house": String(localized: "House")
+        case "briefcase": String(localized: "Briefcase")
+        case "book": String(localized: "Book")
+        case "gamecontroller": String(localized: "Game controller")
+        case "music.note": String(localized: "Musical note")
+        case "film": String(localized: "Film")
+        case "camera": String(localized: "Camera")
+        case "paintpalette": String(localized: "Paint palette")
+        case "leaf": String(localized: "Leaf")
+        case "battery.100percent": String(localized: "Battery")
+        case "cloud.sun": String(localized: "Sun and cloud")
+        case "moon": String(localized: "Moon")
+        case "globe": String(localized: "Globe")
+        case "cart": String(localized: "Shopping cart")
+        case "chart.bar": String(localized: "Bar chart")
+        case "cpu": String(localized: "Chip")
+        case "keyboard": String(localized: "Keyboard")
+        case "headphones": String(localized: "Headphones")
+        case "airplane": String(localized: "Airplane")
+        case "sparkles": String(localized: "Sparkles")
+        default: symbol
         }
     }
 

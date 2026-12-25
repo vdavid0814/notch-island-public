@@ -4,6 +4,173 @@ Reference numbers for how much CPU, GPU and battery NotchIsland takes, per anima
 Every copy carries this file (the repository, the `.dmg` and `NotchIsland.app/Contents/Resources/`), so any
 later version can be measured the same way and compared with it.
 
+## 2026-12-24: Permission requests of other apps
+
+Release build without reports, on the charger, `demo/quiet`, no input, 25 s of rest settled for 25 s, the same process with the switch
+"Other apps" on and off in turn (Claude Code and Codex on all through).
+
+| | EI median (mean), mW | CPU median (mean), ms/s |
+|---|---|---|
+| on | 0.010 (0.045), 0.000 (0.067) | 0.09 (0.50), 0.06 (0.79) |
+| off | 0.000 (0.052), 0.000 (0.046) | 0.00 (0.61), 0.00 (0.53) |
+
+It waits for Accessibility's events and asks nothing by itself; no difference that can be told from the single high seconds. Not
+measured: an app that opens windows all the time.
+
+## 2026-12-24: Coding agents at the notch
+
+Release builds without reports, on the charger, `demo/quiet`, no input, the app's coalition (own + GPU + billed), 30 s of rest
+settled for 40 s, old (0.9.5) and new in turn. The agents are made up (`demo/agent`); the hooks led to a folder of their own.
+
+| Scenario | Old | New |
+|---|---|---|
+| Rest, median (mean) | 0.090 (0.320), 0.090 (0.361) mW; 0.91, 0.89 ms CPU/s | switch off 0.095 (0.608) mW, 0.86 ms; on 0.100 (0.086) mW, 1.06 ms |
+| At work: the terminal and its fading dot, 25 s | – | 0.100 (0.090) mW; 0.90 ms CPU/s |
+| A question comes down, 6 s; answered, 3 s | – | 83, 28 mJ; 68, 53 mJ |
+| "Done", come and gone, 8 s | – | 32, 24 mJ |
+
+- Off there is no socket; on, one that nobody speaks on. The dot is the render server's: at work the app rests.
+- The means differ by single high seconds, in old and new alike. Once, with the switch turned off in Settings half a minute before,
+  the new one rested at 0.000 mW; what had stopped then was not looked into.
+- Not counted here: Claude Code starts the helper once per tool used, a process of 80 kB without Foundation.
+
+## 2026-12-24: Lyrics
+
+Release builds without reports, M-series MacBook, on the charger, `rest.py` (mW of the app's coalition, ms of CPU a second), 30 s
+each, the made-up song (`demo/lyrics?at=112`: a line about every four seconds, its words lit one by one). Three rounds of each in
+turn, at rest old/new/new/old, the Mac left alone all through. (Measured again: the first numbers here were of a debug build,
+which `Scripts/build.sh` makes unless told `CONFIG=release`; about 4 times these with a song at the notch.)
+
+| | EI median | EI mean | CPU median | CPU mean |
+|---|---|---|---|---|
+| rest, 0.9.5 | 0.100 / 0.090 | 0.461 / 0.307 | 0.95 / 0.86 | 1.86 / 1.81 |
+| rest, with Lyrics built in, off | 0.090 / 0.090 | 0.337 / 0.305 | 0.88 / 0.89 | 1.83 / 1.72 |
+| song at the notch, no line | 0.130 / 0.140 / 0.145 | 1.01 / 0.14 / 0.13 | 0.75 / 0.74 / 0.79 | 5.4 / 0.8 / 0.8 |
+| song at the notch, the line under it | 0.180 / 0.185 / 0.165 | 1.53 / 1.53 / 1.50 | 1.10 / 1.15 / 1.17 | 8.0 / 8.0 / 7.5 |
+| island open, words standing still | 0.630 / 0.625 / 0.575 | 0.63 / 0.64 / 0.58 | 7.1 / 6.8 / 6.9 | 7.1 / 6.6 / 6.8 |
+| island open, words lit as they are sung | 0.690 / 0.680 / 0.695 | 2.54 / 2.37 / 2.33 | 7.7 / 7.8 / 7.9 | 14.8 / 14.8 / 14.9 |
+
+Off it costs nothing that can be measured. The app wakes at a change of line (the lines near it drawn, sharp and soft) and sleeps
+between. The moving is WindowServer's. With something else moving on the screen it could not be told apart (`top`, twice each,
+without 39.6 / 40.4 %, with 38.5 / 38.6 %; open 42.6 / 42.5 and 38.9 / 38.1 %). With a still screen, earlier in the day, the app
+then a debug build, whose layers WindowServer moves just the same:
+
+| WindowServer | without | with |
+|---|---|---|
+| song at the notch: the line under it | 23.9 / 23.5 % | 25.1 / 25.1 % |
+| island open: words lit | 19.2 / 19.6 % | 37.5 / 37.9 % |
+
+At the notch the music's bars move anyway. In the open island something now moves at every frame of the screen: left out one
+after the other, no part of it is dear by itself (all 40.9; without the masks 40.4, without rising and shining 37.8, without
+the edges' fade 40.6; without any moving 24.7). Only while the island is open on a Lyrics widget and somebody sings.
+
+## 2026-12-24: The notch on the Lock Screen
+
+Release builds without reports, on the charger, `demo/quiet`, no input, the app's coalition (own + GPU + billed). The lock notch over
+the desktop by `demo/lockscreen`, with a made-up song: the same window, not a locked Mac. (Measured again: the first numbers here
+were of a debug build. Its rest seemed 0.02 mW over the old one's; built for release it is not.)
+
+| Scenario | |
+|---|---|
+| Rest, 30 s, median, the switch off, on, off, on | 0.09, 0.09, 0.09, 0.09 mW; 0.95, 0.87, 0.88, 0.87 ms CPU/s |
+| The same, mean, with their single high seconds | 0.38, 0.33, 0.32, 0.30 mW; 1.84, 1.64, 1.73, 1.78 ms CPU/s |
+| Rest, 0.9.5 beside it (as under Lyrics above) | 0.10, 0.09 mW; 0.95, 0.86 ms CPU/s |
+| The song beside the notch, 25 s, mean | 0.13 mW (and 0.39 with one second of 6.8 mW) |
+| Its card opened; closed | 47 mJ; 36 mJ |
+
+- The switch costs nothing at rest: on, there are two observers for the screen saver and no window.
+- On a Mac really locked (debug build), the user moving the pointer over the card and pressing its buttons: 5–56 mJ a second of the
+  app's own. A locked Mac left alone with music on was seen for two or three seconds at a time only (2–5 mJ a second).
+
+## 2026-12-24: A notice before an event, with Join; the Up Next widget
+
+Release builds without reports, on the charger at 90 %, old (0.9.5, HEAD) and new in turn, calendars allowed, the notice on. The
+app's coalition (own + GPU + billed), by URL, no pointer. Only steps the log shows were on screen count: a first round was thrown
+away, since a video in full screen had hidden the island all through it.
+
+| Scenario | Old | New |
+|---|---|---|
+| Rest, 20 s, settled, the same state in turn (new, old, new, old) | 0.085, 0.079 mW; 0.81, 0.80 ms CPU/s | 0.087, 0.074 mW; 0.83, 0.77 ms CPU/s |
+| Home opened, 3 s | 390 mJ | 378, 392 mJ |
+| Home closed (the round thrown away: 52 and 52, 54) | 48 mJ | 56, 58 mJ |
+| AirPods' notice, come and gone | 96, 99 mJ | 87, 96 mJ |
+| The event's notice, come (9.5 s) and gone, three times | – | 74, 63, 78 mJ |
+| The minutes left beside the notch, 62 s | – | 29 mJ, about 24 of it in the two seconds the minute changed in |
+
+- Nothing of the calendar runs at rest: a sample of the resting app has none of it. It reads once at launch and as the calendars
+  change, and sleeps until the next moment it has something to say.
+- The minutes were measured once with the pill in sight; the second time a full-screen app hid it (0.084 mW, as at rest).
+- Seen on the way, in old and new alike: with Settings closed but kept, General's opening picture (`GrowthLoopView`) goes on adding
+  its moves about once a second. It is most of what is left at rest (0.8 ms CPU/s). Not changed here: its fix is in the
+  performance work of the same day.
+
+## 2026-12-24, noon: Page turns, and what the main thread need not do
+
+Release builds on the charger at 90 %, by URL, no pointer: 0.9.5 (6be93d0), the night's build (below) and this one, one
+after the other, medians of 2–3 rounds (14–16 page turns). The panel opened and closed once before, so it is kept in each;
+the app's rest (measured just before) taken off. Instructions executed by all of the app's threads, which neither the kind
+of core nor what else the Mac does changes much; own energy and CPU time beside them.
+
+| Scenario | 0.9.5 | The night's build | This one |
+|---|---|---|---|
+| A page turned by two fingers (panel pinned) | 262 M, 19.9 mJ, 84 ms | 271 M, 20.1 mJ, 70 ms | **180 M, 11.8–14.0 mJ, 57 ms** |
+| Charging card | 976 M, 69 mJ, 297 ms | 927 M, 72 mJ, 289 ms | **591 M, 47 mJ, 177 ms** |
+| Volume card, four steps | 1300 M, 146 mJ, 415 ms | 938 M, 131 mJ, 253 ms | **559 M, 57 mJ, 200 ms** |
+| Siri opened and closed | 1251 M, 193 mJ, 263 ms | 954 M, 129 mJ, 254 ms | **762 M, 101 mJ, 228 ms** |
+| Settings opened and closed | 1538 M, 230 mJ, 362 ms | 1131 M, 144 mJ, 309 ms | **922 M, 86 mJ, 289 ms** |
+| Siri, a word typed ("smile") | 4152 M, 733 mJ, 799 ms | | 4204 M, 783 mJ, 833 ms (one build earlier) |
+
+- Page turns: the header's bar is our own `NSSegmentedControl` (SwiftUI's measured itself again all through a turn, a fifth
+  of it), and the fingers' glide is one animation for all of a page's layers instead of one for each (another quarter).
+- The charging card: the kept panel, unseen, animated its battery widgets frame by frame under it. Hidden, it animates
+  nothing now: 26 turns of the main thread while the card stands → 3, 27 after it → 1 (`NI_TRACE=1`).
+- Off the main thread: Contacts' permission (a question to the privacy daemon) and the default wallpaper's catalogue. Done
+  once instead of each time: the typed text's patterns, Siri's mark (~10 ms an opening), the volume card's shade after Siri
+  or Settings (~17 ms).
+- Not better: a search in Siri. Most of it is the list growing and shrinking with the results, which SwiftUI animates on the
+  main thread (~5 ms a frame); on the render server the glass went (October 13).
+- How to measure: a panel opened by URL closes by itself after ~8 s; pin it (`notchisland://pin`) before measuring in it, and
+  give both builds the same history (a panel never opened is not kept, and costs a card nothing).
+
+## 2026-12-24: A night of code review and energy work (what is unseen does nothing)
+
+Release builds, the user's own boards, on the charger at 90 %, old (0.9.5, 6be93d0) and new in turn (A B A B), two
+rounds, both given as their mean. Claude's window full screen under the island. The app's coalition (own + GPU + billed).
+
+By URL (`demo/…`, `siri`, `settings`, each opened and closed):
+
+| Scenario | Energy, old | New | Main thread, old | New | Longest turn, old | New |
+|---|---|---|---|---|---|---|
+| Panel opened by the pointer and closed (warm) | | | 410 ms | 126 ms | | |
+| Volume card, four steps | 123 mJ | 93 mJ | 494 ms | 427 ms | 77 ms | 69 ms |
+| Charging card | 72 mJ | 59 mJ | 372 ms | 423 ms | 57 ms | 44 ms |
+| Siri | 169 mJ | 114 mJ | 291 ms | 242 ms | 159 ms | 86 ms |
+| Settings | 136 mJ | 99 mJ | 315 ms | 243 ms | 136 ms | 89 ms |
+
+With the real pointer (`stress.py`):
+
+| Gesture | Old | New |
+|---|---|---|
+| First opening after a launch, once | 426 mJ, 694 ms CPU | 258 mJ, 1200 ms CPU |
+| 10 quick openings and closings | 430 mJ, 1332 ms CPU | 280 mJ, 1160 ms CPU |
+| 5 openings, left open a while | 578 mJ, 2005 ms CPU | 163 mJ, 756 ms CPU |
+| 4 page swipes | 480 mJ, 2149 ms CPU | 509 mJ, 2264 ms CPU |
+| Settings by the gear, twice | 904 mJ, 1736 ms CPU | 540 mJ, 1428 ms CPU |
+| Pointer passing the notch 8 times | 168 mJ, 716 ms CPU | 90 mJ, 583 ms CPU |
+| At rest after an opening, 15 s (Energy Impact, mean) | 0.079, 0.91 ms/s CPU | 0.008, 0.15 ms/s CPU |
+
+- What made it so: the kept panel no longer notices being hidden or shown (it was gone through twice at every opening); its
+  other pages stay with it (built again 0.8 s after each opening before); SwiftUI lays the island out on a canvas that stands
+  still while the window grows and shrinks; a hover of 0.04 s and more makes the panel ready; the closed Settings window no
+  longer builds a slider for each volume change; and the menu bar's icon is an AppKit status item (SwiftUI's updated the whole
+  app each time it came forward or went back: ~30 ms in the middle of Siri's and Settings' opening).
+- Not better: the charging card's main-thread time (372 → 423 ms, though fewer of its turns are longer than a frame: 13 → 9;
+  solved the next morning, see above), and page swipes. Those looked ~6 % dearer, but were not: by instructions executed,
+  with the panel pinned open, a turn takes 290 M in the old build and 291 M in the new one. A panel opened without the
+  pointer closes by itself after ~8 s, and part of the turns measured here fell on a closing panel.
+- Memory (footprint) is unchanged: 28 → 29 MB fresh, 163 with the Widgets page just closed, 77 → 78 MB 72 s later. What stays
+  is mostly the allocator's fragmentation (31 MB), the General page kept on purpose, and one decoded picture of 8.7 MB.
+
 ## 2026-12-22: The widgets rebuilt (one layout, one text and one button for all kinds)
 
 Release builds without reports, the user's own boards, on the charger at 90 %, old (0.9.4, HEAD) and new in turn (A B A B),

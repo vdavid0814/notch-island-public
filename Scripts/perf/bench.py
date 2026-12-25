@@ -7,6 +7,8 @@ Energy Impact (top POWER). Drives the scenario through notchisland:// URLs meanw
 Writes <label>.csv and prints a summary.
 """
 import ctypes, ctypes.util, os, re, subprocess, sys, threading, time, statistics, json
+# The demo, tour and diagnostics links work only on a Mac marked as the reference (as publish-baseline.sh does).
+subprocess.run(["defaults", "write", "com.davidvarga.notchisland", "ni2.diagnostics.reference", "-bool", "true"])
 
 APP = os.environ.get("NI_APP", os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../build/NotchIsland.app")))
 OUT = os.path.dirname(os.path.abspath(__file__))

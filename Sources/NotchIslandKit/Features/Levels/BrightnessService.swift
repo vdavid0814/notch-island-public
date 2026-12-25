@@ -134,9 +134,10 @@ import os
         pendingRefresh = Task { [weak self] in
             try? await Task.sleep(for: Self.coalescingWindow)
             guard !Task.isCancelled else { return }
+            // Before the read: a change that comes during it is read again.
+            self?.pendingRefresh = nil
             let value = await io.read(display)
             guard let self, !Task.isCancelled, self.display == display else { return }
-            self.pendingRefresh = nil
             guard let value else { return }
             self.classify(value)
         }

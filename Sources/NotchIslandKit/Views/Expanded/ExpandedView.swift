@@ -10,11 +10,12 @@ struct ExpandedView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Kept closed for the next open (`IslandContentStack.keptPage`): the other pages are let go.
-    @Environment(\.isIslandPanelHidden) private var isPanelHidden
-    /// The pages built so far, kept while the panel is open: a switch only shows one and hides the
-    /// other. Built at the switch, the new page was one 45–60 ms turn of the main thread (every
-    /// widget of it), the first 5–7 frames of its slide lost at 120 Hz (measured with `NI_TRACE`).
+    /// Asked where something is about to be built or let go; nothing here is drawn from it.
+    @Environment(\.panelHiding) private var panelHiding
+    /// The pages built so far, kept for as long as the panel is (`IslandContentStack.keptPage`): a
+    /// switch only shows one and hides the other. Built at the switch, the new page was one 45–60 ms
+    /// turn of the main thread (every widget of it), the first 5–7 frames of its slide lost at
+    /// 120 Hz (measured with `NI_TRACE`).
     @State private var built: [ExpandedPage] = []
     @State private var visibility = PageVisibility()
     /// Pages switched away from that fade out where they are; the others wait at their side.
@@ -32,8 +33,10 @@ struct ExpandedView: View {
             clearance: Metrics.notchClearance
         )
         let scale = layout.factor
-        let pages = built.contains(page) ? built : built + [page]
         let order = model.pickerPages
+        // A page of the user's just removed goes at once: its view, still here with the kept panel, asked
+        // for its board again and so made it anew, empty.
+        let pages = (built.contains(page) ? built : built + [page]).filter { $0 == page || !$0.isCustom || order.contains($0) }
         let left = shownPage.map { $0 == page ? leaving : leaving.union([$0]) } ?? leaving
         // Its own curve: the new page glides into place rather than blinking in (Reduce Motion: a
         // cross-fade).
@@ -77,6 +80,10 @@ struct ExpandedView: View {
             .padding(.bottom, Metrics.Expanded.pageBottomInset)
             .padding(.horizontal, split.contentInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // What is going on, under the widgets: it stays put as the pages turn.
+            if page.hasLiveStrip, !model.liveItems.isEmpty {
+                LiveStrip(items: model.liveItems).lightClearText()
+            }
         }
         // The island, for the tour's step on it to blur the screen round it (`TourIslandPanel`).
         .background { if model.tour.focus == .usageEnergy { Color.clear.tourAnchor(spot: .board) } }
@@ -95,7 +102,7 @@ struct ExpandedView: View {
             guard !Task.isCancelled, !leaving.isEmpty else { return }
             withoutAnimation { leaving.removeAll() }
         }
-        .task(id: isPanelHidden) { await isPanelHidden ? letOthersGo() : buildOthers() }
+        .background { PanelOpenedOrClosed(opened: buildOthers, closed: letExtrasGo, settings: letOthersGo) }
     }
 
     /// The panel's other pages built, hidden, once it has opened and settled: one a turn, each in a
@@ -104,29 +111,47 @@ struct ExpandedView: View {
     private func buildOthers() async {
         try? await Task.sleep(for: .seconds(0.8))
         for other in model.pickerPages where !built.contains(other) {
-            guard !Task.isCancelled, !isPanelHidden else { return }
+            guard !Task.isCancelled, panelHiding?.isHidden != true else { return }
             MainThrift.lowPowerTurn {
-                guard !isPanelHidden, !built.contains(other) else { return }
+                guard panelHiding?.isHidden != true, !built.contains(other) else { return }
                 withoutAnimation { built.append(other) }
             }
             try? await Task.sleep(for: .seconds(0.15))
         }
     }
 
-    /// Kept hidden for the next open, the panel keeps only its page: hidden, every page is part of
-    /// every other update the island makes (`IslandContentStack.keepDuration`).
-    private func letOthersGo() async {
+    /// Closed: the picker's pages stay with the panel (let go a second after each close, they were
+    /// built again 0.8 s into each opening: ~170 ms of main thread every time, measured). The ones
+    /// it does not have (What's New, a page taken out of the bar) go.
+    private func letExtrasGo() async {
         try? await Task.sleep(for: .seconds(1))
-        guard !Task.isCancelled, built != [page] else { return }
+        guard !Task.isCancelled, built.contains(where: isExtra) else { return }
         MainThrift.lowPowerTurn(unattended: true) {
-            guard isPanelHidden else { return }
+            guard panelHiding?.isHidden == true else { return }
+            withoutAnimation {
+                built.removeAll(where: isExtra)
+                leaving.removeAll()
+            }
+            visibility.keep(only: built + [page])
+        }
+    }
+
+    /// Settings is open: the other pages go. Each step of a slider there (Scale, Size, a widget's own)
+    /// is drawn by every page built; they are built again once the panel has next been opened.
+    private func letOthersGo() async {
+        try? await Task.sleep(for: .seconds(1.5))
+        guard !Task.isCancelled, built != [page] else { return }
+        MainThrift.lowPowerTurn {
+            guard panelHiding?.isHidden == true, model.island.presentation.isSettings else { return }
             withoutAnimation {
                 built = [page]
                 leaving.removeAll()
             }
-            visibility.keep(only: page)
+            visibility.keep(only: built)
         }
     }
+
+    private func isExtra(_ built: ExpandedPage) -> Bool { built != page && !model.pickerPages.contains(built) }
 
     /// +1: `page` waits on the trailing side of `shown` (after it in the header's order), -1: the leading.
     private static func side(of page: ExpandedPage, from shown: ExpandedPage, in order: [ExpandedPage]) -> CGFloat {
@@ -141,6 +166,30 @@ struct ExpandedView: View {
         case .appInfo: AppInfoPage()
         // Home, the timer's, the battery's and the user's: each a board of widgets.
         default: HomePage(page: page).environment(\.shelfThumbnails, thumbnails)
+        }
+    }
+}
+
+/// Runs `opened` as the panel is shown, `closed` as it is hidden and `settings` as Settings opens over
+/// it, the one still under way cancelled. A view of its own, so nothing of the panel is evaluated
+/// again for it.
+private struct PanelOpenedOrClosed: View {
+    let opened: () async -> Void
+    let closed: () async -> Void
+    let settings: () async -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.panelHiding) private var panelHiding
+
+    private enum Panel { case shown, hidden, behindSettings }
+
+    var body: some View {
+        let panel: Panel = panelHiding?.isHidden != true ? .shown : model.island.presentation.isSettings ? .behindSettings : .hidden
+        Color.clear.task(id: panel) {
+            switch panel {
+            case .shown: await opened()
+            case .hidden: await closed()
+            case .behindSettings: await settings()
+            }
         }
     }
 }
@@ -160,8 +209,8 @@ private final class PageVisibility {
         for (each, object) in objects where object.isShown != (each == page) { object.isShown = each == page }
     }
 
-    func keep(only page: ExpandedPage) {
-        objects = objects.filter { $0.key == page }
+    func keep(only pages: [ExpandedPage]) {
+        objects = objects.filter { pages.contains($0.key) }
     }
 }
 

@@ -150,7 +150,7 @@ final class TrackTitleLoopView: NSView {
 
     private var cycleStart: CFTimeInterval = 0
     private var nextStep = 0
-    private var timer: (any DispatchSourceTimer)?
+    private(set) var timer: (any DispatchSourceTimer)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -162,6 +162,7 @@ final class TrackTitleLoopView: NSView {
             line.alphaValue = 0
             addSubview(line)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(followPresence), name: SettingsPresence.didChange, object: nil)
     }
 
     @available(*, unavailable)
@@ -185,6 +186,12 @@ final class TrackTitleLoopView: NSView {
 
     override func viewDidUnhide() {
         super.viewDidUnhide()
+        restart()
+    }
+
+    /// Settings closed: nothing to loop for until it opens again (as `GrowthLoopView`).
+    @objc private func followPresence() {
+        guard window is SettingsWindow, (timer == nil) == SettingsPresence.shared.isShown else { return }
         restart()
     }
 
@@ -247,7 +254,7 @@ final class TrackTitleLoopView: NSView {
         title.alphaValue = 0
         subtitle.alphaValue = 0
         CATransaction.commit()
-        guard window != nil, geometry != nil, duration > 0, !isHiddenOrHasHiddenAncestor else { return }
+        guard window != nil, geometry != nil, duration > 0, !isHiddenOrHasHiddenAncestor, !isInClosedSettings else { return }
         cycleStart = CACurrentMediaTime() + Self.lead
         nextStep = 0
         let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
@@ -260,7 +267,7 @@ final class TrackTitleLoopView: NSView {
     }
 
     private func addNextStep() {
-        guard window != nil, let closed, let open, duration > 0, !isHiddenOrHasHiddenAncestor else { return }
+        guard window != nil, let closed, let open, duration > 0, !isHiddenOrHasHiddenAncestor, !isInClosedSettings else { return }
         let opens = nextStep % 2 == 0
         var begin = cycleStart + Double(nextStep / 2) * cycle + (opens ? 0 : closeAt)
         let earliest = CACurrentMediaTime() + 0.01

@@ -23,18 +23,12 @@ nonisolated enum SourceDeadline {
         return await withCheckedContinuation { continuation in
             let once = ResumeOnce(continuation)
             queue.async {
-                let value = work()
-                if overdue.withLock({ $0.remove(source) != nil }) {
-                    Log.app.notice("siri source \(source, privacy: .public) answered again")
-                }
-                once.resume(value)
+                once.resume(work())
+                answered(source, key: source)
             }
             let seconds = Double(limit.components.seconds) + Double(limit.components.attoseconds) / 1e18
             queue.asyncAfter(deadline: .now() + seconds) {
-                guard once.resume(fallback) else { return }
-                overdue.withLock { _ = $0.insert(source) }
-                Log.app.notice("siri source \(source, privacy: .public) did not answer in \(seconds, privacy: .public) s: left out")
-                Task { @MainActor in DiagnosticsFlow.record("siri: \(source) did not answer in \(seconds) s, left out") }
+                giveUp(source, key: source, after: seconds) { once.resume(fallback) }
             }
         }
     }
@@ -52,19 +46,33 @@ extension SourceDeadline {
             let once = ResumeOnce(continuation)
             Task.detached(priority: .utility) {
                 let value = await work()
-                if overdue.withLock({ $0.remove(key) != nil }) {
-                    Log.app.notice("siri source \(source, privacy: .public) answered again")
-                }
                 once.resume(value)
+                answered(source, key: key)
             }
             let seconds = Double(limit.components.seconds) + Double(limit.components.attoseconds) / 1e18
             queue.asyncAfter(deadline: .now() + seconds) {
-                guard once.resume(fallback) else { return }
-                overdue.withLock { _ = $0.insert(key) }
-                Log.app.notice("siri source \(source, privacy: .public) did not answer in \(seconds, privacy: .public) s: left out")
-                Task { @MainActor in DiagnosticsFlow.record("siri: \(source) did not answer in \(seconds) s, left out") }
+                giveUp(source, key: key, after: seconds) { once.resume(fallback) }
             }
         }
+    }
+
+    /// Called after the answer was handed on, so an overdue mark made meanwhile does not stay
+    /// behind for a source that did answer.
+    nonisolated fileprivate static func answered(_ source: String, key: String) {
+        guard overdue.withLock({ $0.remove(key) != nil }) else { return }
+        Log.app.notice("siri source \(source, privacy: .public) answered again")
+    }
+
+    /// Overdue before its caller goes on (`resume`, false when the answer was first): marked after
+    /// it, a caller that asked again at once went to the hanging source for a second time.
+    nonisolated fileprivate static func giveUp(_ source: String, key: String, after seconds: Double, resume: () -> Bool) {
+        let isNew = overdue.withLock { $0.insert(key).inserted }
+        guard resume() else {
+            if isNew { overdue.withLock { _ = $0.remove(key) } }
+            return
+        }
+        Log.app.notice("siri source \(source, privacy: .public) did not answer in \(seconds, privacy: .public) s: left out")
+        Task { @MainActor in DiagnosticsFlow.record("siri: \(source) did not answer in \(seconds) s, left out") }
     }
 }
 

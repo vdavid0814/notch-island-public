@@ -364,7 +364,7 @@ nonisolated struct FittedText: Equatable {
         return best
     }
 
-    /// Two lines of a text that is of two parts itself ("… GTA VI | APUTEST Podcast"), one on each: as long as neither is
+    /// Two lines of a text that is of two parts itself ("… ABC VI | PÉLDATÁR Podcast"), one on each: as long as neither is
     /// less than half the other.
     private static func parted(_ text: String, ends: Set<Int>, _ face: Face, width: CGFloat) -> [NSRange]? {
         let source = text as NSString, signs = CharacterSet(charactersIn: "|–—-:/")

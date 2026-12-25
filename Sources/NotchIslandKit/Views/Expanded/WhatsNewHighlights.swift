@@ -439,7 +439,7 @@ private struct TrackPictureView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let scale = min(1.6, proxy.size.width / canvas.width, proxy.size.height / canvas.height)
+            let scale = max(0.01, min(1.6, proxy.size.width / canvas.width, proxy.size.height / canvas.height))
             content
                 .foregroundStyle(.white)
                 .frame(width: canvas.width, height: canvas.height)
@@ -495,7 +495,7 @@ private struct TrackPictureView: View {
         case .once:
             // NotchIsland's title stays; Apple Music's own notification of the same song goes.
             VStack(alignment: .leading, spacing: 12) {
-                labelled(Text(verbatim: "NotchIsland"), icon: NSApp.applicationIconImage) {
+                labelled(Text(verbatim: "NotchIsland"), icon: AppMark.icon) {
                     island(Self.titlePhoto, width: 146)
                 }
                 labelled(Text(verbatim: "Apple Music"), icon: Self.musicIcon) {
@@ -693,7 +693,8 @@ private struct IslandPictureView: View {
     @Binding var bounce: Double
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isIslandPanelHidden) private var hidden
+    @Environment(\.panelHiding) private var panelHiding
+    private var hidden: Bool { panelHiding?.isHidden == true }
 
     private static let shelf = Bundle.main.url(forResource: "ShelfPreview", withExtension: "png",
                                                subdirectory: "SettingsPictures/WhatsNew").flatMap(NSImage.init(contentsOf:))

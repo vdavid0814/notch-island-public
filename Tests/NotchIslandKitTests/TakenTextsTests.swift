@@ -8,7 +8,7 @@ import Testing
 /// In a process of its own as `TextFuzzTests` are (`NI_DRIVE`).
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["NI_DRIVE"] != nil)) @MainActor struct TakenTextsTests {
     typealias Song = SharedTitlesTests.Song
-    nonisolated static let songs = SharedTitlesTests.songs + [Song(title: "Hírek, Game Awards és GTA VI | APUTEST Podcast - S06E11", artist: "APUTEST Gaming")]
+    nonisolated static let songs = SharedTitlesTests.songs + [Song(title: "Hírek, Film Díjak és ABC VI | PÉLDATÁR Podcast - S02E04", artist: "PÉLDATÁR Gaming")]
     nonisolated static let sizes = [(3, 1), (6, 1), (9, 1), (3, 2), (4, 2), (6, 2), (8, 2), (3, 3), (4, 3), (5, 3), (7, 3), (10, 3)].map { GridSize(width: $0, height: $1) }
     private static let texts: [(ElementID, other: ElementID)] = [(.trackInfo, .artist), (.artist, .trackInfo)]
 

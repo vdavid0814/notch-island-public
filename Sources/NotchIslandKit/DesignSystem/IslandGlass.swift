@@ -204,6 +204,12 @@ nonisolated enum IslandGlassStyle: String, Sendable, CaseIterable, Identifiable,
     /// Dec 1), black at the notch fading into glass; the other styles their own.
     var onLevelCards: IslandGlassStyle { self == .liquidGlass ? .fade : self }
 
+    /// The style `presentation` is drawn in where the user's is `style`: Settings on solid black, a level card in
+    /// its own (`onLevelCards`).
+    static func drawn(for presentation: IslandPresentation, in style: IslandGlassStyle) -> IslandGlassStyle {
+        presentation.isSettings ? .black : isLevelCard(presentation) ? style.onLevelCards : style
+    }
+
     /// Whether `presentation` is one of those cards: a volume or brightness banner (either style, or
     /// over macOS's own card) or headphones that connected.
     static func isLevelCard(_ presentation: IslandPresentation) -> Bool {
@@ -283,17 +289,20 @@ extension View {
     /// perfectly clear glass, which refracts what is behind it instead of frosting it. Like the CAD
     /// app's floating UI, the island's window is pinned to the dark appearance (`IslandPanel`):
     /// Liquid Glass samples the window's appearance, and the island's content is light. `isEnabled: false` keeps the view where it is but draws
-    /// (and samples) no glass.
-    func islandGlass(in shape: some Shape, isEnabled: Bool = true) -> some View {
-        modifier(IslandGlassModifier(shape: shape, isEnabled: isEnabled))
+    /// (and samples) no glass. `style`: the one to draw, where it is not the content's own
+    /// (`\.islandGlassStyle`).
+    func islandGlass(in shape: some Shape, style: IslandGlassStyle? = nil, isEnabled: Bool = true) -> some View {
+        modifier(IslandGlassModifier(shape: shape, given: style, isEnabled: isEnabled))
     }
 }
 
 private struct IslandGlassModifier<S: Shape>: ViewModifier {
     let shape: S
+    let given: IslandGlassStyle?
     var isEnabled = true
 
-    @Environment(\.islandGlassStyle) private var style
+    @Environment(\.islandGlassStyle) private var ownStyle
+    private var style: IslandGlassStyle { given ?? ownStyle }
     @Environment(\.islandBlurAmount) private var blurAmount
     @Environment(\.islandBlurColor) private var blurColor
 
@@ -504,10 +513,12 @@ private struct FadeShadePicture: View {
         let width: CGFloat, height: CGFloat, solidDepth: CGFloat, stretch: CGFloat, scale: CGFloat
     }
 
-    /// The panel, the pill, Siri's field and gallery: a few sizes come back again and again. Each
-    /// picture is the island's size in pixels, a byte a pixel (`alphaOnly`): a panel's ~0.3 MB,
-    /// Siri's gallery's and Settings' ~3.5 MB.
-    private static let limit = 4
+    /// The panel, the pill, the cards, Siri's field and gallery, Settings: a few sizes come back again
+    /// and again. Each picture is the island's size in pixels, a byte a pixel (`alphaOnly`): a card's
+    /// ~0.1 MB, a panel's ~0.3 MB, Siri's gallery's and Settings' ~3.5 MB. Kept by their bytes, room for
+    /// the two large ones and all the small: four of any size, Siri or Settings pushed the volume card's
+    /// out, and drawn again it held the main thread for ~17 ms as the card came (sampled, Dec 24).
+    private static let limit = 8 << 20
     private static var pictures: [Key: CGImage] = [:]
     private static var order: [Key] = []
 
@@ -529,7 +540,7 @@ private struct FadeShadePicture: View {
         let picture = alphaOnly(drawn)
         pictures[key] = picture
         order.append(key)
-        while order.count > limit { pictures[order.removeFirst()] = nil }
+        while order.count > 1, pictures.values.reduce(0, { $0 + $1.bytesPerRow * $1.height }) > limit { pictures[order.removeFirst()] = nil }
         return picture
     }
 

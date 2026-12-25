@@ -76,6 +76,7 @@ private struct SpotlightPicture: View {
     /// Siri AI answers on this Mac: read off the main thread (it loads the model catalogue), not
     /// taken from Spotlight, which knows only after its first opening.
     @State private var intelligence = false
+    @State private var apps = SpotlightPictureApps.shared()
 
     /// The picture's width; its height follows the screen's.
     private static let width: CGFloat = 520
@@ -86,9 +87,11 @@ private struct SpotlightPicture: View {
         let screen = layout.screen == .zero ? IslandLayout.fallbackScreen : layout.screen
         let k = Self.width / screen.width
         let tiles = SpotlightPictureApps.tiles(settings, intelligence: intelligence)
-        let hits = SpotlightPictureApps.queryHits.prefix(settings.listRows)
+        let hits = apps.found.queryHits.prefix(settings.listRows)
+        // Its size does not wait for the apps: a full list until they are read.
+        let rows = apps.isRead ? hits.count : settings.listRows
         // The island's room as Spotlight takes it: the query's rows (up to the list's), or the gallery.
-        let room: AssistantRoom = kind == .gallery ? .gallery : .search(hits.count)
+        let room: AssistantRoom = kind == .gallery ? .gallery : .search(rows)
         let presentation = IslandPresentation.assistant(room)
         let size = layout.size(for: presentation)
         let shape = IslandShape(bottomRadius: layout.bottomRadius(for: presentation), shoulderRadius: layout.shoulderRadius(for: presentation))
@@ -102,7 +105,7 @@ private struct SpotlightPicture: View {
             // Black's black, Fade's black clearing into glass. (Until Dec 14 the picture drew the
             // old smoked glass: the desktop blurred and darkened, which the island no longer is.)
             GlassEffectContainer {
-                SpotlightPictureContent(settings: settings, room: room, layout: layout, hits: Array(hits), tiles: tiles)
+                SpotlightPictureContent(settings: settings, room: room, layout: layout, apps: apps.found, hits: Array(hits), rows: rows, tiles: tiles)
                     .frame(width: size.width, height: size.height, alignment: .top)
                     .clipShape(shape)
                     .background(alignment: .top) {
@@ -152,7 +155,10 @@ private struct SpotlightPictureContent: View {
     let settings: SiriSettings
     let room: AssistantRoom
     let layout: IslandLayout
+    let apps: SpotlightPictureApps.Found
     let hits: [AssistantHit]
+    /// The rows there is room for: `hits`, or as many as there will be once they are read.
+    let rows: Int
     let tiles: [AssistantRow]
 
     var body: some View {
@@ -164,20 +170,20 @@ private struct SpotlightPictureContent: View {
             field
             if room.isGallery {
                 if settings.galleryLayout == .list {
-                    SpotlightPictureAppList(settings: settings, plateRadius: plateRadius)
+                    SpotlightPictureAppList(settings: settings, apps: apps, plateRadius: plateRadius)
                 } else {
-                    SpotlightPictureGallery(settings: settings, plateRadius: plateRadius)
+                    SpotlightPictureGallery(settings: settings, apps: apps, plateRadius: plateRadius)
                 }
             } else {
                 VStack(spacing: IslandLayout.assistantTilesGap) {
-                    if !hits.isEmpty {
+                    if rows > 0 {
                         VStack(spacing: IslandLayout.assistantRowSpacing) {
                             ForEach(hits) { hit in
                                 RowView(row: .hit(hit), leadingInset: max(Metrics.Spacing.small, Metrics.Spacing.large - extraInset))
                             }
                         }
                         .padding(.horizontal, extraInset)
-                        .frame(height: layout.assistantSearchRowsHeight(hits.count), alignment: .top)
+                        .frame(height: layout.assistantSearchRowsHeight(rows), alignment: .top)
                         .clipped()
                     }
                     HStack(spacing: QuickPicks.spacing) {
@@ -188,7 +194,7 @@ private struct SpotlightPictureContent: View {
                         }
                     }
                     .frame(height: IslandLayout.assistantPicksHeight)
-                    .padding(.top, hits.isEmpty ? IslandLayout.assistantPicksGap - IslandLayout.assistantTopInset : 0)
+                    .padding(.top, rows == 0 ? IslandLayout.assistantPicksGap - IslandLayout.assistantTopInset : 0)
                     .padding(.horizontal, IslandLayout.assistantPicksGap - split.outerInset)
                 }
             }
@@ -227,12 +233,13 @@ private struct SpotlightPictureContent: View {
 /// (ordered by last use), then every app, as `AppGallery` lays them out.
 private struct SpotlightPictureGallery: View {
     let settings: SiriSettings
+    let apps: SpotlightPictureApps.Found
     let plateRadius: CGFloat
 
     var body: some View {
         let columnCount = settings.galleryColumns
         let columns = Array(repeating: GridItem(.flexible(), spacing: IslandLayout.galleryRowSpacing), count: columnCount)
-        let recent = settings.gallerySort == .recent ? Array(SpotlightPictureApps.recent.prefix(columnCount)) : []
+        let recent = settings.gallerySort == .recent ? Array(apps.recent.prefix(columnCount)) : []
         VStack(alignment: .leading, spacing: 8) {
             if !recent.isEmpty {
                 title("Recent")
@@ -240,7 +247,7 @@ private struct SpotlightPictureGallery: View {
                 Divider().overlay(Color.white.opacity(0.15))
                 title("Apps")
             }
-            grid(Array(SpotlightPictureApps.all.prefix(columnCount * settings.galleryRows)), columns: columns)
+            grid(Array(apps.all.prefix(columnCount * settings.galleryRows)), columns: columns)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
@@ -263,6 +270,7 @@ private struct SpotlightPictureGallery: View {
 /// The gallery as the list (`AppList`): the category chips, the last used in a row, then a row an app.
 private struct SpotlightPictureAppList: View {
     let settings: SiriSettings
+    let apps: SpotlightPictureApps.Found
     let plateRadius: CGFloat
 
     var body: some View {
@@ -272,7 +280,7 @@ private struct SpotlightPictureAppList: View {
             VStack(alignment: .leading, spacing: 10) {
                 ScrollView(.horizontal) {
                     HStack(spacing: Metrics.Spacing.small) {
-                        ForEach(SpotlightPictureApps.groups, id: \.self) { group in
+                        ForEach(apps.groups, id: \.self) { group in
                             Text(group)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(.secondary)
@@ -285,7 +293,7 @@ private struct SpotlightPictureAppList: View {
                 .scrollIndicators(.never)
                 if settings.gallerySort == .recent {
                     HStack(spacing: 0) {
-                        ForEach(SpotlightPictureApps.recent.prefix(AssistantModel.listRecentCount)) { hit in
+                        ForEach(apps.recent.prefix(AssistantModel.listRecentCount)) { hit in
                             GalleryCell(hit: hit, plateRadius: plateRadius, iconSize: CGFloat(settings.galleryIcon),
                                         iconFrom: SpotlightPictureApps.iconPoints)
                         }
@@ -293,7 +301,7 @@ private struct SpotlightPictureAppList: View {
                     Divider().overlay(Color.white.opacity(0.15))
                 }
                 VStack(spacing: 2) {
-                    ForEach(SpotlightPictureApps.all.prefix(12)) { AppListRow(hit: $0, plateRadius: plateRadius) }
+                    ForEach(apps.all.prefix(12)) { AppListRow(hit: $0, plateRadius: plateRadius) }
                 }
             }
         }
@@ -302,41 +310,73 @@ private struct SpotlightPictureAppList: View {
     }
 }
 
-/// The apps in the pictures: this Mac's, by name, read once (two folders nothing asks permission for).
-private enum SpotlightPictureApps {
+/// The apps in the pictures: this Mac's, by name (two folders nothing asks permission for). Read off
+/// the main thread as the page is built, once for both pictures, and let go with it. Read by the
+/// page's first body, they held the main thread, and each app's `Bundle` is kept for good once it is
+/// made: 77 apps 36 ms and 4.5 MB, 9 ms and nothing kept with their Info.plist alone (measured).
+@Observable final class SpotlightPictureApps {
     /// The icons are drawn once at this size and scaled: a slider's every step would draw 72 of them.
     static let iconPoints = CGFloat(SiriGalleryIconSize.medium.points)
 
-    static let all: [AssistantHit] = ["/Applications", "/System/Applications"].flatMap { folder -> [AssistantHit] in
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
-        return names.filter { $0.hasSuffix(".app") && AssistantGallery.isListed(folder + "/" + $0) }.map { name in
-            let url = URL(fileURLWithPath: folder).appendingPathComponent(name)
-            return AssistantHit(kind: .app, url: url, name: String(name.dropLast(4)), contentType: nil, lastUsed: nil,
-                                category: Bundle(url: url)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String)
+    nonisolated struct Found: Equatable, Sendable {
+        var all: [AssistantHit] = []
+        /// The apps `query` finds (by the start of a word, as Spotlight matches), then those with it
+        /// inside their name, then with its letters in order, so the list fills its rows.
+        var queryHits: [AssistantHit] = []
+        /// The Recent row: Apple's own apps (the same on every Mac), never what this Mac really used.
+        var recent: [AssistantHit] = []
+        /// The list's category chips, the fullest first.
+        var groups: [String] = []
+
+        init() {}
+
+        init(_ apps: [AssistantHit]) {
+            let query = SpotlightPictureApps.query
+            all = apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            let starts = all.filter { AssistantMatch.matches($0.name, query) }
+            let inside = all.filter { !starts.contains($0) && $0.name.localizedCaseInsensitiveContains(query) }
+            let loose = all.filter { !starts.contains($0) && !inside.contains($0) && AssistantMatch.isSubsequence(query, of: $0.name.lowercased()) }
+            queryHits = starts + inside + loose
+            let names = ["Safari", "Music", "Photos", "System Settings", "Notes", "Calendar", "Mail", "Maps",
+                         "Messages", "FaceTime", "Reminders", "App Store"]
+            recent = names.compactMap { [all] name in all.first { $0.name == name } }
+            groups = AssistantGallery.groups(of: all)
         }
     }
-    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-    /// The query the Window picture shows typed, and the apps it finds (by the start of a word, as
-    /// Spotlight matches), then those with it inside their name, then with its letters in order, so
-    /// the list fills its rows.
-    static let query = "ma"
-    static let queryHits: [AssistantHit] = {
-        let starts = all.filter { AssistantMatch.matches($0.name, query) }
-        let inside = all.filter { !starts.contains($0) && $0.name.localizedCaseInsensitiveContains(query) }
-        let loose = all.filter { !starts.contains($0) && !inside.contains($0) && AssistantMatch.isSubsequence(query, of: $0.name.lowercased()) }
-        return starts + inside + loose
-    }()
+    /// Nothing until they are read (`isRead`): a frame or two into the page's fade.
+    private(set) var found = Found()
+    private(set) var isRead = false
 
-    /// The Recent row: Apple's own apps (the same on every Mac), never what this Mac really used.
-    static let recent: [AssistantHit] = {
-        let names = ["Safari", "Music", "Photos", "System Settings", "Notes", "Calendar", "Mail", "Maps",
-                     "Messages", "FaceTime", "Reminders", "App Store"]
-        return names.compactMap { name in all.first { $0.name == name } }
-    }()
+    /// The ones the page on the screen shows: held by its pictures alone.
+    private static weak var inUse: SpotlightPictureApps?
 
-    /// The list's category chips, the fullest first.
-    static let groups = AssistantGallery.groups(of: all)
+    static func shared() -> SpotlightPictureApps {
+        if let inUse { return inUse }
+        let apps = SpotlightPictureApps()
+        inUse = apps
+        Task { [weak apps] in
+            let found = await read()
+            apps?.found = found
+            apps?.isRead = true
+        }
+        return apps
+    }
+
+    @concurrent nonisolated static func read() async -> Found {
+        Found(["/Applications", "/System/Applications"].flatMap { folder -> [AssistantHit] in
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+            return names.filter { $0.hasSuffix(".app") && AssistantGallery.isListed(folder + "/" + $0) }.map { name in
+                let url = URL(fileURLWithPath: folder).appendingPathComponent(name)
+                let info = CFBundleCopyInfoDictionaryForURL(url as CFURL) as? [String: Any]
+                return AssistantHit(kind: .app, url: url, name: String(name.dropLast(4)), contentType: nil, lastUsed: nil,
+                                    category: info?["LSApplicationCategoryType"] as? String)
+            }
+        })
+    }
+
+    /// The query the Window picture shows typed.
+    nonisolated static let query = "ma"
 
     /// A query's tiles, as Spotlight shows them: Use Siri AI (when it answers here), Search the Web,
     /// Ask ChatGPT (when offered).

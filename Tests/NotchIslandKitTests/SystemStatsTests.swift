@@ -132,6 +132,25 @@ import Testing
         #expect(ChartLook.plain.percentages == [0, 50, 100])
     }
 
+    /// Read while a graph is on a board and somebody at the Mac.
+    @Test func theHistoryRestsAndEnds() {
+        let stats = SystemStatsMonitor()
+        stats.setSuspended(false)
+        #expect(!stats.isReadingHistory)
+        stats.keepHistory(gpu: false)
+        #expect(stats.isReadingHistory)
+        stats.setSuspended(true)
+        stats.keepHistory(gpu: true)
+        #expect(!stats.isReadingHistory && stats.keepsHistory)
+        stats.setSuspended(false)
+        #expect(stats.isReadingHistory)
+        stats.stopHistory()
+        #expect(!stats.isReadingHistory && !stats.keepsHistory)
+        stats.setSuspended(true)
+        stats.setSuspended(false)
+        #expect(!stats.isReadingHistory)
+    }
+
     @Test func historyKeepsTenMinutes() {
         var series: [SensorSample] = []
         let start = Date(timeIntervalSinceReferenceDate: 0)

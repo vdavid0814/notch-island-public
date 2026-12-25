@@ -334,8 +334,9 @@ final class ScriptablePlayersSource: MediaSource {
             break
         case .timedOut:
             Log.media.notice("\(player.displayName, privacy: .public) did not answer within 3 s (\(context, privacy: .public))")
-        case .failed(let code, let message):
-            Log.media.error("AppleScript error \(code, privacy: .public) (\(context, privacy: .public)): \(message, privacy: .public)")
+        case .failed(let code, _):
+            // Its number only: the message can quote the song.
+            Log.media.error("AppleScript error \(code, privacy: .public) (\(context, privacy: .public))")
         }
     }
 

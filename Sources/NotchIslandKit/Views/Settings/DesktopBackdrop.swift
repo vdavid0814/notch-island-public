@@ -132,15 +132,18 @@ struct PreviewMenuBar: View {
     static var status: [Key: Int] = [:]
 }
 
-/// The app's own icon (`Support/AppIcon.png`, the bundle's `AppIcon.icns`): the island hanging
-/// over a desktop — as Finder and the Dock show it.
+/// The same rendition of the app icon as Finder, including Clear and Tinted.
 struct AppMark: View {
     var side: CGFloat = 38
 
     static func cornerRadius(side: CGFloat) -> CGFloat { side * 0.24 }
 
-    /// The bundle's icon; the running app's where the bundle has none (a test run).
-    static let icon: NSImage = Bundle.main.image(forResource: "AppIcon") ?? NSApplication.shared.applicationIconImage
+    static var icon: NSImage {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return NSApp.applicationIconImage }
+        // The shared icon cache is cleared whenever the system style or tint changes.
+        let _ = SystemAppearance.shared.iconLook
+        return AppUsageIcon.icon(Bundle.main.bundlePath)
+    }
 
     var body: some View {
         Image(nsImage: Self.icon)

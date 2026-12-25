@@ -101,6 +101,8 @@ struct IslandWidgetView: View {
         case .chipTemperature: ChipTemperatureWidget(widget: widget, room: room)
         case .fanControl: FanControlWidget(widget: widget, room: room)
         case .appUsage: AppUsageWidget(widget: widget, room: room)
+        case .upNext: UpNextWidget(widget: widget, room: room)
+        case .lyrics: LyricsWidget(widget: widget, room: room)
         case .camera:
             CameraWidget(widget: widget, room: room)
         default:

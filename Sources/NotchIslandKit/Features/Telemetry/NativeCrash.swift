@@ -63,20 +63,23 @@ nonisolated struct NativeCrash: Sendable, Equatable {
               let body = try? JSONSerialization.jsonObject(with: Data(parts[1].utf8)) as? [String: Any],
               let rawThreads = body["threads"] as? [[String: Any]],
               let rawImages = body["usedImages"] as? [[String: Any]] else { return nil }
-        let images: [Image] = rawImages.compactMap { image in
+        // Frames name their binary by its place in the report's list: one that cannot be used keeps
+        // its place (left out, every frame after it would be put into the wrong binary).
+        let listed: [Image?] = rawImages.map { image in
             guard let uuid = image["uuid"] as? String, let base = number(image["base"]) else { return nil }
             let path = (image["path"] as? String).map { tilde($0, home: home) } ?? ""
             return Image(uuid: uuid.lowercased(), address: base, size: number(image["size"]) ?? 0,
                          name: image["name"] as? String ?? (path as NSString).lastPathComponent, path: path)
         }
+        let images = listed.compactMap { $0 }
         guard !images.isEmpty else { return nil }
         let faulting = body["faultingThread"] as? Int
         let threads: [Thread] = rawThreads.enumerated().map { index, thread in
             let frames: [Frame] = (thread["frames"] as? [[String: Any]] ?? []).compactMap { frame in
-                guard let index = frame["imageIndex"] as? Int, images.indices.contains(index),
+                guard let index = frame["imageIndex"] as? Int, listed.indices.contains(index), let image = listed[index],
                       let offset = number(frame["imageOffset"]) else { return nil }
-                let image = images[index]
-                return Frame(instructionAddress: image.address + offset, imageUUID: image.uuid, symbol: frame["symbol"] as? String)
+                // A damaged report's numbers may add up past the end: never a crash about a crash.
+                return Frame(instructionAddress: image.address &+ offset, imageUUID: image.uuid, symbol: frame["symbol"] as? String)
             }
             return Thread(id: index, name: (thread["name"] as? String) ?? (thread["queue"] as? String),
                           crashed: (thread["triggered"] as? Bool) ?? (index == faulting), frames: frames)
@@ -125,7 +128,7 @@ nonisolated struct NativeCrash: Sendable, Equatable {
         // MetricKit gives no sizes: each image runs to the furthest address seen in it.
         for (key, image) in images {
             let furthest = threads.flatMap(\.frames).filter { $0.imageUUID == key }.map(\.instructionAddress).max() ?? image.address
-            images[key]?.size = furthest - image.address + 4
+            images[key]?.size = furthest &- image.address &+ 4
         }
         let (kind, type): (Kind, String) = switch report.result {
         case .crash(let crash): (.crash, crash.exceptionType.map { "Mach exception \($0)" } ?? "Crash")

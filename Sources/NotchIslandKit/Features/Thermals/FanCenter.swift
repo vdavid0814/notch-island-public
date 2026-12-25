@@ -93,6 +93,10 @@ import ServiceManagement
     /// The installed copy was replaced in this run (once: one that still answers another revision
     /// is used as it is).
     @ObservationIgnored private var reinstalled = false
+    /// macOS is being asked whether the helper was switched on in Login Items.
+    @ObservationIgnored private var isAskingStatus = false
+    /// The connection given up once the helper has nothing to do (`hangUpWhenIdle`).
+    @ObservationIgnored private let hangUp = DelayedAction()
 
     /// The helper answers within this (holding a fan the first time takes M1–M4 up to fifteen
     /// seconds); past it the connection is dropped and the next request starts over.
@@ -102,6 +106,8 @@ import ServiceManagement
     static let askAgain: TimeInterval = 5
     /// How long the helper is given to hand the fans back before a reading that says held is believed.
     static let releaseTime: TimeInterval = 4
+    /// The fans with macOS this long: the helper is hung up on, and quits a minute later.
+    static let hangUpDelay: TimeInterval = 5
     /// How long the dial says the chip was too hot.
     static let heatNotice: TimeInterval = 8
 
@@ -137,11 +143,7 @@ import ServiceManagement
     }
 
     private func sample() {
-        // Switched on in Login Items meanwhile: ready, and the speed asked for is sent now.
-        if access == .needsApproval, daemon.status == .enabled {
-            access = .ready
-            if let pending { send(pending) }
-        }
+        askForApproval()
         if isSending, let sentAt, Date.now.timeIntervalSince(sentAt) > Self.answerTimeout {
             Log.fans.error("fan helper did not answer")
             unreachable(String(localized: "The fan helper did not answer."))
@@ -175,6 +177,22 @@ import ServiceManagement
         }
     }
 
+    /// Switched on in Login Items meanwhile: ready, and the speed asked for is sent now. Asked off the
+    /// main thread (~15 ms each time, every second while it waits).
+    private func askForApproval() {
+        guard access == .needsApproval, !isAskingStatus else { return }
+        isAskingStatus = true
+        Task {
+            let isEnabled = await Task.detached(priority: .utility) {
+                SMAppService.daemon(plistName: FanHelper.plistName).status == .enabled
+            }.value
+            isAskingStatus = false
+            guard isEnabled, access == .needsApproval else { return }
+            access = .ready
+            if let pending { send(pending) }
+        }
+    }
+
     // MARK: Setting
 
     /// Holds every fan at `fraction` of what it can do (0 standing still, 1 its fastest), until
@@ -182,6 +200,7 @@ import ServiceManagement
     func setSpeed(_ fraction: Double) {
         guard hasFans else { return }
         let fraction = min(max(fraction, 0), 1)
+        hangUp.cancel()
         held = fraction
         isTooHot = false
         askedAt = .now
@@ -192,6 +211,7 @@ import ServiceManagement
 
     /// Gives the fans back to macOS: its own curve, as from the factory.
     func setAutomatic() {
+        hangUp.cancel()
         held = nil
         isTooHot = false
         pending = nil
@@ -211,6 +231,7 @@ import ServiceManagement
                 Task { @MainActor in
                     if let error { Log.fans.error("fans to automatic: \(error, privacy: .public)") }
                     self.sample()
+                    self.hangUpWhenIdle()
                 }
             }
         }
@@ -249,8 +270,21 @@ import ServiceManagement
                     } else if let next = self.pending {
                         self.send(next)
                     }
+                    if self.held == nil { self.hangUpWhenIdle() }
                 }
             }
+        }
+    }
+
+    /// Nothing held and nothing asked for a few seconds: the connection is given up. The helper quits
+    /// by itself a minute after the last one ends, and with the app's open it stayed, root's, for as
+    /// long as the app ran. The next request connects again (launchd starts the helper).
+    private func hangUpWhenIdle() {
+        hangUp.schedule(after: Self.hangUpDelay) { [weak self] in
+            guard let self, held == nil, pending == nil, !isSending, waiting.isEmpty else { return }
+            connection?.invalidate()
+            connection = nil
+            checkedBuild = false
         }
     }
 
@@ -380,7 +414,8 @@ import ServiceManagement
         defer { connection.invalidate() }
         return await withCheckedContinuation { continuation in
             let answer = OneAnswer(continuation)
-            let helper = connection.remoteObjectProxyWithErrorHandler { error in
+            // Called on the connection's queue (`proxy()`).
+            let helper = connection.remoteObjectProxyWithErrorHandler { @Sendable error in
                 Log.fans.error("fan helper does not answer: \(error.localizedDescription, privacy: .public)")
                 answer.give(false)
             } as? any FanHelperProtocol
@@ -442,7 +477,9 @@ import ServiceManagement
 
     private func proxy() -> (any FanHelperProtocol)? {
         let connection = connection ?? connect()
-        return connection.remoteObjectProxyWithErrorHandler { error in
+        // Called on the connection's queue: without `@Sendable` Swift takes the closure for the main
+        // actor's and ends the app when the helper cannot be reached.
+        return connection.remoteObjectProxyWithErrorHandler { @Sendable error in
             Task { @MainActor in
                 Log.fans.error("fan helper connection: \(error.localizedDescription, privacy: .public)")
                 self.unreachable(error.localizedDescription)
@@ -485,10 +522,24 @@ import ServiceManagement
     private func connect() -> NSXPCConnection {
         let connection = NSXPCConnection(machServiceName: FanHelper.label, options: .privileged)
         connection.remoteObjectInterface = NSXPCInterface(with: (any FanHelperProtocol).self)
-        connection.invalidationHandler = { [weak self] in
+        connection.invalidationHandler = { [weak self, weak connection] in
             Task { @MainActor in
-                self?.connection = nil
-                self?.checkedBuild = false
+                // One given up may end after the next was made: that one stays.
+                guard let self, let connection, self.connection === connection else { return }
+                self.connection = nil
+                self.checkedBuild = false
+            }
+        }
+        // The helper ended while it was idle or holding (a crash): the one launchd starts next gives
+        // the fans back, so the speed held is asked for again. A request on its way has its own
+        // error (`unreachable`).
+        connection.interruptionHandler = { [weak self, weak connection] in
+            Task { @MainActor in
+                guard let self, let connection, self.connection === connection else { return }
+                self.checkedBuild = false
+                guard let held = self.held, !self.isSending else { return }
+                Log.fans.notice("fan helper ended; asking for the speed again")
+                self.setSpeed(held)
             }
         }
         connection.resume()

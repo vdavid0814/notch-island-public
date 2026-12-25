@@ -10,11 +10,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activations: (any NSObjectProtocol)?
     /// The last app in front other than NotchIsland.
     private var lastOtherFront: String?
+    private var menuBarItem: MenuBarItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `LSUIElement` already makes the bundle an agent; setting the policy as well keeps the
         // raw binary (run from `.build` during development) out of the Dock and the app switcher.
         NSApp.setActivationPolicy(.accessory)
+        // Writing to a helper that has just ended (the recorder told to stop) is an error, not the app's end.
+        signal(SIGPIPE, SIG_IGN)
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         source.setEventHandler { NSApp.terminate(nil) }
@@ -29,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.lastOtherFront = app }
         }
         AppModel.shared.start()
+        menuBarItem = MenuBarItem(model: .shared)
     }
 
     /// `notchisland://…`. URLs that launch the app arrive before `applicationDidFinishLaunching`;
@@ -37,11 +41,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls {
             PerfTrace.mark(url.absoluteString)
             guard let command = AppCommand.parse(url) else {
-                Log.app.error("unrecognised URL: \(url.absoluteString, privacy: .public)")
+                Log.app.error("unrecognised URL: \(url.scheme ?? "", privacy: .public)://\(url.host() ?? "", privacy: .public)")
+                continue
+            }
+            // Any web page can open these links: the ones for testing work on the developer's Mac only.
+            guard !command.isDeveloperOnly || Self.takesDeveloperCommands else {
+                Log.app.notice("ignored a developer's URL: \(url.host() ?? "", privacy: .public)")
                 continue
             }
             PerfTrace.measure("perform") { AppModel.shared.perform(command) }
         }
+    }
+
+    private static var takesDeveloperCommands: Bool {
+        #if DEBUG
+        true
+        #else
+        UserDefaults.standard.bool(forKey: DiagnosticsCenter.referenceKey)
+        #endif
     }
 
     /// Opening the app again from Finder, Spotlight or Launchpad shows Settings. With the menu bar

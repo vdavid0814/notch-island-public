@@ -41,7 +41,7 @@ struct SiriAnswerView: View {
                 .fixedSize(horizontal: false, vertical: true)
         case .sources(let names):
             HStack(spacing: 6) {
-                ForEach(names, id: \.self) { name in
+                ForEach(Array(names.enumerated()), id: \.offset) { _, name in
                     Button(name) { model.assistant.performSiri(.button(name)) }
                         .buttonStyle(SiriChipStyle())
                 }
@@ -60,7 +60,7 @@ struct SiriAnswerView: View {
             SiriComposerCard(composer: composer)
         case .buttons(let names):
             HStack(spacing: 8) {
-                ForEach(names, id: \.self) { name in
+                ForEach(Array(names.enumerated()), id: \.offset) { _, name in
                     Button { model.assistant.performSiri(.button(name)) } label: {
                         Text(name).frame(maxWidth: .infinity)
                     }
@@ -117,6 +117,12 @@ private struct SiriPictureView: View {
     let title: String
     @State private var image: NSImage?
     @State private var looked = false
+    /// The picture's place, measured before it is looked for: it comes as large as it is drawn.
+    @State private var width: CGFloat = 0
+    @Environment(\.displayScale) private var displayScale
+
+    private static let height: CGFloat = 200
+    private struct Look: Equatable { var title: String; var isMeasured: Bool }
 
     var body: some View {
         Group {
@@ -126,7 +132,7 @@ private struct SiriPictureView: View {
                         .resizable()
                         .scaledToFill()
                         .frame(maxWidth: .infinity)
-                        .frame(height: 200)
+                        .frame(height: Self.height)
                         .clipShape(.rect(cornerRadius: 16, style: .continuous))
                     Text(title)
                         .font(.system(size: 12, weight: .medium))
@@ -135,11 +141,16 @@ private struct SiriPictureView: View {
             } else if !looked {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(.white.opacity(0.06))
-                    .frame(height: 200)
+                    .frame(height: Self.height)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
         }
-        .task(id: title) {
-            image = await SiriPictures.shared.picture(title)
+        .task(id: Look(title: title, isMeasured: width > 0)) {
+            guard width > 0 else { return }
+            let found = await SiriPictures.shared.picture(title, filling: CGSize(width: width * displayScale, height: Self.height * displayScale))
+            // Another title in its place: that one looks for itself.
+            guard !Task.isCancelled else { return }
+            image = found
             looked = true
         }
     }
@@ -223,6 +234,7 @@ private struct SiriPhotoCell: View {
     let photo: SiriPhoto
     let allowed: Bool
     @State private var image: NSImage?
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Color.white.opacity(0.06)
@@ -253,7 +265,7 @@ private struct SiriPhotoCell: View {
             .help(photo.label)
             .task(id: allowed) {
                 guard allowed else { return }
-                image = await SiriPictures.shared.photo(photo, side: 120)
+                image = await SiriPictures.shared.photo(photo, side: 120 * displayScale)
             }
     }
 }
@@ -289,9 +301,9 @@ private struct SiriComposerCard: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(.white.opacity(0.08), in: .rect(cornerRadius: 10, style: .continuous))
-                .onSubmit { if let send, !text.isEmpty { model.assistant.sendSiriMessage(text, with: send) } }
+                .onSubmit { if let send, !text.trimmingCharacters(in: .whitespaces).isEmpty { model.assistant.sendSiriMessage(text, with: send) } }
             HStack(spacing: 8) {
-                ForEach(composer.actions, id: \.self) { title in
+                ForEach(Array(composer.actions.enumerated()), id: \.offset) { _, title in
                     Button {
                         if title == send { model.assistant.sendSiriMessage(text, with: title) } else { model.assistant.performSiri(.button(title)) }
                     } label: {

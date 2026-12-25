@@ -47,7 +47,8 @@ nonisolated enum ClipboardLayout {
         let copies = widget.hasPlacedParts ? nil : rows.first { room.hidden.contains(.clipText($0)) }.map { $0 - 1 }
         if widget.config.count == nil, let copies, copies < lines * fitting { return ListColumns(all: copies, fitting: fitting, lines: lines, gap: columnGap) }
         let wanted = min(widget.config.count ?? lines * fitting, copies ?? rows.upperBound)
-        return ListColumns(wanted, fitting: fitting, lines: lines, most: held(room, leastPitch), gap: columnGap)
+        // One row stays one line (`setting` has the one middle), where more were set than its columns hold too.
+        return ListColumns(wanted, fitting: fitting, lines: lines, most: isOne ? 1 : held(room, leastPitch), gap: columnGap)
     }
 
     /// How many copies it shows at its size on a page's own cells (Settings' stepper).

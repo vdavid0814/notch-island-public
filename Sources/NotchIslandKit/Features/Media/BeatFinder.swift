@@ -26,8 +26,10 @@ nonisolated enum BeatFinder {
         guard fluxMean > 0 else { return nil }
         flux = flux.map { max($0 - fluxMean * 0.5, 0) }
         // The period: the strongest autocorrelation within the range, refined between samples.
-        let lags = max(2, Int(range.lowerBound / step))...min(flux.count / 2, Int(range.upperBound / step))
-        guard lags.lowerBound < lags.upperBound else { return nil }
+        let shortest = max(2, Int(range.lowerBound / step)), longest = min(flux.count / 2, Int(range.upperBound / step))
+        // Compared before they are a range: slices a stall spread out (or crowded) turn them round.
+        guard shortest < longest else { return nil }
+        let lags = shortest...longest
         func correlation(_ lag: Int) -> Double {
             var total = 0.0
             for i in 0..<(flux.count - lag) { total += flux[i] * flux[i + lag] }

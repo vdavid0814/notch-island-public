@@ -122,6 +122,10 @@ nonisolated struct ElementID: RawRepresentable, Hashable, Codable, Sendable, Ide
     static let usageDay = ElementID(rawValue: "usageDay")
     /// Usage by App's rows.
     static let appList = ElementID(rawValue: "appList")
+    /// Up Next's rows.
+    static let eventList = ElementID(rawValue: "eventList")
+    /// Lyrics' words.
+    static let lyrics = ElementID(rawValue: "lyrics")
     // Fan Control: the fans' dial (its speed is `value`, its word `label`), the chip's temperature
     // as a dial of its own, and the graph of both (the speed's graph of before, "rpmGraph", is in it
     // now: a saved widget's is left out).

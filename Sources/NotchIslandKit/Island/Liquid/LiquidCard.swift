@@ -1,5 +1,4 @@
 import AppKit
-import CoreAudio
 import SwiftUI
 
 /// What the liquid card shows: the volume (for a change macOS shows its own card for, an AirPods
@@ -109,7 +108,7 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         self.model = model
     }
 
-    var isShown: Bool { state.motion != nil }
+    var isShown: Bool { state.isShown }
 
     /// A volume change. True when this card answers it (the island shows nothing then).
     func handleLevel(_ kind: LevelKind, source: LevelChangeSource, duration: TimeInterval, flows: Bool = true) -> Bool {
@@ -121,12 +120,12 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
             return source == .external || source == .key ? comeBack(duration: duration) : false
         }
         if isShown {
-            if case .airPods = state.kind {} else { state.kind = .volume(name: Self.outputName()) }
+            if case .airPods = state.kind {} else { state.kind = .volume(name: model.levels.outputName) }
             hideAfter = max(hideAfter, Date().addingTimeInterval(duration))
             return true
         }
         guard source == .external else { return false }
-        return begin(.volume(name: Self.outputName()), duration: duration, islandBanner: .levelCovering(.volume), flows: flows)
+        return begin(.volume(name: model.levels.outputName), duration: duration, islandBanner: .levelCovering(.volume), flows: flows)
     }
 
     /// The volume was touched elsewhere without moving (a stem swipe at the top or bottom of the
@@ -168,8 +167,11 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
     private func begin(_ kind: LiquidCardKind, duration: TimeInterval, islandBanner: BannerKind, flows: Bool) -> Bool {
         guard let metrics = model.metrics else { return false }
         let situation = model.fullscreen.fullscreenApps.count
-        // Already up (headphones are announced once their batteries are read): there.
-        let expected = SystemVolumeCard.find()
+        // Already up (headphones are announced once their batteries are read): there. Not looked for at
+        // a change of the volume, whose card comes up after it, where it did before: with the island
+        // over it, every step of a slider listed all the windows here, on the main thread. Should it
+        // be elsewhere after all, `watchCard` sees it, off this thread.
+        let expected = (kind.card == .airPods ? SystemVolumeCard.find() : nil)
             ?? memory.expected(fullscreenApps: situation, notch: metrics.notchRect, screen: metrics.screenFrame)
         if !flows || SystemVolumeCard.isUnderNotch(expected, notch: metrics.notchRect) {
             watchCard(situation: situation, duration: duration, flowing: false, kind: kind, islandBanner: islandBanner, flows: flows)
@@ -191,6 +193,7 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         state.notch = metrics.notchRect
         state.frame = Self.frame(covering: [cover.rect, notchCard.rect], metrics: metrics)
         state.surfaceShown = false
+        state.prepare(towards: cover)
         let panel = self.panel ?? makePanel()
         panel.level = IslandPanel.coveringLevel
         panel.ignoresMouseEvents = true
@@ -234,6 +237,11 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
     /// macOS's card came up elsewhere than expected: there instead, as liquid again.
     private func move(to window: CGRect) {
         guard let metrics = model.metrics else { return }
+        // Not on its way yet (its frames are still being worked out): sent there from the start.
+        guard state.motion != nil else {
+            show(state.kind, towards: window, metrics: metrics, duration: hideAfter.timeIntervalSinceNow)
+            return
+        }
         let cover = LiquidFlow.cover(overCardWindow: window, kind: state.kind.card)
         let frame = Self.frame(covering: [state.frame, cover.rect], metrics: metrics)
         if frame != state.frame {
@@ -268,6 +276,8 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
 
     private func hide() {
         landing?.cancel()
+        // Never left the notch (its frames were still being worked out): nothing to run back.
+        guard state.motion != nil else { return putAway() }
         panel?.ignoresMouseEvents = true
         state.contentVisible = false
         // Liquid again (the black over the surface) as it already runs back: macOS's card has gone.
@@ -285,18 +295,28 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
                 self.state.surfaceShown = false
                 try? await Task.sleep(for: .seconds(total - Self.toLiquid))
                 guard !Task.isCancelled else { return }
-                self.state.stop()
-                self.liquidLayer.removeAllAnimations()
-                self.liquidLayer.path = nil
-                self.panel?.orderOut(nil)
-                if self.needsPrewarm {
-                    self.needsPrewarm = false
-                    self.prewarm()
-                }
+                self.putAway()
             }
         }
         Log.levels.notice("liquid card back")
         DiagnosticsFlow.record("liquid card back")
+    }
+
+    /// The window goes, with all that was under way in it: the drop is home, never left, or has no
+    /// screen any more.
+    private func putAway() {
+        landing?.cancel()
+        // Frames still being worked out are kept for the next time, not played.
+        playID += 1
+        state.stop()
+        liquidLayer.removeAllAnimations()
+        liquidLayer.path = nil
+        panel?.ignoresMouseEvents = true
+        panel?.orderOut(nil)
+        if needsPrewarm {
+            needsPrewarm = false
+            prewarm()
+        }
     }
 
     // MARK: macOS's card
@@ -334,7 +354,13 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
                 let quick = Date().timeIntervalSince(started) < Self.quickPollTime
                 try? await Task.sleep(for: quick ? Self.quickPoll : Self.slowPoll, tolerance: .milliseconds(5))
                 var card = await SystemVolumeCard.findOffMain()
-                guard !Task.isCancelled, let self, let metrics = self.model.metrics else { return }
+                guard !Task.isCancelled, let self else { return }
+                guard let metrics = self.model.metrics else {
+                    // The island's screen has gone (the lid closed): nothing would take the cover off
+                    // the next one any more.
+                    if self.isShown { self.putAway() }
+                    return
+                }
                 let now = Date()
                 if card != nil {
                     missingSince = nil
@@ -557,9 +583,13 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         let move = LiquidFrames.Move(make: make, duration: duration, notch: state.notch, frame: state.frame)
         Task { [weak self] in
             let paths = if let cached { cached } else { await Self.trace(move) }
-            guard let self, self.playID == id else { return }
-            if let key, cached == nil { self.framesCache[key] = paths }
-            if self.framesCache.count > 12 { self.framesCache.removeAll() }
+            guard let self else { return }
+            // Kept also when something newer plays by now: worked out once, whoever asks next has them.
+            if let key, cached == nil {
+                if self.framesCache.count > 12 { self.framesCache.removeAll() }
+                self.framesCache[key] = paths
+            }
+            guard self.playID == id else { return }
             self.state.start(make(Date()))
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -600,12 +630,6 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         let top = metrics.screenFrame.maxY
         return CGRect(x: union.minX, y: union.minY, width: union.width, height: top - union.minY).integral
     }
-
-    /// The output macOS's card names (the AirPods, usually).
-    static func outputName() -> String {
-        DiagnosticsEnvironment.defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)
-            .flatMap(DiagnosticsEnvironment.deviceName) ?? "Volume"
-    }
 }
 
 /// Where the liquid is: what it is doing since when, the window it is drawn in, what the card shows,
@@ -630,6 +654,9 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
     var frame: CGRect = .zero
     var notch: CGRect = .zero
     private(set) var motion: Motion?
+    /// Where the drop is about to be sent, while the frames of its way out are being worked out: it is
+    /// still in the notch, but the card is spoken for.
+    private var pending: LiquidBlob?
     /// When the drop left the notch: its neck thins with that time, also through a move.
     private var leftNotch: Date?
     var kind: LiquidCardKind = .volume(name: "")
@@ -638,6 +665,11 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
     var contentVisible = false
     /// The pointer is on the card.
     var isHeld = false
+
+    /// The card is up or on its way. Counted from `prepare`: counted from the first motion, every
+    /// change of the volume during the ~0.3 s its frames take began it all over again, and while the
+    /// volume kept moving the liquid never left.
+    var isShown: Bool { motion != nil || pending != nil }
 
     /// Running back into the notch.
     var isLeaving: Bool {
@@ -656,11 +688,19 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
         switch motion {
         case .out(_, _, let to), .move(_, _, let to): to
         case .landed(let blob): blob
-        case .back, nil: nil
+        case .back: nil
+        case nil: pending
         }
     }
 
+    /// The drop is to go to `target` as soon as its frames are worked out.
+    func prepare(towards target: LiquidBlob) {
+        guard motion == nil else { return }
+        pending = target
+    }
+
     func start(_ motion: Motion) {
+        pending = nil
         switch motion {
         case .out(let start, _, _): leftNotch = start
         case .back: leftNotch = nil
@@ -676,6 +716,7 @@ nonisolated enum LiquidCardKind: Equatable, Sendable {
 
     func stop() {
         motion = nil
+        pending = nil
         leftNotch = nil
         contentVisible = false
         surfaceShown = false

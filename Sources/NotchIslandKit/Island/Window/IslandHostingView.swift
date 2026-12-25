@@ -42,6 +42,8 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
     private var trackingArea: NSTrackingArea?
     private var isPointerInside = false
     private var isDragInside = false
+    /// What the latest drag's pasteboard answered (`carriesDrop`).
+    private var peeked: (drag: Int, carriesDrop: Bool)?
     private var isPointerRefreshPending = false
     private var updatePassDepth = 0
 
@@ -79,7 +81,23 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
     /// Animation transaction (`PanelPageMotion.follow`).
     var afterLayout: (() -> Void)?
 
+    /// The window is being given another frame round a canvas that stays as it is (`StageContentView`):
+    /// AppKit lays its views out inside `setFrame`, and what SwiftUI would do in it — the island is
+    /// elsewhere in the window, all the same on the screen — waits for the turn's own update.
+    var isWindowMoving = false {
+        didSet {
+            guard !isWindowMoving, waitsForLayout else { return }
+            waitsForLayout = false
+            needsLayout = true
+        }
+    }
+    private var waitsForLayout = false
+
     override func layout() {
+        guard !isWindowMoving else {
+            waitsForLayout = true
+            return
+        }
         updatePassDepth += 1
         defer { updatePassDepth -= 1 }
         super.layout()
@@ -208,12 +226,17 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
     }
 
     override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        isDragInside && ShelfDrop.read(sender.draggingPasteboard, peek: true) != nil
+        isDragInside && carriesDrop(sender)
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard let drop = ShelfDrop.read(sender.draggingPasteboard, peek: false) else {
+            // Its types promised something and nothing usable was there (a text of spaces): the drag
+            // is over all the same. Said nowhere, the island stayed open as a drop target.
+            endDragInside()
+            return false
+        }
         isDragInside = false
-        guard let drop = ShelfDrop.read(sender.draggingPasteboard, peek: false) else { return false }
         return onDrop?(drop) ?? false
     }
 
@@ -221,9 +244,26 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
         endDragInside()
     }
 
+    /// Also after a drop this view turned down itself (`prepareForDragOperation`), which ends in none
+    /// of the calls above.
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        endDragInside()
+    }
+
+    /// Whether the drag brings something for the shelf, asked of its pasteboard once per drag: AppKit
+    /// reports a drag over the view many times a second, moving or not, and each look read the
+    /// pasteboard over again on the main thread.
+    private func carriesDrop(_ sender: any NSDraggingInfo) -> Bool {
+        let drag = sender.draggingSequenceNumber
+        if let peeked, peeked.drag == drag { return peeked.carriesDrop }
+        let carriesDrop = ShelfDrop.read(sender.draggingPasteboard, peek: true) != nil
+        peeked = (drag, carriesDrop)
+        return carriesDrop
+    }
+
     private func updateDrag(_ sender: any NSDraggingInfo) -> NSDragOperation {
         let over = region.contains(convert(sender.draggingLocation, from: nil))
-        guard over, acceptsDrop?() ?? false, ShelfDrop.read(sender.draggingPasteboard, peek: true) != nil else {
+        guard over, acceptsDrop?() ?? false, carriesDrop(sender) else {
             endDragInside()
             return []
         }
@@ -259,10 +299,9 @@ nonisolated enum ShelfDrop: Equatable {
         if types.contains(.png) || types.contains(.tiff) {
             if peek { return .content(.image(Data())) }
             if let png = pasteboard.data(forType: .png) { return .content(.image(png)) }
-            if let tiff = pasteboard.data(forType: .tiff),
-               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                return .content(.image(png))
-            }
+            // As it comes: made a PNG away from the main thread (`ShelfFiles.make`), a large picture
+            // held the island still as it opened on the shelf.
+            if let tiff = pasteboard.data(forType: .tiff), ShelfFiles.isPicture(tiff) { return .content(.image(tiff)) }
         }
         if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL])?.first,
            let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {

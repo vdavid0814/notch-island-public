@@ -23,6 +23,10 @@ import Observation
     @ObservationIgnored private let interceptor = MediaKeyInterceptor()
     /// Last state reported by the HAL; its capabilities drive the key policy.
     @ObservationIgnored private var volumeState = VolumeSnapshot.noDevice
+    /// The output macOS's volume card names (the AirPods, usually): known from the last reading. Asked
+    /// of CoreAudio by the cards themselves, every change of the volume waited for its server twice on
+    /// the main thread.
+    var outputName: String { volumeState.deviceName ?? "Volume" }
     @ObservationIgnored private var writeQueues: [LevelKind: WriteQueue] = [:]
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var wantsInterception = false

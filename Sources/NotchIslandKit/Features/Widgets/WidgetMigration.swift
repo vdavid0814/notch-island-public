@@ -85,7 +85,7 @@ nonisolated enum WidgetMigration {
 }
 
 /// Any JSON, kept as it was read: a widget of a kind this build does not know is written back
-/// unchanged (`WidgetBoard.foreign`).
+/// unchanged (`WidgetBoard.foreign`), and so is whatever else it cannot read (`SavedEntry`).
 nonisolated enum JSONValue: Codable, Hashable, Sendable {
     case null
     case bool(Bool)

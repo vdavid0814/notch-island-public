@@ -40,7 +40,8 @@ import Testing
 
     /// Plain searches are not sums: a word, a bare number, a constant, an app's name.
     @Test func searchesAreLeftAlone() {
-        for text in ["e", "excel", "pi", "42", "log", "tan", "Xcode", "iPhone 17", "2 apples", "1+", "(3", "hello world"] {
+        for text in ["e", "excel", "pi", "42", "log", "tan", "Xcode", "iPhone 17", "2 apples", "1+", "(3", "hello world",
+                     "2024-12 report", "2 * 3 abc", "10-4 log"] {
             #expect(AssistantCalculator.calculate(text) == nil, "\(text)")
         }
     }

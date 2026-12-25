@@ -129,8 +129,9 @@ nonisolated enum ReadingLayout {
         }
     }
 
-    /// Read without its letter there ("115°"), and in three figures.
-    private static let isFahrenheit = Locale.current.measurementSystem == .us
+    /// Read without its letter there ("115°"), and in three figures. (Asked anew each time, as `isTwelveHour`: the values
+    /// follow System Settings at once, and their room with them.)
+    private static var isFahrenheit: Bool { Locale.current.measurementSystem == .us }
 
     /// About the longest a value comes to read, but for its unit: in round figures, or to a decimal.
     private static func longest(_ kind: IslandWidgetKind, isRound: Bool) -> String {
@@ -148,8 +149,8 @@ nonisolated enum ReadingLayout {
     }
 
     /// A time as this Mac writes it.
-    private static let time = isTwelveHour ? "10:58 PM" : "22:58"
-    private static let isTwelveHour = [.oneToTwelve, .zeroToEleven].contains(Locale.current.hourCycle)
+    private static var time: String { isTwelveHour ? "10:58 PM" : "22:58" }
+    private static var isTwelveHour: Bool { [.oneToTwelve, .zeroToEleven].contains(Locale.current.hourCycle) }
 
     /// One that comes now and then, longer than those a value is sized by: with room beside its words it has that.
     private static func rare(_ kind: IslandWidgetKind) -> String? {

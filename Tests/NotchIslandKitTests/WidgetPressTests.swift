@@ -208,6 +208,20 @@ extension Driven {
             }
         }
 
+        /// Clicked where the song was when it was last sought (or began), long after it played on from there.
+        @Test func nowPlayingLineAtTheLastPlaceSought() async {
+            let model = AppModel()
+            model.media.injectDemo(NowPlayingItem(title: "A Song", artist: "Artist", album: "Album", duration: 20), playing: true)
+            let stage = await WidgetStage(P.widget(.nowPlaying, 7, 3), model: model)
+            defer { stage.close() }
+            let line = stage.frame(.progress)
+            model.media.send(.seek(4))
+            await stage.settle(1.5)
+            await stage.click(CGPoint(x: line.minX + line.width * 0.2, y: line.minY + 9))
+            let position = model.media.clock?.position(at: .now) ?? -1
+            #expect(abs(position - 4) < 0.6, "\(position)")
+        }
+
         @Test func levelRing() async {
             var value = 0.5
             let view = LevelRing(value: 0.5, diameter: 76) { value = $0 }.frame(width: 76, height: 76).environment(AppModel())

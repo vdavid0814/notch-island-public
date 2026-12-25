@@ -33,8 +33,10 @@ nonisolated enum BatteryUsage {
         let sorted = records.sorted { $0.time < $1.time }
         let readings = sorted.filter(\.kind.carriesLevel)
         var used: [Date: Double] = [:]
-        // Each drop on battery, counted on the day it was read.
-        for (a, b) in zip(readings, readings.dropFirst()) where !a.isCharging && !b.isCharging && b.level < a.level {
+        // Each drop on battery, counted on the day it was read (not one on the charger all along, held
+        // at a limit there: nothing used it).
+        for (a, b) in zip(readings, readings.dropFirst()) where !a.isCharging && !b.isCharging && b.level < a.level
+            && !(a.flags.contains(.pluggedIn) && b.flags.contains(.pluggedIn)) {
             used[calendar.startOfDay(for: b.date), default: 0] += Double(a.level - b.level)
         }
         let first = sorted.first?.date

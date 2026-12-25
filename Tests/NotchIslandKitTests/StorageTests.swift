@@ -111,6 +111,20 @@ import Testing
         #expect(spots.filter { ["macos-assets", "temporary", "swap", "system-logs"].contains($0.id) }.allSatisfy { $0.removal == .none })
     }
 
+    /// A report measured anew counts from then, whatever the one before it was from: it is shown
+    /// again without measuring for its ten minutes.
+    @MainActor @Test func aNewReportIsKeptFromWhenItWasMade() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let old = StorageReport(home: root)
+        old.finished(appData: [], snapshots: 1, at: .now.addingTimeInterval(-2 * StorageReport.keptFor))
+        StorageReport(home: root).finished(appData: [], snapshots: 2)
+        let next = StorageReport(home: root)
+        next.start()
+        #expect(next.isDone && next.snapshots == 2)
+        next.stop()
+    }
+
     @Test func fullDiskAccessIsAPermission() {
         #expect(PermissionKind.allCases.contains(.fullDiskAccess))
         #expect(PermissionKind.fullDiskAccess.pane == "Privacy_AllFiles")

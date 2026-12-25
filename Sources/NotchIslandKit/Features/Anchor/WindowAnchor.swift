@@ -127,15 +127,6 @@ import Observation
         }
     }
 
-    /// One window of an app, by its window-server id (Spotlight's "Anchor this window").
-    func anchor(_ server: ServerWindow) {
-        guard isEnabled else { return refused(.notTrusted) }
-        guard !StageManager.isEnabled else { return refused(.stageManager) }
-        Task { [weak self] in
-            self?.anchor(await AXWorker.shared.window(matching: server, bundleID: Self.bundleID(of: server.pid)))
-        }
-    }
-
     private func anchor(_ result: Result<AnchorWindow, AnchorRefusal>) {
         switch result {
         case .failure(let refusal):
@@ -189,13 +180,6 @@ import Observation
         Log.anchor.notice("released \(held.window.bundleID ?? "?", privacy: .public): \(reason, privacy: .public)")
         DiagnosticsFlow.record("anchor: released (\(reason))")
         onHeldChanged?(nil)
-    }
-
-    /// The held window and its app come to the front (the live copy was clicked).
-    func bringForward() {
-        guard let held else { return }
-        NSRunningApplication(processIdentifier: held.window.pid)?.activate()
-        Task { await AXWorker.shared.raise(held.window.ref) }
     }
 
     private func refused(_ refusal: AnchorRefusal) {
@@ -289,6 +273,7 @@ import Observation
             if condition.fullScreen { return self.release(reason: "full screen") }
             if condition.minimized {
                 self.held?.isDormant = true
+                self.onHeldChanged?(self.held)
                 return
             }
             let resized = abs(frame.width - held.rest.width) > 1 || abs(frame.height - held.rest.height) > 1

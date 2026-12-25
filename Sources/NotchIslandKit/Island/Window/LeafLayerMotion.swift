@@ -132,6 +132,7 @@ extension View {
     /// No transaction of its own here or below: committed from inside SwiftUI's update, one sent
     /// what was drawn so far to the screen at once.
     func begin(duration: CFTimeInterval, timing: CAMediaTimingFunction, glide: CGFloat, carousel: Carousel? = nil) -> Bool {
+        wasSwipeTurn = carousel != nil
         guard let items = LeafLayers.between(.pagesBegin, .pagesEnd), !items.isEmpty else { return false }
         nextID += 1
         var flight = Flight(id: nextID, duration: carousel?.spring.settling ?? duration, timing: timing, glide: glide,
@@ -145,7 +146,7 @@ extension View {
             let state = (opacity: shown.opacity, position: shown.position, glides: item.opacity == 0 || isMoving)
             let id = ObjectIdentifier(item)
             flight.before[id] = state
-            item.removeAnimation(forKey: Self.fingersKey)
+            letGo(item)
             if let carousel {
                 // A swipe moves at once, without waiting for SwiftUI to draw the new page (that
                 // wait was a stop in the middle of the move): the shown page slides a page's width
@@ -229,9 +230,13 @@ extension View {
     // MARK: The fingers
 
     static let fingersKey = "ni.pageFingers"
+    /// Holds the neighbour's items drawn whole while the fingers have them (hidden, they are transparent).
+    static let seenKey = "ni.pageFingers.seen"
     /// Set by a two-finger swipe right before the page turn it makes (`IslandController`): that
     /// switch is the swipe's (`IslandWindowController` reads it, once).
     var isSwipeTurn = false
+    /// Whether the last switch was a swipe's: the header's bar then shows the new page at once.
+    private(set) var wasSwipeTurn = false
 
     /// A swipe's spring.
     struct Spring {
@@ -257,6 +262,11 @@ extension View {
         /// The shown page, and the neighbour seen beside it with how far from its waiting place.
         var page: ExpandedPage
         var peek: Peek?
+        /// Their items, looked up again only once SwiftUI has laid the island out anew (`follow()`):
+        /// the fingers send up to 120 steps a second.
+        var items: [CALayer]
+        var peekItems: [CALayer]
+        var isStale = false
 
         func value(at now: CFTimeInterval) -> CGFloat {
             let t = duration > 0 ? min(1, max(0, (now - start) / duration)) : 1
@@ -281,28 +291,45 @@ extension View {
     /// gliding to each new one. The render server draws it; SwiftUI is not asked for anything.
     func followFingers(_ offset: CGFloat, page: ExpandedPage, peek: Peek?) {
         let now = CACurrentMediaTime()
-        let current = fingers.map { $0.page == page ? $0.value(at: now) : 0 } ?? 0
-        if let old = fingers?.peek, old != peek, let items = LeafLayers.between(.pageBegin(old.page), .pageEnd(old.page)) {
-            for item in items { item.removeAnimation(forKey: Self.fingersKey) }
-        }
-        let peekFrom = fingers?.peek == peek ? current : offset
-        fingers = Fingers(from: current, to: offset, start: now, duration: Self.fingersCatchUp, page: page, peek: peek)
+        let last = fingers
+        let current = last.map { $0.page == page ? $0.value(at: now) : 0 } ?? 0
+        let isNewPeek = last?.peek != peek
+        let isLookedUp = last.map { $0.page != page || $0.isStale } ?? true
+        if isNewPeek { last?.peekItems.forEach(letGo) }
+        let items = isLookedUp ? Self.items(of: page) : last?.items ?? []
+        let peekItems = isLookedUp || isNewPeek ? peek.map { Self.items(of: $0.page) } ?? [] : last?.peekItems ?? []
+        fingers = Fingers(from: current, to: offset, start: now, duration: Self.fingersCatchUp, page: page, peek: peek,
+                          items: items, peekItems: peekItems)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for item in LeafLayers.between(.pageBegin(page), .pageEnd(page)) ?? [] {
-            item.add(follow(from: current, to: offset, shows: false), forKey: Self.fingersKey)
-        }
+        // One animation for all of a page's items: made for each (three objects for each of the
+        // neighbour's), they were a quarter of the turn's main thread (sampled, Dec 24).
+        let glide = glide(from: current, to: offset)
+        for item in items { item.add(glide, forKey: Self.fingersKey) }
         if let peek {
-            for item in LeafLayers.between(.pageBegin(peek.page), .pageEnd(peek.page)) ?? [] {
-                item.add(follow(from: peek.base + peekFrom, to: peek.base + offset, shows: true), forKey: Self.fingersKey)
+            let glide = self.glide(from: peek.base + (isNewPeek ? offset : current), to: peek.base + offset)
+            for item in peekItems { item.add(glide, forKey: Self.fingersKey) }
+            if isLookedUp || isNewPeek {
+                let seen = seen(for: 1_000)
+                for item in peekItems { item.add(seen, forKey: Self.seenKey) }
             }
         }
         CATransaction.commit()
     }
 
-    /// An additive glide sideways, held at its end; `shows`: the item drawn whole meanwhile (a
-    /// hidden page's).
-    private func follow(from: CGFloat, to: CGFloat, shows: Bool) -> CAAnimation {
+    /// One page's items (its marks bound them).
+    private static func items(of page: ExpandedPage) -> [CALayer] {
+        LeafLayers.between(.pageBegin(page), .pageEnd(page)) ?? []
+    }
+
+    /// The item without what the fingers gave it.
+    private func letGo(_ item: CALayer) {
+        item.removeAnimation(forKey: Self.fingersKey)
+        item.removeAnimation(forKey: Self.seenKey)
+    }
+
+    /// An additive glide sideways, held at its end.
+    private func glide(from: CGFloat, to: CGFloat) -> CAAnimation {
         let glide = CABasicAnimation(keyPath: "position")
         glide.isAdditive = true
         glide.fromValue = NSValue(point: CGPoint(x: from, y: 0))
@@ -310,19 +337,17 @@ extension View {
         glide.duration = Self.fingersCatchUp
         glide.timingFunction = CAMediaTimingFunction(name: .easeOut)
         glide.fillMode = .forwards
-        guard shows else {
-            glide.isRemovedOnCompletion = false
-            return glide
-        }
+        glide.isRemovedOnCompletion = false
+        return glide
+    }
+
+    /// The item drawn whole for `duration`, whatever its layer is set to (a hidden page's).
+    private func seen(for duration: CFTimeInterval) -> CAAnimation {
         let seen = CABasicAnimation(keyPath: "opacity")
         seen.fromValue = 1
         seen.toValue = 1
-        seen.duration = 1_000
-        let group = CAAnimationGroup()
-        group.animations = [glide, seen]
-        group.duration = 1_000
-        group.isRemovedOnCompletion = false
-        return group
+        seen.duration = duration
+        return seen
     }
 
     /// The fingers let go without turning the page: the shown page springs back to its place, the
@@ -333,7 +358,7 @@ extension View {
         let offset = held.value(at: CACurrentMediaTime())
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let back = { (item: CALayer, from: CGFloat, to: CGFloat, shows: Bool) in
+        let back = { (items: [CALayer], from: CGFloat, to: CGFloat, shows: Bool) in
             let spring = CASpringAnimation(keyPath: "position")
             spring.isAdditive = true
             spring.fromValue = NSValue(point: CGPoint(x: from, y: 0))
@@ -342,26 +367,15 @@ extension View {
             spring.stiffness = 260
             spring.damping = 24
             spring.duration = spring.settlingDuration
-            guard shows else {
+            let seen = shows ? self.seen(for: spring.duration) : nil
+            for item in items {
                 item.add(spring, forKey: Self.fingersKey)
-                return
+                if let seen { item.add(seen, forKey: Self.seenKey) }
             }
-            let seen = CABasicAnimation(keyPath: "opacity")
-            seen.fromValue = 1
-            seen.toValue = 1
-            let group = CAAnimationGroup()
-            group.animations = [spring, seen]
-            group.duration = spring.duration
-            seen.duration = spring.duration
-            item.add(group, forKey: Self.fingersKey)
         }
-        for item in LeafLayers.between(.pageBegin(held.page), .pageEnd(held.page)) ?? [] {
-            back(item, offset, 0, false)
-        }
+        back(held.isStale ? Self.items(of: held.page) : held.items, offset, 0, false)
         if let peek = held.peek {
-            for item in LeafLayers.between(.pageBegin(peek.page), .pageEnd(peek.page)) ?? [] {
-                back(item, peek.base + offset, peek.base, true)
-            }
+            back(held.isStale ? Self.items(of: peek.page) : held.peekItems, peek.base + offset, peek.base, true)
         }
         CATransaction.commit()
     }
@@ -387,6 +401,7 @@ extension View {
     /// After each of SwiftUI's updates while a switch runs (`IslandHostingView.layout`): the shown
     /// page's new items are held unseen until the start, or, after it, start where the others are.
     func follow() {
+        fingers?.isStale = true
         guard var flight else { return }
         if let started = flight.started, CACurrentMediaTime() >= started + flight.duration {
             self.flight = nil

@@ -41,6 +41,11 @@ nonisolated struct FeatureState: Sendable, Equatable {
     /// The anchored window is copied live while covered (the preference; Screen Recording is
     /// checked where the stream starts).
     var anchorMirror = false
+    /// The notch on the Lock Screen: the setting, and the Lock Screen being up to show it on.
+    var lockScreen = false
+    var lockScreenShown = false
+    /// The player is not listened to: suspended, unless the Lock Screen shows the song.
+    var mediaSuspended = false
 
     /// Everything stopped: the state before `start()` and after `stop()`.
     static let off = FeatureState()
@@ -67,7 +72,9 @@ nonisolated struct FeatureState: Sendable, Equatable {
         anchorByDrag: Bool = false,
         anchorMirror: Bool = false,
         anchorPaused: Bool = false,
-        anchorAway: Bool = false
+        anchorAway: Bool = false,
+        lockScreen: LockScreenSettings = LockScreenSettings(),
+        lockedAwake: Bool = false
     ) {
         nowPlaying = showNowPlaying
         webMedia = showNowPlaying && showWebMedia
@@ -96,6 +103,9 @@ nonisolated struct FeatureState: Sendable, Equatable {
         self.anchorMirror = anchor && anchorMirror
         self.anchorPaused = anchor && (anchorPaused || anchorAway || suspended)
         anchorMirrorPaused = anchor && (anchorPaused || suspended)
+        self.lockScreen = lockScreen.isOn
+        lockScreenShown = lockScreen.isOn && lockedAwake
+        mediaSuspended = suspended && !(lockScreenShown && lockScreen.showsSong)
     }
 
     /// The side effects that move the features from `applied` (nil = never) to `new`, in the
@@ -133,9 +143,14 @@ nonisolated struct FeatureState: Sendable, Equatable {
             actions.append(new.dragMonitor ? .startDragMonitor : .stopDragMonitor)
         }
 
+        if new.lockScreen && !old.lockScreen { actions.append(.setLockScreen(true)) }
+        // Gone from the Lock Screen before the island is back, up there after it went.
+        if !new.lockScreenShown && old.lockScreenShown { actions.append(.showLockScreen(false)) }
         if new.suspended != old.suspended {
             actions.append(.setSuspended(new.suspended))
         }
+        if new.lockScreenShown && !old.lockScreenShown { actions.append(.showLockScreen(true)) }
+        if !new.lockScreen && old.lockScreen { actions.append(.setLockScreen(false)) }
 
         if new.fullscreenMonitor != old.fullscreenMonitor {
             actions.append(.setFullscreenMonitor(new.fullscreenMonitor))
@@ -173,6 +188,8 @@ nonisolated enum FeatureAction: Sendable, Equatable {
     case requestAccessibility
     case startDragMonitor, stopDragMonitor
     case setSuspended(Bool)
+    case setLockScreen(Bool)
+    case showLockScreen(Bool)
     case setFullscreenMonitor(Bool)
     case setHidden(Bool)
     case setFullscreenPresent(Bool)

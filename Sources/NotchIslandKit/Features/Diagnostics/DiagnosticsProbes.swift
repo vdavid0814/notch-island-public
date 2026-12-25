@@ -371,10 +371,49 @@ nonisolated enum DiagnosticsProbes {
     static func hardware() -> DiagnosticsReport.Section {
         var section = DiagnosticsReport.Section("Hardware")
         for (title, type) in [("Audio", "SPAudioDataType"), ("Displays", "SPDisplaysDataType")] {
-            let output = run("/usr/sbin/system_profiler", ["-detailLevel", "mini", type], timeout: 30, throttled: true) ?? "unavailable"
-            section.add(title, DiagnosticsFormat.head(output, limit: 3000))
+            section.add(title, DiagnosticsFormat.head(profile(type), limit: 3000))
         }
         return section
+    }
+
+    /// What `system_profiler` says of each device, without its name, address and serial numbers.
+    static func profile(_ type: String) -> String {
+        run("/usr/sbin/system_profiler", ["-detailLevel", "mini", "-json", type], timeout: 30, throttled: true)
+            .flatMap { unnamed(Data($0.utf8)) } ?? "unavailable"
+    }
+
+    /// The parts of a profile that tell a device's kind, one device a line. Named here one by one: what
+    /// a later macOS adds stays out until it is looked at.
+    private static let profiled: Set<String> = [
+        "controller_chipset", "controller_firmwareVersion", "controller_state", "controller_transport",
+        "device_minorType", "device_vendorID", "device_productID", "device_firmwareVersion",
+        "device_batteryLevelLeft", "device_batteryLevelRight", "device_batteryLevelCase", "device_batteryLevelMain", "device_batteryLevel",
+        "coreaudio_device_transport", "coreaudio_device_manufacturer", "coreaudio_device_srate", "coreaudio_device_input",
+        "coreaudio_device_output", "coreaudio_default_audio_input_device", "coreaudio_default_audio_output_device",
+        "coreaudio_default_audio_system_device",
+        "sppci_model", "sppci_cores", "_spdisplays_display-vendor-id", "_spdisplays_display-product-id", "_spdisplays_pixels",
+        "_spdisplays_resolution", "spdisplays_pixelresolution", "spdisplays_connection_type", "spdisplays_display_type",
+        "spdisplays_main", "spdisplays_mirror", "spdisplays_online", "spdisplays_ambient_brightness",
+    ]
+
+    static func unnamed(_ profile: Data) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: profile) as? [String: Any] else { return nil }
+        var lines: [String] = []
+        func read(_ value: Any, group: String) {
+            if let list = value as? [Any] {
+                for item in list { read(item, group: group) }
+            } else if let fields = value as? [String: Any] {
+                let told = fields.filter { profiled.contains($0.key) && !($0.value is [Any]) && !($0.value is [String: Any]) }
+                if !told.isEmpty {
+                    lines.append((group.isEmpty ? "" : group + ": ") + told.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+                }
+                for (key, inner) in fields.sorted(by: { $0.key < $1.key }) where inner is [Any] || inner is [String: Any] {
+                    read(inner, group: ["device_connected": "connected", "device_not_connected": "not connected"][key] ?? group)
+                }
+            }
+        }
+        for (_, value) in root.sorted(by: { $0.key < $1.key }) { read(value, group: "") }
+        return lines.isEmpty ? "none" : lines.joined(separator: "\n")
     }
 
     // MARK: Helpers

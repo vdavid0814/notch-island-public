@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Content of the menu bar extra (native `.menu` style, so it renders as a real `NSMenu`).
+/// The menu under the menu bar's icon (`MenuBarItem`), a real `NSMenu`.
 struct MenuBarMenu: View {
     @Environment(AppModel.self) private var model
 

@@ -27,9 +27,15 @@ struct IslandRootView: View {
     /// Lives as long as the island, so shelf thumbnails survive page switches.
     @State private var thumbnails = ThumbnailCache()
     /// Fade style only: the glass is switched off while the island is a black pill at the notch's
-    /// height (it would be sampling a backdrop nobody can see); see `glassRetirement`. nil for an
-    /// island that has just emerged.
-    @State private var isGlassRetired: Bool?
+    /// height (it would be sampling a backdrop nobody can see); see `glassRetirement`.
+    @State private var glass = GlassRetirement()
+
+    /// An object, read only while the pill asks for it: as a value of this view, its every change had
+    /// the whole island gone through once more, at each opening and after each close.
+    @Observable final class GlassRetirement {
+        /// nil for an island that has just emerged.
+        var isRetired: Bool?
+    }
 
     init() {}
 
@@ -56,7 +62,10 @@ struct IslandRootView: View {
         // the kept page with it: every opening from an empty notch built the whole panel again,
         // the system's page picker too (open 47–53 mJ, eight hover openings in eight seconds
         // 440–480 mJ, where a kept panel measured 31–40 and ~280: October 14).
-        let restsKept = presentation.isIdle && hold == nil && model.island.isPanelKept
+        // The same while the page is only on its way (`IslandModel.isPrewarmingPanel`): without the
+        // stack in place an opening from an empty notch had nowhere to build its page ahead.
+        let restsKept = presentation.isIdle && hold == nil
+            && (model.island.isPanelKept || model.island.isPrewarmingPanel)
         if presentation.isIdle && hold == nil && !restsKept {
             restTarget(layout)
         } else {
@@ -67,12 +76,10 @@ struct IslandRootView: View {
             // cost ~40 MB while open and ~300 MB more at its peak (measured) for a surface its own
             // window colour hides; its faint see-through look comes from the system's window
             // vibrancy instead (`SettingsBackdrop`), which the window server draws.
-            let isOpaquePage = surfaceOf.isSettings
             // Over macOS's own cards (volume, AirPods, noise control) the fade's glass as well: their
             // lines lie on macOS's own, so nothing doubles where it clears (asked for).
             // Volume, brightness and AirPods on Clear: Fade's look (`IslandGlassStyle.onLevelCards`).
-            let glassStyle = isOpaquePage ? IslandGlassStyle.black
-                : IslandGlassStyle.isLevelCard(surfaceOf) ? model.effectiveGlassStyle.onLevelCards : model.effectiveGlassStyle
+            let glassStyle = IslandGlassStyle.drawn(for: surfaceOf, in: model.effectiveGlassStyle)
             let wantsGlass = !glassStyle.blacksNotchPill(isDark: SystemAppearance.shared.glassIsDark)
                 || outline.size.height > layout.notch.height + 0.5
             // On battery the content swaps with a plain cross-fade: the blur-replace costs about a
@@ -103,7 +110,7 @@ struct IslandRootView: View {
                                      shoulderRadius: layout.shoulderRadius(for: .idle)),
                 glassStyle: glassStyle,
                 blurAmount: model.preferences.islandBlur,
-                showsGlass: wantsGlass || isGlassRetired == false,
+                showsGlass: wantsGlass || (!restsKept && glass.isRetired == false),
                 solidDepth: IslandLayout.overdraw + layout.notch.height,
                 fadeStretch: IslandLayout.liesOnSystemCard(surfaceOf) ? IslandFade.coveringStretch : 1,
                 // Under Reduce Motion the island cross-fades as SwiftUI animates it; otherwise it
@@ -135,7 +142,7 @@ struct IslandRootView: View {
         .fill(Color.primary.opacity(Metrics.hitTargetOpacity))
         .frame(width: layout.notch.width, height: layout.notch.height)
         .accessibilityHidden(true)
-        .onAppear { isGlassRetired = nil }
+        .onAppear { glass.isRetired = nil }
     }
 
     /// Glass comes back at once when the island grows past the notch (under the black band, so the
@@ -143,14 +150,14 @@ struct IslandRootView: View {
     /// larger island is still animating down over it.
     private func glassRetirement(wantsGlass: Bool) async {
         if wantsGlass {
-            isGlassRetired = false
+            glass.isRetired = false
             return
         }
-        if isGlassRetired != nil {
+        if glass.isRetired != nil {
             try? await Task.sleep(for: .seconds(Motion.settleDuration(for: Motion.durationRange.upperBound)))
             guard !Task.isCancelled else { return }
         }
-        isGlassRetired = true
+        glass.isRetired = true
     }
 }
 
@@ -190,6 +197,14 @@ private struct IslandContentStack: View {
                 // lazy ruler was rebuilt at every open; switching hit testing or accessibility off
                 // and on re-derived the whole page: ~15 ms per open each, measured.)
                 content(for: .expanded(page))
+                    // Hidden, what changes in it (the battery as the charger goes in, the next track) is
+                    // there at once: animated unseen, it was drawn anew every frame, all through the
+                    // card shown meanwhile (26 turns of the main thread against 3, logged, Dec 24).
+                    .transaction { [hiding = model.island.panelHiding] transaction in
+                        guard hiding.isHidden else { return }
+                        transaction.animation = nil
+                        transaction.disablesAnimations = true
+                    }
                     .layerMarks(.panelBegin, .panelEnd)
                     // The panel's content leaves in a tenth of a second and the glass shrinks alone:
                     // riding the whole close spring, every frame re-rendered the content too.
@@ -199,7 +214,13 @@ private struct IslandContentStack: View {
                     // Into Settings the render server cross-fades the whole content instead
                     // (`IslandWindowController.crossFadeToSettings`).
                     .animation(isShown || presentation.isSettings || model.island.contentSwap != nil ? nil : .easeOut(duration: 0.1), value: isShown)
-                    .environment(\.isIslandPanelHidden, !isShown)
+                    .environment(\.panelHiding, model.island.panelHiding)
+                    .modifier(ContentGlass(style: IslandGlassStyle.drawn(for: .expanded(page), in: model.effectiveGlassStyle)))
+                    // The glass is round all of the island's content, and a volume card has another
+                    // material: at its coming and going, unseen, the kept panel was drawn anew and its
+                    // views measured again. Behind a geometry group fewer are (a volume card: ~6 % less
+                    // energy, measured).
+                    .geometryGroup()
             }
             // What the island shows in the panel's place — and, while the render server fades a
             // swap (`ContentSwapMotion`), what it showed before, kept until that has faded out. In
@@ -210,6 +231,7 @@ private struct IslandContentStack: View {
             ZStack(alignment: .top) {
                 ForEach((leaving.map { [$0] } ?? []) + (shownPage == nil ? [presentation] : []), id: \.surfaceKey) { shown in
                     content(for: shown)
+                        .modifier(ContentGlass(style: IslandGlassStyle.drawn(for: shown, in: model.effectiveGlassStyle)))
                         // What is leaving is there for its layers' sake only: unseen as SwiftUI has
                         // it (and so taking no clicks), faded out by the render server.
                         .opacity(shown == presentation ? 1 : 0)
@@ -244,14 +266,36 @@ private struct IslandContentStack: View {
     }
 }
 
-/// Builds the panel's page ahead of an opening when asked (`IslandModel.panelPrewarm`).
+/// The style a presentation is drawn in, for its own content. Set on each content and not on the surface
+/// they share: there it changed with every presentation (a volume card is in another style, the notch at
+/// rest has no band), and what reads it in the kept panel, unseen, was drawn again each time (its page
+/// picker: ~30 ms as the island opened and once more after it had closed, measured).
+private struct ContentGlass: ViewModifier {
+    let style: IslandGlassStyle
+
+    func body(content: Content) -> some View {
+        let appearance = SystemAppearance.shared
+        content
+            // A faint edge round the grey bars on Liquid Glass in Light Mode (`IslandGlassStyle.grayEdge`).
+            .environment(\.outlinesIslandText, style.outlinesText(isDark: appearance.glassIsDark))
+            // Also for a pill, where no band is drawn: its content is on black all the same.
+            .environment(\.headerOnNotchBand, style == .liquidGlass)
+            .environment(\.islandGlassStyle, style)
+            .environment(\.widgetsOnCenterGlass, style.widgetsOnCenterGlass(isDark: appearance.glassIsDark, tint: appearance.glassTint))
+    }
+}
+
+/// Builds the panel's page ahead of an opening when asked (`IslandModel.panelPrewarm`), also when the
+/// stack itself was put in for it (`isPrewarmingPanel`).
 private struct PanelPrewarmTrigger: View {
     let prewarm: (ExpandedPage) -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Color.clear
-            .onChange(of: model.island.panelPrewarm) { prewarm(model.panelPage) }
+            .onChange(of: model.island.panelPrewarm, initial: true) {
+                if model.island.isPrewarmingPanel { prewarm(model.panelPage) }
+            }
     }
 }
 
@@ -284,12 +328,6 @@ extension IslandContentStack {
             // outline around it reveals or hides it; what swaps inside animates on its own.
             .transaction(value: contentSize) { $0.animation = nil }
     }
-}
-
-extension EnvironmentValues {
-    /// The panel is kept alive but hidden (`IslandContentStack.keptPage`): whatever it would keep
-    /// running on its own (clocks, monitors) waits until it is shown again.
-    @Entry var isIslandPanelHidden = false
 }
 
 /// A faint dark halo around the island's content on see-through styles (none on solid black).
@@ -338,6 +376,10 @@ private struct IslandContent: View {
             RecordingCard()
         case .expanded(.update):
             UpdateCard()
+        case .expanded(.meeting):
+            MeetingCard()
+        case .expanded(.agent):
+            AgentCard(presentation: presentation)
         case .expanded(let page):
             // The camera grown into the island lies over the panel it grew from, which waits under
             // it unseen (its board as it was, the widget's view of the camera kept): yellow and red
@@ -474,9 +516,7 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
         let showsBand = glassStyle == .liquidGlass && wearsNotchBand && !isPill && !isHiddenAtRest
         GlassEffectContainer {
             content
-                // A faint edge round the grey bars on Liquid Glass in Light Mode (`IslandGlassStyle.grayEdge`).
-                .environment(\.outlinesIslandText, glassStyle.outlinesText(isDark: SystemAppearance.shared.glassIsDark))
-                .environment(\.headerOnNotchBand, showsBand)
+                // (The style its content is drawn for is set on the content: `ContentGlass`.)
                 // Under Reduce Motion the island fades in and out as it grows out of the notch and
                 // back into it; otherwise it is always whole (`isStill`).
                 .opacity(reveal)
@@ -505,16 +545,13 @@ nonisolated private struct IslandSurface: ViewModifier, Animatable {
                 // while SwiftUI animates the surface (Reduce Motion) it goes, as a parked glass
                 // would slide along the transaction.
                 .islandGlass(in: IslandGlassBody(outline: surface, isParked: !glassOn && parksGlass),
-                             isEnabled: glassOn || parksGlass)
+                             style: glassStyle, isEnabled: glassOn || parksGlass)
                 .background {
                     // The shoulders beside the glass body, in the glass's colour (`IslandGlassBody`).
                     IslandShoulders(outline: surface)
                         .fill(glassOn ? glassStyle.shoulderFill : .clear, style: FillStyle(eoFill: true))
                 }
-                .environment(\.islandGlassStyle, glassStyle)
                 .environment(\.islandBlurAmount, blurAmount)
-                .environment(\.widgetsOnCenterGlass, glassStyle.widgetsOnCenterGlass(isDark: SystemAppearance.shared.glassIsDark,
-                                                                                      tint: SystemAppearance.shared.glassTint))
                 .padding(.top, -IslandLayout.overdraw)
         }
         // The glass and its content in the Mac's appearance where the glass is Liquid Glass

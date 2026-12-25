@@ -81,7 +81,7 @@ import AppKit
             didLocateAdapter = true
             installation = AdapterInstallation.locate()
             if let installation {
-                Log.media.notice("MediaRemote adapter found at \(installation.scriptURL.deletingLastPathComponent().path, privacy: .public)")
+                Log.media.notice("MediaRemote adapter found")
                 let script = installation.scriptURL.path
                 Task.detached(priority: .background) { AdapterOrphans.terminate(runningScript: script) }
             }
@@ -140,7 +140,15 @@ import AppKit
             return
         }
         guard isStarted else { return }
-        activeSource?.send(command)
+        if let activeSource { return activeSource.send(command) }
+        // Between two tracks (`publish`) the last one is still shown, with its buttons: a press then went nowhere.
+        if adapterHealthy, item != nil { adapter?.send(Self.inTrackGap(command, showsPlaying: isPlaying)) }
+    }
+
+    /// `command` for a player that reports nothing at the moment: play/pause by what the button shows.
+    static func inTrackGap(_ command: MediaCommand, showsPlaying: Bool) -> MediaCommand {
+        guard command == .togglePlayPause else { return command }
+        return showsPlaying ? .pause : .play
     }
 
     /// Back (negative) or forward by `seconds` from where the track is now, within the track.
@@ -150,6 +158,10 @@ import AppKit
         if let duration = item?.duration, duration > 0 { target = min(target, max(duration - 1, 0)) }
         send(.seek(target))
     }
+
+    /// The player found this much elsewhere than thought is no change. Less while words are lit as they are sung (`LyricsCenter`).
+    /// A smaller correction that came before is made as that begins: the words ran up to a quarter of a second off until the next.
+    @ObservationIgnored var clockTolerance: TimeInterval = 0.25 { didSet { if clockTolerance < oldValue { publish() } } }
 
     /// Pulls the position once (the expanded card calls this when it appears).
     func refreshPosition() {
@@ -163,7 +175,7 @@ import AppKit
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
             if let error {
-                Log.media.error("could not open \(bundleID, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                Log.media.error("could not open \(bundleID, privacy: .public): \(Log.code(error), privacy: .public)")
             }
         }
     }
@@ -339,7 +351,7 @@ import AppKit
         }
         trackGapTask?.cancel()
         trackGapTask = nil
-        if let previous, let next, previous.isEquivalent(to: next), !treatPauseAsFresh { return }
+        if let previous, let next, previous.isEquivalent(to: next, tolerance: clockTolerance), !treatPauseAsFresh { return }
         published = next
 
         if item != next?.item { item = next?.item }
@@ -498,7 +510,7 @@ import AppKit
         if sameSong, bytes == nil || bytes == lastPlayedBytes { return }
         let cover = bytes ?? (sameSong ? lastPlayedBytes : nil)
         setLastPlayed(track, cover: cover)
-        Task.detached(priority: .utility) { LastPlayedStore.save(track, artwork: cover) }
+        LastPlayedStore.saving.async { LastPlayedStore.save(track, artwork: cover) }
     }
 
     private func setLastPlayed(_ track: LastPlayedTrack?, cover: Data?) {
@@ -529,7 +541,11 @@ import AppKit
     /// the library, Music's search for it.
     func listenAgain() {
         guard let track = lastPlayed else { return openPlayerApp() }
+        // Music may be seconds opening: pressed again meanwhile, it came to the front a second time.
+        guard !isListeningAgain else { return }
+        isListeningAgain = true
         Task { [weak self] in
+            defer { self?.isListeningAgain = false }
             let outcome = await ListenAgain.show(track)
             Log.media.notice("listen again: \(outcome.rawValue, privacy: .public)")
             guard outcome == .missing || outcome == .failed else { return }
@@ -541,6 +557,8 @@ import AppKit
             _ = try? await NSWorkspace.shared.open([url], withApplicationAt: music, configuration: NSWorkspace.OpenConfiguration())
         }
     }
+
+    @ObservationIgnored private var isListeningAgain = false
 
     /// `demo/lastplayed`: a song offered again without touching the one kept (nil: the kept one).
     func injectDemoLastPlayed(_ track: LastPlayedTrack?, artwork: Data?) {

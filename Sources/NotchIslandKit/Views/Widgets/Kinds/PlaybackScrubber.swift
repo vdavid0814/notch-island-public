@@ -10,6 +10,8 @@ struct PlaybackScrubber: View {
     let clock: PlaybackClock?
     let duration: TimeInterval?
     let isPlaying: Bool
+    /// Which song it is: a drag of one's line is never sent to the next.
+    let track: String
     /// As Customize set it: the line's colours, ends and knob, and where its parts are moved to.
     var look: ProgressLook = .plain
     /// Each time in its own style (nil: as the line sets it).
@@ -28,6 +30,9 @@ struct PlaybackScrubber: View {
 
     var body: some View {
         GeometryReader { proxy in content(proxy.size) }
+            // The song ended under the pointer: what was dragged was a place in that one. Held still and let go of, it
+            // was sent to the new one; moved on, it is a drag of the new one's line.
+            .onChange(of: track) { dragPosition = nil }
     }
 
     @ViewBuilder private func content(_ size: CGSize) -> some View {
@@ -38,7 +43,7 @@ struct PlaybackScrubber: View {
             // The line across the whole width (thick, thicker under the pointer, like Music's),
             // the times under its two ends.
             ScrubTrack(position: shown, duration: duration,
-                       rate: running == nil ? 0 : (clock?.rate ?? 0), look: look) { target in
+                       startedAt: running?.start, look: look) { target in
                 if dragPosition == nil { model.island.isInteracting = true }
                 dragPosition = target
             } commit: {
@@ -55,6 +60,8 @@ struct PlaybackScrubber: View {
                 time(.remaining, remainingStyle, width: size.width, top: places.times, of: duration, anchor: running?.end, still: duration - shown)
             }
             .onChange(of: clock, initial: true) { livePosition = position(at: .now) }
+            // Gone in the middle of a drag (a station came on), the line is never let go of: the next one would stand there.
+            .onDisappear { dragPosition = nil }
         } else {
             // No length to go along (a station): set as the times are, where the line would start.
             Label("Live", systemImage: "dot.radiowaves.left.and.right")
@@ -120,8 +127,9 @@ nonisolated struct ScrubberPlaces {
 struct ScrubTrack: View {
     let position: TimeInterval
     let duration: TimeInterval
-    /// Seconds of track per second while it plays on its own (0: the line stands still).
-    var rate: Double = 0
+    /// While it plays on its own, when the track began by the wall clock: the line and its times count from this one moment
+    /// (nil: the line stands at `position`).
+    var startedAt: Date?
     var look: ProgressLook = .plain
     /// How thick it is before its look's; nil: as Now Playing's.
     var thickness: CGFloat?
@@ -189,7 +197,7 @@ struct ScrubTrack: View {
                                       : PlayedLineView.knobCentre(width, height: height, knob: knob.width), y: height / 2)
                     }
                 } else {
-                    PlayedLine(fraction: fraction, rate: duration > 0 ? rate / duration : 0, opacity: isDragging ? 1 : 0.9,
+                    PlayedLine(fraction: fraction, startedAt: duration > 0 ? startedAt : nil, duration: duration, opacity: isDragging ? 1 : 0.9,
                                radius: radius, color: NSColor(fill).cgColor,
                                knob: look.knob.size(height: rest).map { ($0, look.knob.radius(size: $0)) })
                 }
@@ -209,8 +217,10 @@ struct ScrubTrack: View {
                         isDragging = true
                         let x = min(max(value.location.x / max(proxy.size.width, 1), 0), 1)
                         // Every percent of the track, settled and clicked as every slider's
-                        // (`SliderTicks.settle`).
-                        if let settled = SliderTicks.settle(from: fraction, to: x, in: 0...1) {
+                        // (`SliderTicks.settle`), from where the line is now: `position` is where it was when the
+                        // clock last changed, and a click there (a song's start, the last place sought) did nothing.
+                        let now = duration > 0 ? min(max(current / duration, 0), 1) : 0
+                        if let settled = SliderTicks.settle(from: now, to: x, in: 0...1) {
                             scrub(duration * settled)
                         }
                     }
@@ -230,16 +240,19 @@ struct ScrubTrack: View {
         .animation(.spring(duration: 0.25, bounce: 0.2), value: isHovering || isDragging)
         .accessibilityElement()
         .accessibilityLabel(Text(accessibilityName))
-        .accessibilityValue(Text(spokenValue(position)))
+        .accessibilityValue(Text(spokenValue(current)))
         .accessibilityAdjustableAction { direction in
             let step = self.step ?? max(5, duration / 50)
             switch direction {
-            case .increment: scrub(min(position + step, duration)); commit()
-            case .decrement: scrub(max(position - step, 0)); commit()
+            case .increment: scrub(min(current + step, duration)); commit()
+            case .decrement: scrub(max(current - step, 0)); commit()
             @unknown default: break
             }
         }
     }
+
+    /// Where it is at this moment.
+    private var current: TimeInterval { startedAt.map { min(max(Date.now.timeIntervalSince($0), 0), duration) } ?? position }
 
     /// The middle of a thick line's knob: inside what is played up to `end`, as far from its end as from its edges.
     private static func knobInside(_ end: CGFloat, height: CGFloat, knob: CGSize) -> CGFloat {
@@ -262,10 +275,11 @@ struct ScrubTrack: View {
 /// once a second re-rendered the card, and every re-render set the island's interactive glass
 /// springing for a third of a second (measured: ~40 frames a second while the panel was open).
 struct PlayedLine: NSViewRepresentable {
-    /// 0…1 now.
+    /// 0…1 while it stands.
     let fraction: Double
-    /// Fraction per second (0: still).
-    let rate: Double
+    /// While it plays: when the track began, and how long it is.
+    let startedAt: Date?
+    let duration: TimeInterval
     let opacity: Double
 
     var radius: CGFloat?
@@ -275,7 +289,8 @@ struct PlayedLine: NSViewRepresentable {
 
     /// In the kept, hidden panel the line waits: its animation had the window server update it
     /// twice a second for as long as the panel was kept, unseen.
-    @Environment(\.isIslandPanelHidden) private var isHidden
+    @Environment(\.panelHiding) private var panelHiding
+    private var isHidden: Bool { panelHiding?.isHidden == true }
     /// So does it on a page of the panel kept while another one is shown.
     @Environment(\.panelPageShown) private var pageShown
 
@@ -283,7 +298,7 @@ struct PlayedLine: NSViewRepresentable {
 
     func updateNSView(_ view: PlayedLineView, context: Context) {
         view.style(radius: radius, color: color, knob: knob)
-        view.update(fraction: fraction, rate: rate, opacity: opacity, isPaused: isHidden || pageShown?.isShown == false)
+        view.update(fraction: fraction, startedAt: startedAt, duration: duration, opacity: opacity, isPaused: isHidden || pageShown?.isShown == false)
     }
 }
 
@@ -294,9 +309,10 @@ final class PlayedLineView: NSView {
     private var radius: CGFloat?
     private var knobSize: CGSize?
     private var fraction = 0.0
-    private var rate = 0.0
-    /// When `fraction` was true.
-    private var since = CACurrentMediaTime()
+    /// The moment the times count from too. A position taken when it was set and dated when it was drawn put the line behind
+    /// them: by all that had played since the last seek, as soon as the player told the track's length more exactly.
+    private var startedAt: Date?
+    private var duration: TimeInterval = 0
     /// Hidden: the line stands where it is, and runs on from where the time puts it when shown.
     private var isPaused = false
     /// About one point of travel per step on a ~200-pt line for a three-minute track.
@@ -339,16 +355,11 @@ final class PlayedLineView: NSView {
     /// Clicks and drags belong to the SwiftUI track around it.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func update(fraction: Double, rate: Double, opacity: Double, isPaused: Bool) {
+    func update(fraction: Double, startedAt: Date?, duration: TimeInterval, opacity: Double, isPaused: Bool) {
         fill.opacity = Float(opacity)
-        let moved = fraction != self.fraction || rate != self.rate
-        guard moved || isPaused != self.isPaused else { return }
-        if moved {
-            self.fraction = fraction
-            self.rate = rate
-            since = CACurrentMediaTime()
-        }
-        self.isPaused = isPaused
+        let moved = startedAt == nil ? fraction != self.fraction : duration != self.duration
+        guard moved || startedAt != self.startedAt || isPaused != self.isPaused else { return }
+        (self.fraction, self.startedAt, self.duration, self.isPaused) = (fraction, startedAt, duration, isPaused)
         restart()
     }
 
@@ -357,11 +368,14 @@ final class PlayedLineView: NSView {
         restart()
     }
 
+    /// The part played at this moment.
+    var playedNow: Double { startedAt.map { min(max(Date.now.timeIntervalSince($0) / duration, 0), 1) } ?? fraction }
+
     /// Where the line is now, and — while playing — one animation from there to the end.
     private func restart() {
         let width = bounds.width
         let height = bounds.height
-        let now = min(max(fraction + rate * (CACurrentMediaTime() - since), 0), 1)
+        let now = playedNow, rate = startedAt == nil ? 0 : 1 / duration
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fill.removeAnimation(forKey: Self.animationKey)

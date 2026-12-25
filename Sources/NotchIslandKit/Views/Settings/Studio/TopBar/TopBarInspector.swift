@@ -325,7 +325,7 @@ struct TopBarInspector: View {
             // As it clicks into its place.
             Task {
                 try? await Task.sleep(for: .milliseconds(170))
-                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                model.haptics.play(.drop)
             }
         } else {
             if drag.removes {

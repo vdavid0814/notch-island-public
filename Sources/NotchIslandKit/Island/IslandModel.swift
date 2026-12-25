@@ -6,7 +6,14 @@ import SwiftUI
 /// the window hooks: the stage must be grown *before* SwiftUI starts animating
 /// towards a bigger island, or the first frames would be clipped.
 @Observable final class IslandModel {
-    private(set) var presentation: IslandPresentation = .idle
+    private(set) var presentation: IslandPresentation = .idle {
+        didSet {
+            let isHidden = !presentation.showsPanel
+            if panelHiding.isHidden != isHidden { panelHiding.isHidden = isHidden }
+        }
+    }
+    /// What the kept panel's clocks and pictures wait on, in the same transaction as `presentation`.
+    @ObservationIgnored let panelHiding = PanelHiding(true)
     var page: ExpandedPage = .home {
         // Set any other way than `show`, the switch is SwiftUI's to animate.
         didSet { if !isShowingPage { layerSwitchedPage = nil } }
@@ -52,7 +59,9 @@ import SwiftUI
         isShowingPage = true
         self.page = page
         isShowingPage = false
-        layerSwitchedPage = onLayers ? page : nil
+        // A panel that is not shown has nothing to turn: the page is there as it opens. Animated, it
+        // faded in over the opening while the page before it, still opaque, grew out of the notch.
+        layerSwitchedPage = onLayers || !presentation.showsPanel ? page : nil
     }
 
     /// Called synchronously before `presentation` changes (the window controller grows the stage here).
@@ -165,14 +174,24 @@ import SwiftUI
     }
 
     /// Bumped when the panel is about to open (the pointer rests on the notch): the island builds
-    /// the panel's page hidden ahead of the opening (`IslandController.prewarmPanel`).
+    /// the panel's page hidden ahead of the opening (`IslandController.schedulePrewarm`).
     private(set) var panelPrewarm = 0
 
-    func prewarmPanel() { panelPrewarm &+= 1 }
+    /// Asked for and not there yet. At rest without a kept page the island has no content stack to
+    /// build it in: its root puts one in for this, as unseen as with a page kept (`restsKept`).
+    private(set) var isPrewarmingPanel = false
+
+    func prewarmPanel() {
+        if !isPanelKept { isPrewarmingPanel = true }
+        panelPrewarm &+= 1
+    }
 
     /// The panel's page is alive, shown or kept hidden (`IslandContentStack.keptPage`): nothing to
     /// prewarm. Plain storage: nothing draws from it.
-    @ObservationIgnored var isPanelKept = false
+    @ObservationIgnored var isPanelKept = false {
+        // From here on the kept page keeps the content stack.
+        didSet { if isPanelKept, isPrewarmingPanel { isPrewarmingPanel = false } }
+    }
 
     func setHovering(_ hovering: Bool) {
         guard hovering != isHovering else { return }

@@ -56,8 +56,6 @@ nonisolated enum AssistantSearch {
     static let everywhere = [kMDQueryScopeComputer as String]
     static let iCloudDrive = NSHomeDirectory() + "/Library/Mobile Documents/com~apple~CloudDocs"
     static let homeLibrary = NSHomeDirectory() + "/Library/"
-    static let fileScopes: [String] = ["Desktop", "Documents", "Downloads"].map { NSHomeDirectory() + "/" + $0 }
-        + [iCloudDrive]
 
     @concurrent static func apps(matching query: String, limit: Int = 3) async -> [AssistantHit] {
         let term = escaped(query)
@@ -304,6 +302,11 @@ nonisolated enum AssistantSearch {
         } catch {
             return []
         }
+        // The tool asks Shortcuts' own service, which may not answer: stopped then, or this thread
+        // would wait for it for good.
+        let limit = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5, execute: limit)
+        defer { limit.cancel() }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { return [] }

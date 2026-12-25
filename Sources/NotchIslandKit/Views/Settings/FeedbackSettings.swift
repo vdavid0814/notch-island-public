@@ -6,25 +6,19 @@ import UniformTypeIdentifiers
 /// About's "Report a Problem or Suggest a Feature": two buttons, each opening its form in place.
 struct FeedbackSection: View {
     @Environment(AppModel.self) private var model
-    /// The form being filled in; nil shows the two buttons.
-    @State private var draft: DiagnosticsFeedback?
-    @State private var attachDiagnostics = true
-    @State private var isSending = false
     @State private var sent: DiagnosticsFeedback.Kind?
     @State private var failure: String?
-    /// Screenshots and videos attached to the form, ready to send.
-    @State private var media: [DiagnosticsMediaFile] = []
-    /// Files being made ready (a video is re-encoded, which takes a few seconds).
-    @State private var preparing: [String] = []
-    @State private var mediaFailure: String?
     @State private var isDropTargeted = false
     /// The two buttons' height.
     @State private var choiceHeight: CGFloat = 54
 
+    /// What is being filled in: kept while this page is let go.
+    private var feedback: FeedbackForm { model.diagnostics.feedbackForm }
+
     var body: some View {
         @Bindable var diagnostics = model.diagnostics
         Section {
-            if let kind = draft?.kind {
+            if let kind = feedback.draft?.kind {
                 form(kind, name: $diagnostics.name)
             } else {
                 HStack(spacing: 10) {
@@ -40,13 +34,17 @@ struct FeedbackSection: View {
                           systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 }
+                // The form has closed: it was saved.
+                if let failure {
+                    Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
             }
         } header: {
             Text("Report a Problem or Suggest a Feature")
         } footer: {
             if !diagnostics.isConfigured {
                 Text("This build cannot send reports (it was made without the developer's address).")
-            } else if draft == nil {
+            } else if feedback.draft == nil {
                 Text("Your report goes straight to the developer (through Sentry, in the EU). Something not working? Report a bug. Missing something? Request a feature.")
             }
         }
@@ -54,11 +52,11 @@ struct FeedbackSection: View {
 
     private func choice(_ kind: DiagnosticsFeedback.Kind) -> some View {
         Button {
-            draft = DiagnosticsFeedback(kind: kind)
+            feedback.draft = DiagnosticsFeedback(kind: kind)
             sent = nil
             failure = nil
             // Its report (a day of log, ~12 s) is collected while the form is filled in.
-            if attachDiagnostics { model.diagnostics.prepareFeedback(kind) }
+            if feedback.attachDiagnostics { model.diagnostics.prepareFeedback(kind) }
         } label: {
             HStack(spacing: 10) {
                 SettingsTile(systemImage: kind == .bug ? "ladybug.fill" : "lightbulb.fill",
@@ -81,6 +79,7 @@ struct FeedbackSection: View {
 
     @ViewBuilder
     private func form(_ kind: DiagnosticsFeedback.Kind, name: Binding<String>) -> some View {
+        @Bindable var feedback = feedback
         let isBug = kind == .bug
         HStack(spacing: 10) {
             SettingsTile(systemImage: isBug ? "ladybug.fill" : "lightbulb.fill", tint: isBug ? .red : .green, side: 28)
@@ -107,31 +106,24 @@ struct FeedbackSection: View {
         }
         attachments(isBug: isBug)
         SettingsTextField("Your name", text: name, prompt: Text("Optional"))
-        Toggle(isOn: $attachDiagnostics) {
+        Toggle(isOn: $feedback.attachDiagnostics) {
             Text("Attach diagnostics")
             Text("The app's state, its log and details of this Mac, so the problem can be found. See Diagnostics below for what is included.")
         }
-        if let failure {
-            Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-        }
         HStack {
-            if isSending { ProgressView().controlSize(.small) }
+            if feedback.isSending { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel") {
-                draft = nil
-                failure = nil
-                DiagnosticsMedia.discard(media)
-                media = []
-                mediaFailure = nil
+                feedback.cancel()
                 model.diagnostics.discardPreparedFeedback()
             }
-            .disabled(isSending)
+            .disabled(feedback.isSending)
             Button(isBug ? "Send Bug Report" : "Send Request") { send() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(isSending || !preparing.isEmpty || !(draft?.isComplete ?? false))
+                .disabled(feedback.isSending || !feedback.preparing.isEmpty || !(feedback.draft?.isComplete ?? false))
         }
-        .onChange(of: attachDiagnostics) { _, attach in
-            if attach, let kind = draft?.kind { model.diagnostics.prepareFeedback(kind) }
+        .onChange(of: feedback.attachDiagnostics) { _, attach in
+            if attach, let kind = feedback.draft?.kind { model.diagnostics.prepareFeedback(kind) }
         }
     }
 
@@ -140,7 +132,7 @@ struct FeedbackSection: View {
     @ViewBuilder
     private func attachments(isBug: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(media) { file in
+            ForEach(feedback.media) { file in
                 HStack(spacing: 8) {
                     Image(systemName: file.isVideo ? "film" : "photo")
                         .foregroundStyle(SettingsPalette.secondary)
@@ -152,18 +144,18 @@ struct FeedbackSection: View {
                         .foregroundStyle(SettingsPalette.secondary)
                     Spacer(minLength: 0)
                     Button {
-                        DiagnosticsMedia.discard([file])
-                        media.removeAll { $0.id == file.id }
+                        feedback.remove(file)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(SettingsPalette.secondary)
-                    .disabled(isSending)
+                    .disabled(feedback.isSending)
                     .accessibilityLabel("Remove \(file.name)")
                 }
             }
-            ForEach(preparing, id: \.self) { name in
+            // By place: two files may have the same name.
+            ForEach(Array(feedback.preparing.enumerated()), id: \.offset) { _, name in
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).frame(width: 18)
                     Text("Preparing \(name)…").lineLimit(1).truncationMode(.middle)
@@ -176,12 +168,12 @@ struct FeedbackSection: View {
                 } label: {
                     Label(isBug ? "Add Screenshot or Video…" : "Add Picture or Video…", systemImage: "paperclip")
                 }
-                .disabled(isSending || media.count + preparing.count >= DiagnosticsMedia.maxFiles)
+                .disabled(feedback.isSending || feedback.media.count + feedback.preparing.count >= DiagnosticsMedia.maxFiles)
                 Text("or drop them here · up to \(DiagnosticsMedia.maxFiles)")
                     .font(.caption)
                     .foregroundStyle(SettingsPalette.secondary)
             }
-            if let mediaFailure {
+            if let mediaFailure = feedback.mediaFailure {
                 Label(mediaFailure, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
@@ -195,8 +187,8 @@ struct FeedbackSection: View {
         }
         .dropDestination(for: URL.self) { urls, _ in
             let usable = urls.filter(DiagnosticsMedia.isSupported)
-            add(usable)
-            if usable.count < urls.count { mediaFailure = "Only pictures and videos can be attached." }
+            feedback.add(usable)
+            if usable.count < urls.count { feedback.mediaFailure = "Only pictures and videos can be attached." }
             return !usable.isEmpty
         } isTargeted: { isDropTargeted = $0 }
     }
@@ -212,63 +204,31 @@ struct FeedbackSection: View {
         panel.level = NSWindow.Level(rawValue: IslandPanel.restingLevel.rawValue + 1)
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
         let island = NSApp.keyWindow
+        let feedback = feedback
         panel.begin { response in
             island?.makeKey()
             guard response == .OK else { return }
-            add(panel.urls)
-        }
-    }
-
-    private func add(_ urls: [URL]) {
-        mediaFailure = nil
-        let room = DiagnosticsMedia.maxFiles - media.count - preparing.count
-        if urls.count > room { mediaFailure = "At most \(DiagnosticsMedia.maxFiles) pictures or videos." }
-        for url in urls.prefix(max(0, room)) {
-            let name = url.lastPathComponent
-            preparing.append(name)
-            Task {
-                do {
-                    let file = try await DiagnosticsMedia.prepare(url)
-                    if draft == nil {
-                        DiagnosticsMedia.discard([file])
-                    } else {
-                        media.append(file)
-                    }
-                } catch {
-                    mediaFailure = error.localizedDescription
-                }
-                if let index = preparing.firstIndex(of: name) { preparing.remove(at: index) }
-            }
+            feedback.add(panel.urls)
         }
     }
 
     /// A binding into the draft (which is non-nil while the form shows).
     private func field<Value>(_ path: WritableKeyPath<DiagnosticsFeedback, Value>) -> Binding<Value> {
         Binding(
-            get: { draft?[keyPath: path] ?? DiagnosticsFeedback(kind: .bug)[keyPath: path] },
-            set: { draft?[keyPath: path] = $0 }
+            get: { feedback.draft?[keyPath: path] ?? DiagnosticsFeedback(kind: .bug)[keyPath: path] },
+            set: { feedback.draft?[keyPath: path] = $0 }
         )
     }
 
     private func send() {
-        guard let feedback = draft, feedback.isComplete else { return }
-        isSending = true
-        failure = nil
+        guard let draft = feedback.draft, draft.isComplete else { return }
+        let diagnostics = model.diagnostics
         Task {
-            let attached = media
-            let delivered = await model.diagnostics.sendFeedback(feedback, attachDiagnostics: attachDiagnostics, media: attached)
-            isSending = false
-            // Sent, or kept in the outbox with the report: either way no longer the form's.
-            media = []
-            mediaFailure = nil
-            if delivered {
-                sent = feedback.kind
-                draft = nil
+            if await diagnostics.feedbackForm.send(by: diagnostics.sendFeedback) {
+                sent = draft.kind
             } else {
                 // Kept in the outbox: it goes with the next report, so the text is not lost.
                 failure = "Could not send it now (no connection?). It was saved and will be sent automatically later."
-                sent = nil
-                draft = nil
             }
         }
     }

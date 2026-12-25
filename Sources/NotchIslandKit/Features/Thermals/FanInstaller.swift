@@ -38,8 +38,9 @@ nonisolated enum FanInstaller {
     }
 
     /// What root runs to install: the job stopped, the copy and the job put in place as root's, the
-    /// job started (tried a few times: a job just stopped takes a moment to go).
-    static func installScript(executable: String, jobSource: String) -> String {
+    /// job started (tried a few times: a job just stopped takes a moment to go). The job is in the
+    /// script itself: from a file of the user's, any app of theirs could swap it during the prompt.
+    static func installScript(executable: String) -> String {
         """
         #!/bin/sh
         /bin/launchctl bootout system/\(FanHelper.label) 2>/dev/null
@@ -49,7 +50,7 @@ nonisolated enum FanInstaller {
         /usr/sbin/chown root:wheel \(quoted(tool + ".new"))
         /bin/chmod 755 \(quoted(tool + ".new"))
         /bin/mv -f \(quoted(tool + ".new")) \(quoted(tool))
-        /bin/cp -X \(quoted(jobSource)) \(quoted(job))
+        /bin/echo \(quoted(jobData().base64EncodedString())) | /usr/bin/base64 -D > \(quoted(job))
         /usr/sbin/chown root:wheel \(quoted(job))
         /bin/chmod 644 \(quoted(job))
         set +e
@@ -82,34 +83,26 @@ nonisolated enum FanInstaller {
     /// Installs the helper from this app's executable.
     static func install() async -> Outcome {
         guard let executable = Bundle.main.executablePath else { return .failed("The app's executable was not found.") }
-        return await run(prompt: String(localized: "NotchIsland wants to install its fan helper, which sets the fans' speed for Fan Control.")) { folder in
-            let source = folder.appendingPathComponent(FanHelper.plistName)
-            try jobData().write(to: source)
-            return installScript(executable: executable, jobSource: source.path)
-        }
+        return await run(prompt: String(localized: "NotchIsland wants to install its fan helper, which sets the fans' speed for Fan Control."),
+                         script: installScript(executable: executable))
     }
 
     static func remove() async -> Outcome {
-        await run(prompt: String(localized: "NotchIsland wants to remove its fan helper.")) { _ in removeScript() }
+        await run(prompt: String(localized: "NotchIsland wants to remove its fan helper."), script: removeScript())
     }
 
-    /// Runs the script `make` writes as root, after macOS has asked for an administrator's password
-    /// (`do shell script … with administrator privileges`, in a process of its own: the app goes on
-    /// while the prompt is up).
-    private static func run(prompt: String, make: (URL) throws -> String) async -> Outcome {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("NotchIslandFanHelper-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let script = folder.appendingPathComponent("install.sh")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try make(folder).write(to: script, atomically: true, encoding: .utf8)
-        } catch {
-            return .failed(error.localizedDescription)
-        }
-        let source = "do shell script \(scriptString("/bin/sh " + quoted(script.path))) with prompt \(scriptString(prompt)) with administrator privileges"
+    /// The AppleScript that runs `script` as root. The whole script is in it, not the path of a file:
+    /// a file of the user's could be rewritten while the password is asked for, and root would run it.
+    static func appleScript(_ script: String, prompt: String) -> String {
+        "do shell script \(scriptString(script)) with prompt \(scriptString(prompt)) with administrator privileges"
+    }
+
+    /// Runs `script` as root, after macOS has asked for an administrator's password (`do shell script
+    /// … with administrator privileges`, in a process of its own: the app goes on while the prompt is up).
+    private static func run(prompt: String, script: String) async -> Outcome {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", source]
+        process.arguments = ["-e", appleScript(script, prompt: prompt)]
         let errors = Pipe()
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice

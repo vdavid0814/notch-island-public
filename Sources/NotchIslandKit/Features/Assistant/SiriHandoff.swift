@@ -44,7 +44,8 @@ nonisolated struct AXRef: @unchecked Sendable {
 
     /// Asks Siri AI `text` (`continuing`: in the conversation already open, a reply to Siri).
     /// `onReply` at each change of Siri's answer. False when it could not be asked: nothing is
-    /// confirmed unless the field holds exactly the question.
+    /// confirmed unless the field holds exactly the question. Cancelled (Esc, another question in
+    /// its place) it stops at the next step: a question given up is not asked afterwards.
     static func ask(_ text: String, continuing: Bool, onReply: @escaping @MainActor (SiriReply) -> Void) async -> Bool {
         let line = text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         guard !line.isEmpty else { return false }
@@ -56,10 +57,11 @@ nonisolated struct AXRef: @unchecked Sendable {
         var window: AXUIElement?
         let app = await siriApp()
         // Its window list is empty for a moment now and then (seen): once more after a pause.
-        for attempt in 0..<2 where window == nil {
+        for attempt in 0..<2 where window == nil && !Task.isCancelled {
             if attempt > 0 { try? await Task.sleep(for: .seconds(1)) }
             if let app { window = await conversationWindow(of: app) }
         }
+        guard !Task.isCancelled else { return false }
         guard let window else {
             Log.app.notice("siri handoff: no Siri AI window")
             return false
@@ -67,7 +69,7 @@ nonisolated struct AXRef: @unchecked Sendable {
         let continues = continuing && conversation.map { CFEqual($0, window) } == true
         conversation = window
         var before = await submit(line, in: AXRef(window), newConversation: !continues)
-        if before == nil {
+        if before == nil, !Task.isCancelled {
             // A window just built unseen drops its first question (seen): once more, anew.
             before = await submit(line, in: AXRef(window), newConversation: true)
         }
@@ -85,6 +87,7 @@ nonisolated struct AXRef: @unchecked Sendable {
     /// message to Siri AI that waits for its answer, and on a Mac short of memory a walk of the
     /// conversation stood the island still for over 2 s (App Hang in `submit`, October 14).
     @concurrent nonisolated private static func submit(_ line: String, in ref: AXRef, newConversation: Bool) async -> Int? {
+        guard !Task.isCancelled else { return nil }
         let window = ref.element
         let old = descendants(of: chat(in: window), where: { identifier($0) == "promptViewTextField" }).first
         if newConversation, let button = AX.first(in: window, where: { identifier($0) == "newChatButton" }) {
@@ -93,27 +96,27 @@ nonisolated struct AXRef: @unchecked Sendable {
             chatScope.withLock { $0 = nil }
             // The new conversation builds its field anew: the old one, still there a moment, took
             // the question and dropped it (seen). Waited for the new one, then a little longer.
-            for _ in 0..<16 {
+            for _ in 0..<16 where !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(50))
                 if let now = descendants(of: chat(in: window), where: { identifier($0) == "promptViewTextField" }).first,
                    old.map({ !CFEqual($0, now) }) ?? true { break }
             }
             try? await Task.sleep(for: .milliseconds(400))
         }
-        guard let field = await promptField(in: ref)?.element else { return nil }
+        guard let field = await promptField(in: ref)?.element, !Task.isCancelled else { return nil }
         let prompts = descendants(of: chat(in: window), where: { identifier($0) == "userPrompt" }).count
         let replied = replies(in: window).count
         AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, line as CFString)
         var held = false
-        for _ in 0..<10 {
+        for _ in 0..<10 where !Task.isCancelled {
             if (attribute(field, kAXValueAttribute) as? String)?.trimmingCharacters(in: .whitespaces) == line { held = true; break }
             try? await Task.sleep(for: .milliseconds(40))
         }
         guard held else { return nil }
         // The field's binding takes the value a moment after it is set.
         try? await Task.sleep(for: .milliseconds(300))
-        guard AXUIElementPerformAction(field, kAXConfirmAction as CFString) == .success else { return nil }
-        for _ in 0..<20 {
+        guard !Task.isCancelled, AXUIElementPerformAction(field, kAXConfirmAction as CFString) == .success else { return nil }
+        for _ in 0..<20 where !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
             if descendants(of: chat(in: window), where: { identifier($0) == "userPrompt" }).count > prompts { return replied }
         }
@@ -126,7 +129,7 @@ nonisolated struct AXRef: @unchecked Sendable {
                         onReply: @escaping @MainActor (SiriReply) -> Void) async -> Bool {
         guard let window = conversation else { return false }
         let ref = AXRef(window)
-        let done = await Task.detached { () -> (Bool, Int) in
+        let done = await Task.detached { () async -> (Bool, Int) in
             let all = replies(in: ref.element)
             guard let last = all.last else { return (false, all.count) }
             switch action {
@@ -142,7 +145,16 @@ nonisolated struct AXRef: @unchecked Sendable {
             case .composerText(let text):
                 guard let field = AX.descendants(of: last, where: { AX.role($0) == kAXTextFieldRole as String }).first
                 else { return (false, all.count) }
-                return (AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString) == .success, all.count)
+                guard AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString) == .success
+                else { return (false, all.count) }
+                // Read back, as a question is: Send goes out with what the field holds.
+                let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                for _ in 0..<10 {
+                    guard let held = attribute(field, kAXValueAttribute) as? String else { break }
+                    if held.trimmingCharacters(in: .whitespacesAndNewlines) == wanted { return (true, all.count) }
+                    try? await Task.sleep(for: .milliseconds(40))
+                }
+                return (false, all.count)
             }
         }.value
         guard done.0 else { return false }
@@ -166,7 +178,7 @@ nonisolated struct AXRef: @unchecked Sendable {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
-        for _ in 0..<60 {
+        for _ in 0..<60 where !Task.isCancelled {
             if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first,
                await hasMenuBar(app.processIdentifier) { return app }
             try? await Task.sleep(for: .milliseconds(50))
@@ -194,8 +206,8 @@ nonisolated struct AXRef: @unchecked Sendable {
             app.hide()
             return window.element
         }
-        guard await newConversationFromMenu(of: pid) else { return nil }
-        for _ in 0..<120 {
+        guard !Task.isCancelled, await newConversationFromMenu(of: pid) else { return nil }
+        for _ in 0..<120 where !Task.isCancelled {
             if let window = await standardWindows(of: pid).first {
                 app.hide()
                 return window.element
@@ -241,7 +253,7 @@ nonisolated struct AXRef: @unchecked Sendable {
 
     /// The Ask Siri field (a new conversation builds it anew: waited for).
     @concurrent nonisolated private static func promptField(in window: AXRef) async -> AXRef? {
-        for _ in 0..<20 {
+        for _ in 0..<20 where !Task.isCancelled {
             if let field = descendants(of: chat(in: window.element), where: { identifier($0) == "promptViewTextField" }).first {
                 return AXRef(field)
             }
@@ -269,6 +281,7 @@ nonisolated struct AXRef: @unchecked Sendable {
                 guard all.count > count, let newest = all.last else { return nil }
                 return SiriReplyReader.read(newest)
             }.value
+            guard !Task.isCancelled else { return }
             if let reply, reply != last, !reply.isEmpty {
                 last = reply
                 changed = clock.now

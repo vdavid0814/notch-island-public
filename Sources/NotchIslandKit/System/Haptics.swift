@@ -25,13 +25,37 @@ final class Haptics {
     }
 
     func play(_ event: Event) {
-        guard preferences.hapticsEnabled else { return }
+        guard preferences.hapticsEnabled, !Self.isFelt(event, sinceUp: Self.seconds(since: .leftMouseUp), sinceDown: Self.seconds(since: .leftMouseDown)) else { return }
         guard throttle.admit(event, at: ProcessInfo.processInfo.systemUptime) else { return }
         // Mid-swipe the system's performer gave nothing (Dec 14, felt): the trackpad's own actuator
         // clicks then, as it does under a force click.
         if event == .pageTurn, TrackpadActuator.click() { return }
         NSHapticFeedbackManager.defaultPerformer.perform(Self.pattern(for: event), performanceTime: .now)
     }
+
+    private static func seconds(since type: CGEventType) -> TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: type)
+    }
+
+    /// A press on a button is felt already: the trackpad clicks by itself, and a pulse for what the press did (a button's,
+    /// the island opening or closing by it) was felt as a second one (Dec 24 2026, the user). So was a slider's step as it
+    /// was clicked (Now Playing's line: the press, then the jump to it; Dec 25, the user). A drag's own pulses stay: they
+    /// come with the button still down, past the press, or tell where something landed.
+    nonisolated static func isFelt(_ event: Event, sinceUp: TimeInterval, sinceDown: TimeInterval) -> Bool {
+        switch event {
+        case .drop, .pageTurn: false
+        // By a button (the arrows that move a page): the button is up again then, in a drag it is down.
+        case .snap: sinceUp < click && sinceUp < sinceDown
+        case .step: min(sinceUp, sinceDown) < press
+        case .tick: sinceUp < click
+        case .open, .close, .alert: min(sinceUp, sinceDown) < click
+        }
+    }
+
+    /// Seconds after a click that count as its.
+    nonisolated static let click: TimeInterval = 0.4
+    /// Seconds after the button went down (or came up) that are the press itself, not a drag yet.
+    nonisolated static let press: TimeInterval = 0.2
 
     nonisolated static func pattern(for event: Event) -> NSHapticFeedbackManager.FeedbackPattern {
         switch event {
@@ -52,8 +76,15 @@ final class Haptics {
 /// open/close pulse that happens to land within the same 80 ms (a legacy bug). Ticks allow 40 ms
 /// because a held key repeats at ~30 ms and every second step should still be felt; everything else
 /// allows one pulse per 120 ms.
+///
+/// One moment is one pulse, though: a notice that opens the island is its alert and its opening at once, felt as two.
 nonisolated struct HapticThrottle: Sendable {
     private var lastFired: [Haptics.Event: TimeInterval] = [:]
+    private var lastMoment: TimeInterval?
+
+    /// The island's own moments: of two this close, only the first is felt.
+    private static let moments: Set<Haptics.Event> = [.open, .close, .alert, .drop]
+    static let momentInterval: TimeInterval = 0.25
 
     static func minimumInterval(for event: Haptics.Event) -> TimeInterval {
         switch event {
@@ -69,6 +100,10 @@ nonisolated struct HapticThrottle: Sendable {
     mutating func admit(_ event: Haptics.Event, at now: TimeInterval) -> Bool {
         if let last = lastFired[event], now - last < Self.minimumInterval(for: event) {
             return false
+        }
+        if Self.moments.contains(event) {
+            if let lastMoment, now - lastMoment < Self.momentInterval { return false }
+            lastMoment = now
         }
         lastFired[event] = now
         return true

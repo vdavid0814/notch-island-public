@@ -120,7 +120,8 @@ fi
 PROBE="$(dirname "$OUT")/fullscreen-probe"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ ! -x "$PROBE" || "$ROOT/Scripts/fullscreen-probe.swift" -nt "$PROBE" ]]; then
-  DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer xcrun swiftc -O "$ROOT/Scripts/fullscreen-probe.swift" -o "$PROBE" 2>/dev/null || true
+  source "$ROOT/Scripts/developer-dir.sh"
+  xcrun swiftc -O "$ROOT/Scripts/fullscreen-probe.swift" -o "$PROBE" 2>/dev/null || true
 fi
 
 # "Music", "Music+video", "video+fullscreen", "idle"...

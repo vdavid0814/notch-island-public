@@ -10,6 +10,8 @@
 	<string>NotchIsland</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.davidvarga.notchisland</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -55,7 +57,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>The Controls widget shows whether Bluetooth is on and switches it, like Control Center.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>The Up Next widget and Spotlight show your coming events. They are read on this Mac only and never leave it.</string>
+	<string>The notch tells you before an event starts and lets you join its call; the Up Next widget and Spotlight show your coming events. They are read on this Mac only and never leave it.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>The Camera widget shows you the camera's picture in the island, only while you have it on and the island is open. The picture is never recorded or kept.</string>
 	<key>NSContactsUsageDescription</key>
@@ -64,6 +66,8 @@
 	<string>NotchIsland saves screen recordings to the Desktop, as macOS does, and moves or deletes them from their thumbnail's menu.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>NotchIsland moves a screen recording to Documents when you choose Save to Documents in its thumbnail's menu.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>NotchIsland finds files in Downloads by name for its search, so you can open them from the island.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

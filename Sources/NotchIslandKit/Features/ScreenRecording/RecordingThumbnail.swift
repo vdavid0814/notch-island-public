@@ -30,7 +30,7 @@ import AVFoundation
         let generation = generation
         Task { [weak self] in
             guard let image = await Self.firstFrame(of: url) else {
-                Log.recording.notice("no picture of \(url.lastPathComponent, privacy: .public)")
+                Log.recording.notice("no picture of the recording")
                 return
             }
             guard let self, self.generation == generation else { return }
@@ -152,7 +152,7 @@ import AVFoundation
             } catch {
                 // macOS keeps the folder from the app (the movie was written by the system for it):
                 // Finder puts it in the Trash.
-                Log.recording.notice("trash refused (\(error.localizedDescription, privacy: .public)): asking Finder")
+                Log.recording.notice("trash refused (\(Log.code(error), privacy: .public)): asking Finder")
                 Self.finder("delete (POSIX file \(Self.quoted(url.path)) as alias)")
             }
         case .markup:
@@ -175,10 +175,10 @@ import AVFoundation
         }
         do {
             try FileManager.default.moveItem(at: url, to: target)
-            Log.recording.notice("moved to \(folder.lastPathComponent, privacy: .public)")
+            Log.recording.notice("moved to its folder")
             return target
         } catch {
-            Log.recording.error("could not move: \(error.localizedDescription, privacy: .public)")
+            Log.recording.error("could not move: \(Log.code(error), privacy: .public)")
             return nil
         }
     }
@@ -194,11 +194,12 @@ import AVFoundation
         process.standardError = errors
         process.terminationHandler = { process in
             guard process.terminationStatus != 0 else { return }
+            // Only the number at its end: the words name the file.
             let why = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            Log.recording.error("Finder could not: \(why, privacy: .public)")
+            Log.recording.error("Finder could not: \(why.matches(of: /-?\d+/).last.map { String($0.output) } ?? "?", privacy: .public)")
         }
         do { try process.run() } catch {
-            Log.recording.error("could not ask Finder: \(error.localizedDescription, privacy: .public)")
+            Log.recording.error("could not ask Finder: \(Log.code(error), privacy: .public)")
         }
     }
 
@@ -211,7 +212,7 @@ import AVFoundation
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration) { _, error in
-            if let error { Log.recording.error("could not open: \(error.localizedDescription, privacy: .public)") }
+            if let error { Log.recording.error("could not open: \(Log.code(error), privacy: .public)") }
         }
     }
 

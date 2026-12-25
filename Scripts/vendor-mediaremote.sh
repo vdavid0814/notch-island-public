@@ -6,8 +6,8 @@
 # IINA, …) without an Automation prompt, and artwork and position arrive with the metadata.
 # Without it, NotchIsland reads Music and Spotify directly and ships no third-party code.
 #
-#   ADAPTER_REF=<tag or commit> Scripts/vendor-mediaremote.sh   reproducible build of that revision
-#   Scripts/vendor-mediaremote.sh                               upstream default branch
+#   Scripts/vendor-mediaremote.sh                               the pinned revision below
+#   ADAPTER_REF=<tag or commit> Scripts/vendor-mediaremote.sh   another one (HEAD: upstream's newest)
 #
 # The resolved commit is written to Vendor/MediaRemoteAdapter/REVISION either way, and build.sh
 # prints it, so every bundle says which adapter it contains.
@@ -16,26 +16,21 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="${ADAPTER_REPO:-https://github.com/ungive/mediaremote-adapter.git}"
-REF="${ADAPTER_REF:-}"
+# The revision releases are built with; move it once a newer one has been tried.
+PINNED=73f14ab1568371e6e3c44063f21c34c5e2712c4d
+REF="${ADAPTER_REF:-$PINNED}"
 WORK="$ROOT/.build/mediaremote-src"
 VENDOR="$ROOT/Vendor/MediaRemoteAdapter"
 
-echo "==> fetching mediaremote-adapter ${REF:-(default branch)}"
+echo "==> fetching mediaremote-adapter $REF"
 rm -rf "$WORK"
 mkdir -p "$WORK"
 git -C "$WORK" init -q
 git -C "$WORK" remote add origin "$REPO"
-if [[ -n "$REF" ]]; then
-  git -C "$WORK" fetch -q --depth 1 origin "$REF"
-else
-  git -C "$WORK" fetch -q --depth 1 origin HEAD
-fi
+git -C "$WORK" fetch -q --depth 1 origin "$REF"
 git -C "$WORK" checkout -q --detach FETCH_HEAD
 COMMIT="$(git -C "$WORK" rev-parse HEAD)"
 echo "    commit $COMMIT"
-if [[ -z "$REF" ]]; then
-  echo "    tip: pin it with ADAPTER_REF=$COMMIT for reproducible builds"
-fi
 
 echo "==> building the framework"
 if command -v cmake >/dev/null 2>&1; then
@@ -44,7 +39,7 @@ if command -v cmake >/dev/null 2>&1; then
 else
   # No cmake: build what CMakeLists.txt builds (the adapter framework only, not the test client).
   echo "    cmake not found, building with clang"
-  export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer}"
+  source "$ROOT/Scripts/developer-dir.sh"
   FRAMEWORK="$WORK/build/MediaRemoteAdapter.framework"
   VERSION_DIR="$FRAMEWORK/Versions/A"
   mkdir -p "$VERSION_DIR/Resources" "$VERSION_DIR/Headers"

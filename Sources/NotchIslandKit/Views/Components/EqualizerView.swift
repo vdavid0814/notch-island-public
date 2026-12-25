@@ -511,7 +511,8 @@ final class EqualizerBarsView: NSView {
 
         func spectrumDidUpdate(_ batch: [SpectrumLevels], onsets slices: [OnsetSample], interval: CFTimeInterval) {
             guard let newest = batch.last ?? nil as SpectrumLevels? else {
-                lock.withLock { if isActive { onsets.append(contentsOf: slices) } }
+                // Only once music is heard: in silence nothing takes them out again.
+                lock.withLock { if isActive, following { onsets.append(contentsOf: slices) } }
                 return
             }
             let loud = newest.hasSignal()

@@ -25,6 +25,8 @@ import Observation
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var bookmarks: [ShelfItem.ID: Data] = [:]
+    /// What was stored could not be read: the files its entries pointed at are not known.
+    @ObservationIgnored private var lostEntries = false
     /// The last AirDrop service, held until the next one replaces it: the service is not
     /// documented to retain itself while its picker is up, and one idle object is cheaper
     /// than a delegate that tracks when the picker closes.
@@ -73,6 +75,22 @@ import Observation
         for id in ids { remove(id) }
     }
 
+    /// Dragged out and dropped somewhere (Clear ▸ After Dragging Out): forgets the entries. A file the
+    /// shelf made stays where it is for now: what it was dropped on was only told its place, and may read
+    /// it much later (a browser as its form is sent, Finder still copying). It goes at a launch a day on
+    /// (`clearLeftMadeFilesInBackground`).
+    func forget(_ ids: Set<ShelfItem.ID>) {
+        let gone = items.filter { ids.contains($0.id) }
+        guard !gone.isEmpty else { return }
+        items.removeAll { ids.contains($0.id) }
+        for item in gone {
+            bookmarks[item.id] = nil
+            if preview == item.id { preview = nil }
+            ShelfFiles.startLeaving(item.url)
+        }
+        persist()
+    }
+
     /// Forgets every entry. Files are never touched (but those the shelf made).
     func clear() {
         guard !items.isEmpty else { return }
@@ -92,10 +110,13 @@ import Observation
     }
 
     /// Dropped text, a link or a picture: made into a file of its own (a .txt, a .webloc, a .png)
-    /// in the shelf's folder, and that file put on the shelf.
-    @discardableResult func add(_ content: ShelfContent) -> Int {
-        guard let url = ShelfFiles.make(content) else { return 0 }
-        return add([url])
+    /// in the shelf's folder, away from the main thread (a picture may have to be converted first,
+    /// `ShelfFiles.make`), and that file put on the shelf. The task's value is how many were added.
+    @discardableResult func add(_ content: ShelfContent) -> Task<Int, Never> {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let url = ShelfFiles.make(content) else { return 0 }
+            return await self?.add([url]) ?? 0
+        }
     }
 
     /// The items' files where they are now (missing ones dropped from the shelf).
@@ -122,12 +143,15 @@ import Observation
     func run(_ tool: ShelfTool, on ids: [ShelfItem.ID], destination: URL? = nil) {
         let urls = urls(of: ids)
         guard !urls.isEmpty else { return }
-        isWorking = true
-        Task.detached(priority: .userInitiated) { [weak self] in
+        running += 1
+        // One after the other: two at once found the same name free and wrote into one file.
+        let previous = lastRun
+        lastRun = Task.detached(priority: .userInitiated) { [weak self] in
+            await previous?.value
             let made = ShelfTools.run(tool, on: urls, destination: destination)
             await MainActor.run {
                 guard let self else { return }
-                self.isWorking = false
+                self.running -= 1
                 if case .move = tool {
                     self.pruneMissing()
                     self.add(made)
@@ -140,7 +164,10 @@ import Observation
     }
 
     /// A quick action is running (the actions show a spinner).
-    private(set) var isWorking = false
+    var isWorking: Bool { running > 0 }
+    /// How many: the first to end does not end the spinner of the next.
+    private var running = 0
+    @ObservationIgnored private var lastRun: Task<Void, Never>?
 
     func open(_ item: ShelfItem) {
         guard let url = locate(item.id) else { return }
@@ -184,6 +211,18 @@ import Observation
         Task.detached(priority: .utility) { [weak self] in
             let results = zip(base, marks).map { ShelfStore.reconcile($0, bookmark: $1) }
             await self?.apply(results, to: base)
+        }
+    }
+
+    /// The files the shelf made that no entry points at any more, once they are a day old (`forget`):
+    /// looked for at launch, off the main thread. Only in the app itself with its own shelf: to a test or
+    /// another copy, whose shelf is empty, every file the user has there would look left over.
+    func clearLeftMadeFilesInBackground() {
+        guard !lostEntries, defaults === UserDefaults.standard, Bundle.main.bundleIdentifier == "com.davidvarga.notchisland",
+              let folder = ShelfFiles.madeFolder else { return }
+        let entries = items.map { (item: $0, bookmark: bookmarks[$0.id]) }
+        Task.detached(priority: .background) {
+            ShelfFiles.clearLeft(in: folder, besides: entries)
         }
     }
 
@@ -278,7 +317,7 @@ import Observation
         do {
             defaults.set(try PropertyListEncoder().encode(records), forKey: Self.defaultsKey)
         } catch {
-            Log.shelf.error("could not save the shelf: \(error.localizedDescription, privacy: .public)")
+            Log.shelf.error("could not save the shelf: \(Log.code(error), privacy: .public)")
         }
     }
 
@@ -288,8 +327,9 @@ import Observation
         do {
             records = try PropertyListDecoder().decode([Record].self, from: data)
         } catch {
-            Log.shelf.error("discarding unreadable shelf data: \(error.localizedDescription, privacy: .public)")
+            Log.shelf.error("discarding unreadable shelf data: \(Log.code(error), privacy: .public)")
             defaults.removeObject(forKey: Self.defaultsKey)
+            lostEntries = true
             return
         }
 
@@ -326,7 +366,7 @@ nonisolated enum ShelfFiles {
         do {
             return try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
         } catch {
-            Log.shelf.error("no bookmark for a shelf file: \(error.localizedDescription, privacy: .public)")
+            Log.shelf.error("no bookmark for a shelf file: \(Log.code(error), privacy: .public)")
             return nil
         }
     }

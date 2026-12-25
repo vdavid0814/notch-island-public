@@ -1,11 +1,30 @@
 import SwiftUI
+import Synchronization
 
 /// NotchIsland's Spotlight mark: a ring with a wave flowing across it, from the left a little
 /// above the middle down to the right. Drawn as a path, so it is sharp at any size.
 nonisolated struct SpotlightMark: Shape {
+    /// The mark by its side, at the origin: joining its shapes takes ~10 ms on the main thread, and
+    /// every opening of Siri had it done again for the same few sizes.
+    private static let drawn = Mutex<[CGFloat: Path]>([:])
+
     func path(in rect: CGRect) -> Path {
         let side = min(rect.width, rect.height)
-        let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
+        guard side > 0 else { return Path() }
+        let known = Self.drawn.withLock { $0[side] }
+        let mark = known ?? Self.mark(side: side)
+        if known == nil {
+            Self.drawn.withLock { drawn in
+                // A size being animated leaves one at every step.
+                if drawn.count >= 16 { drawn.removeAll() }
+                drawn[side] = mark
+            }
+        }
+        return mark.offsetBy(dx: rect.midX - side / 2, dy: rect.midY - side / 2)
+    }
+
+    private static func mark(side: CGFloat) -> Path {
+        let origin = CGPoint.zero
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: origin.x + x * side, y: origin.y + y * side) }
         let ring: CGFloat = 0.11
         let outer = CGPath(ellipseIn: CGRect(origin: origin, size: CGSize(width: side, height: side)), transform: nil)

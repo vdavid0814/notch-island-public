@@ -119,6 +119,8 @@ import Testing
             $0.figures = [figure]; $0.scales[figure.id] = ElementScale(x: 0.4, y: 0.4); $0.offsets[figure.id] = ElementOffset(x: 10, y: -10)
         },
         Case(name: "list", kind: .appUsage, size: (4, 3), part: .appList),
+        Case(name: "events", kind: .upNext, size: (4, 3), part: .eventList),
+        Case(name: "lyrics", kind: .lyrics, size: (5, 3), part: .lyrics),
         Case(name: "group", kind: .nowPlaying, size: (7, 3), part: .trackInfo, group: [.trackInfo, .artist, .playbackButtons]),
         Case(name: "nothing", kind: .nowPlaying, size: (7, 3)),
     ]

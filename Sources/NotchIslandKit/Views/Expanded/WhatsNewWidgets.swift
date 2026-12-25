@@ -7,7 +7,8 @@ struct WidgetPictureView: View {
     let picture: ReleaseNotes.Highlight.WidgetPicture
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isIslandPanelHidden) private var hidden
+    @Environment(\.panelHiding) private var panelHiding
+    private var hidden: Bool { panelHiding?.isHidden == true }
 
     var body: some View {
         let animate = !reduceMotion && !hidden

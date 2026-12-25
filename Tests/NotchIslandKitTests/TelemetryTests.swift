@@ -236,12 +236,10 @@ nonisolated final class MixpanelStub: URLProtocol, @unchecked Sendable {
         #expect(IslandResolver.resolve(inputs) == .compact(.recording))
     }
 
-    @Test func thePointerOpensItsCardUnlessThePanelWasAskedFor() {
+    @Test func thePointerOpensThePanel() {
         var inputs = IslandInputs()
         inputs.updateNoticeActive = true
         inputs.wantsExpanded = true
-        #expect(IslandResolver.resolve(inputs) == .expanded(.update))
-        inputs.wantsPanelWhileRecording = true
         #expect(IslandResolver.resolve(inputs) == .expanded(.home))
         #expect(!ExpandedPage.update.isBoard && ExpandedPage.update.isNoticeCard)
     }

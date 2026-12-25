@@ -34,6 +34,22 @@ import Testing
         #expect(!reply.isEmpty && SiriReply().isEmpty)
     }
 
+    /// `demo/sirisample` shows each kind once, in the order Siri would.
+    @Test func theSampleHasEveryKindOfPart() {
+        let kinds = SiriReply.sample.blocks.map { block in
+            switch block {
+            case .paragraph: "paragraph"
+            case .sources: "sources"
+            case .image: "image"
+            case .cards: "cards"
+            case .photos: "photos"
+            case .composer: "composer"
+            case .buttons: "buttons"
+            }
+        }
+        #expect(kinds == ["paragraph", "sources", "image", "cards", "photos", "composer", "buttons"])
+    }
+
     @Test func linksGoAndComeBackByTheirTitle() {
         let text = SiriLink.text([SiriRun(text: "the "), SiriRun(text: "Moon & Earth", link: true)])
         let url = text.runs.compactMap(\.link).first

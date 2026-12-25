@@ -30,6 +30,14 @@ nonisolated final class Shared<Value: Sendable>: @unchecked Sendable {
                       isAllDay: false, calendarID: "c", red: 0.2, green: 0.5, blue: 1, location: nil)
     }
 
+    /// An event is found by its name wherever it is among the coming ones; twelve at most are listed.
+    @Test func anEventIsFoundPastTheFirstTwelve() {
+        let events = (0..<20).map { Self.event("Event \($0)", in: Double($0 + 1)) }
+        #expect(CalendarService.upcoming(events, matching: "").map(\.title) == events.prefix(12).map(\.title))
+        #expect(CalendarService.upcoming(events, matching: "event 17").map(\.title) == ["Event 17"])
+        #expect(CalendarService.upcoming(events, matching: "event").count == 12)
+    }
+
     /// Sources with people, a dictionary and bookmarks; `contactsAccess` as a test sets it.
     func sources(access: Shared<AccessState> = Shared(.granted), apps: [String] = []) -> AssistantSources {
         var sources = stubSources(apps: apps)
@@ -152,7 +160,7 @@ nonisolated final class Shared<Value: Sendable>: @unchecked Sendable {
         #expect(model.category == .people && model.openedContact == Self.anna && model.query.isEmpty)
     }
 
-    @Test func eventsAreListedAndOpenCalendarOnTheirDay() async {
+    @Test func eventsAreListedAndOpenCalendar() async {
         let recorder = SystemRecorder()
         let model = model(sources(), recorder: recorder)
         var leases: [Bool] = []
@@ -167,7 +175,8 @@ nonisolated final class Shared<Value: Sendable>: @unchecked Sendable {
         await model.settle()
         #expect(model.rows == [.event(events[1])])
         model.perform(.event(events[1]))
-        #expect(recorder.calls.last == "open calshow:\(Int(events[1].start.timeIntervalSinceReferenceDate))")
+        // A made-up event has no item to pick: Calendar itself (`calshow:` is the iPhone's).
+        #expect(recorder.calls.last == "open ical://")
         // Leaving ⌘8, and closing Spotlight, stop reading the calendar.
         model.open(nil)
         #expect(leases == [true, false])
