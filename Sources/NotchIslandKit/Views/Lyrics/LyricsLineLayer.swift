@@ -103,6 +103,9 @@ final class LyricsLineLayer {
         if let clock { sung?.follow(clock, moves: moves) }
     }
 
+    /// Unseen: the voice's way over it stops until `sing` is asked again.
+    func restUnseen() { sung?.rest() }
+
     private func turn(_ brightness: Float, from old: Float, animated: Bool) {
         guard layer.opacity != brightness || old != brightness else { return }
         CATransaction.begin()

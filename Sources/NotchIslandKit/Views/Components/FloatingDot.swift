@@ -196,27 +196,8 @@ final class PulsingDotView: NSView {
     var halo = 0.0
     /// When its fade began: put back, it is where it would have been.
     let began = CACurrentMediaTime()
-    /// Its panel is hidden, and has been for longer than it takes to close: the fade is off. Unseen it had the window server
-    /// render whatever the island showed instead, all of it (a question's card: 137 mW against 5, measured, Dec 26).
-    private(set) var isQuiet = false
-    private var isUnseen: Bool?
-    private let quieting = DelayedAction()
-
-    /// `changed` once the fade is to go; it is back at once.
-    func hide(_ hidden: Bool, changed: @escaping @MainActor () -> Void) {
-        guard hidden != isUnseen else { return }
-        let isFirst = isUnseen == nil
-        isUnseen = hidden
-        guard hidden, !isFirst else {
-            quieting.cancel()
-            isQuiet = hidden
-            return
-        }
-        quieting.schedule(after: FloatingDot.restBefore) { [weak self] in
-            self?.isQuiet = true
-            changed()
-        }
-    }
+    /// Its fade is off while its panel is hidden.
+    let unseen = UnseenRest()
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

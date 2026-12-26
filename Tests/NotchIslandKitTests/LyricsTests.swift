@@ -812,6 +812,10 @@ import Testing
         #expect(edge.animation(forKey: "sung")?.beginTime == begun)
         _ = follow(9, 2)
         #expect(abs((edge.animation(forKey: "sung")?.duration ?? 0) - 1.5) < 0.01)
+        // Unseen nothing moves; asked again, all of it goes on from where the song is.
+        sung.rest()
+        #expect(edge.animationKeys() == nil && ground.sublayers!.allSatisfy { $0.animationKeys() == nil })
+        #expect(follow(10, 1) == after && edge.animation(forKey: "sung") != nil)
         // Over: nothing is left to move.
         _ = follow(30, 1)
         #expect(edge.animationKeys() == nil)

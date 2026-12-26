@@ -37,6 +37,33 @@ extension EnvironmentValues {
     @Entry var panelPageShown: PanelPageShown? = nil
 }
 
+/// Takes a layer's running animation off once what it is on is hidden, and for longer than a panel takes to close or a page to
+/// turn. Unseen, at opacity 0 or hidden outright, it had the window server render all the glass over it at every frame: under a
+/// question's card 144 mW against 16, behind another page of the panel ~970 against 17 (measured, Dec 26).
+@MainActor final class UnseenRest {
+    static let after: TimeInterval = 1.2
+
+    private(set) var isResting = false
+    private var isHidden: Bool?
+    private let pending = DelayedAction()
+
+    /// `begins` once the animation is to go. Shown again, it is to be back at once.
+    func follow(hidden: Bool, begins: @escaping @MainActor () -> Void) {
+        guard hidden != isHidden else { return }
+        let isFirst = isHidden == nil
+        isHidden = hidden
+        guard hidden, !isFirst else {
+            pending.cancel()
+            isResting = hidden
+            return
+        }
+        pending.schedule(after: Self.after) { [weak self] in
+            self?.isResting = true
+            begins()
+        }
+    }
+}
+
 private struct WhileShown: ViewModifier {
     let start: () -> Void
     let stop: () -> Void

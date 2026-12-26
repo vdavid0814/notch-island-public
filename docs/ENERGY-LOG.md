@@ -1974,4 +1974,6 @@ sound, the last digits are not.
 - The row's time was SwiftUI's timer text, which updates the panel's whole graph several times a second: now `TickingClock`.
 - Lyrics' pictures are cut to their letters, and waiting windows are asked for three attributes in one call. Their energy is
   within the noise.
-- Left alone: the line of lyrics sung as the panel closes runs to its end unseen (up to ~210 mW under a card, for that line).
+- The line of lyrics being sung as the page turned or the panel closed ran to its end unseen: ~970 mW behind the Battery page
+  against 17-36 with nothing under it, ~210 under a question's card. It rests with its page now (`UnseenRest`), and goes on
+  from where the song is when shown again.

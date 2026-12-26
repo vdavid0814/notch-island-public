@@ -5,35 +5,35 @@ import Testing
 /// The live row's dot: off while its panel is hidden, and back where it would have been.
 @MainActor struct PulsingDotTests {
     @Test func aHiddenPanelsDotIsStillOnlyAfterTheClose() async throws {
-        let view = PulsingDotView()
-        view.hide(false) {}
-        #expect(!view.isQuiet)
+        let rest = UnseenRest()
+        rest.follow(hidden: false) {}
+        #expect(!rest.isResting)
         var changes = 0
-        view.hide(true) { changes += 1 }
+        rest.follow(hidden: true) { changes += 1 }
         // Still seen while the panel closes.
-        #expect(!view.isQuiet && changes == 0)
+        #expect(!rest.isResting && changes == 0)
         // (The whole suite keeps the main thread for long.)
         let end = ContinuousClock.now + .seconds(90)
         while changes == 0, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(view.isQuiet && changes == 1)
+        #expect(rest.isResting && changes == 1)
         // Shown again: at once.
-        view.hide(false) { changes += 1 }
-        #expect(!view.isQuiet && changes == 1)
+        rest.follow(hidden: false) { changes += 1 }
+        #expect(!rest.isResting && changes == 1)
     }
 
     @Test func openedAgainBeforeItWasGoneItGoesOn() async throws {
-        let view = PulsingDotView()
-        view.hide(false) {}
-        view.hide(true) { Issue.record("went off though shown") }
-        view.hide(false) {}
-        try await Task.sleep(for: .seconds(FloatingDot.restBefore + 0.3))
-        #expect(!view.isQuiet)
+        let rest = UnseenRest()
+        rest.follow(hidden: false) {}
+        rest.follow(hidden: true) { Issue.record("went off though shown") }
+        rest.follow(hidden: false) {}
+        try await Task.sleep(for: .seconds(UnseenRest.after + 0.3))
+        #expect(!rest.isResting)
     }
 
     @Test func madeInAHiddenPanelItNeverStarts() {
-        let view = PulsingDotView()
-        view.hide(true) {}
-        #expect(view.isQuiet)
+        let rest = UnseenRest()
+        rest.follow(hidden: true) {}
+        #expect(rest.isResting)
     }
 
     @Test func aViewWithoutAWindowStaysTheIslandsOwn() {

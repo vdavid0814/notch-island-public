@@ -183,7 +183,7 @@ struct PulsingDot: NSViewRepresentable {
 
     private func update(_ view: PulsingDotView) {
         view.halo = style.hasGlassSurface ? GlassLegibility.opacity : 0
-        view.hide(panelHiding?.isHidden == true) { [weak view] in if let view { draw(view) } }
+        view.unseen.follow(hidden: panelHiding?.isHidden == true) { [weak view] in if let view { draw(view) } }
         draw(view)
     }
 
@@ -195,7 +195,7 @@ struct PulsingDot: NSViewRepresentable {
         dot.cornerRadius = diameter / 2
         dot.backgroundColor = color.cgColor
         CATransaction.commit()
-        guard !view.isQuiet else { return dot.removeAnimation(forKey: Self.key) }
+        guard !view.unseen.isResting else { return dot.removeAnimation(forKey: Self.key) }
         guard !FloatingDot.shared.isAway(view), dot.animation(forKey: Self.key) == nil else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 1

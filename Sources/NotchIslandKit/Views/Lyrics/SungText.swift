@@ -260,6 +260,18 @@ final class SungLayer {
         }
     }
 
+    /// Unseen: nothing of it moves until `follow` is asked again.
+    func rest() {
+        clock = nil
+        for drawn in rows {
+            drawn.edge.removeAnimation(forKey: Self.key)
+            for (_, layer, glow) in drawn.words {
+                layer.removeAnimation(forKey: Self.key)
+                glow?.removeAnimation(forKey: Self.key)
+            }
+        }
+    }
+
     private static let shine = 0.6, fading = 0.5
 
     private func add(_ animation: CAAnimation, to layer: CALayer, from start: TimeInterval, for long: TimeInterval, now: TimeInterval, rate: Double) {

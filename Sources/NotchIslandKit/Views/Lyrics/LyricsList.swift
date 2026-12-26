@@ -17,6 +17,9 @@ struct LyricsList: NSViewRepresentable {
     /// A click on a line; nil: lines are not clicked.
     var onPick: ((Int) -> Void)?
 
+    @Environment(\.panelHiding) private var panelHiding
+    @Environment(\.panelPageShown) private var pageShown
+
     func makeNSView(context: Context) -> LyricsScrollView { LyricsScrollView() }
 
     func updateNSView(_ view: LyricsScrollView, context: Context) {
@@ -25,6 +28,7 @@ struct LyricsList: NSViewRepresentable {
         view.reduceMotion = context.environment.accessibilityReduceMotion
         view.timed = timed
         view.clock = clock
+        view.follow(hidden: panelHiding?.isHidden == true || pageShown?.isShown == false)
         view.show(LyricsScrollView.Content(lines: lines, isTimed: moment != nil, points: points, color: Color.primary.resolve(in: context.environment)),
                   at: moment)
     }
@@ -137,6 +141,16 @@ final class LyricsScrollView: NSScrollView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? { isInteractive ? super.hitTest(point) : nil }
+
+    // MARK: Hidden and shown
+
+    private let unseen = UnseenRest()
+
+    func follow(hidden: Bool) {
+        let wasResting = unseen.isResting
+        unseen.follow(hidden: hidden) { [weak self] in self?.layers.values.forEach { $0.restUnseen() } }
+        if wasResting, !unseen.isResting { sing(animated: false) }
+    }
 
     // MARK: What it shows
 
@@ -304,6 +318,7 @@ final class LyricsScrollView: NSScrollView {
         layer.sing(timed.indices.contains(index) ? timed[index].words.flatMap {
             SungLayout.make(Self.string(content.lines[index], content), words: $0, size: frames[index].size, scale: layer.layer.contentsScale)
         } : nil, by: clock, moves: !reduceMotion, animated: animated)
+        if unseen.isResting { layer.restUnseen() }
     }
 
     // MARK: Where the lines are
