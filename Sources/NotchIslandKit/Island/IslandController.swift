@@ -331,13 +331,7 @@ nonisolated extension BannerKind {
         if page != nil, hasNotice { wantsPanelWhileRecording = true }
         if let page, model.island.page != page, model.availablePages.contains(page) || page == .whatsNew || page == .appInfo { model.island.show(page) }
         if pinned, !model.island.isPinned { model.island.isPinned = true }
-        // Closed on the camera's stage, the island opens again on the page the camera grew from.
-        if page == nil, !wantsExpanded, model.island.page.isCamera { model.island.page = model.camera.returnPage }
-        // Opened without a page asked for, on one the user has since hidden from the picker: the
-        // first page it offers.
-        if page == nil, !wantsExpanded, !model.pickerPages.contains(model.island.page), let first = model.pickerPages.first {
-            model.island.page = first
-        }
+        if page == nil, !wantsExpanded, let next = pageOpenedNext, next != model.island.page { model.island.page = next }
         if !wantsExpanded {
             wantsExpanded = true
             openWasUserInitiated = userInitiated
@@ -350,6 +344,14 @@ nonisolated extension BannerKind {
         closeTimer.cancel()
         unvisitedTimer.cancel()
         inputsChanged()
+    }
+
+    /// The page an opening without one asked for shows. Closed on the camera's stage, the one the camera grew from; closed on
+    /// one that is not in the picker (What's New, one the user has since hidden), the first there. nil: the
+    /// picker is empty, and the page stays.
+    var pageOpenedNext: ExpandedPage? {
+        let page = model.island.page.isCamera ? model.camera.returnPage : model.island.page
+        return model.pickerPages.contains(page) ? page : model.pickerPages.first ?? (model.island.page.isCamera ? page : nil)
     }
 
     /// What this version brought (`WhatsNewPage`), in the panel and kept open until it is closed

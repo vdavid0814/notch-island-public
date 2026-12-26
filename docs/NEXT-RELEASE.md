@@ -42,6 +42,7 @@ Summary: Join calls, follow lyrics and answer coding agents, all from the notch.
 - The open island uses much less energy while a coding agent works (about 520 → 150 mW), and so does an agent’s question that comes
   after the island was open (about 144 → 16 mW).
 - Lyrics on a page you have left no longer use energy unseen.
+- About 15 MB less memory after closing What’s New.
 - Less work each second while the screen is recorded and the island is open.
 
 (Numbers: `docs/ENERGY-LOG.md`, December 24 to 26. Take only what is measured there.)

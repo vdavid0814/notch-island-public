@@ -82,6 +82,22 @@ struct IslandOverlayTests {
         }
     }
 
+    /// What the closed panel is kept on (`IslandContentStack.keptPage`) is what a plain opening shows.
+    @Test func thePageOpenedNextIsNeverWhatsNew() async {
+        await Self.withModel { model, controller in
+            for page in [ExpandedPage.whatsNew, .appInfo, .timer] {
+                controller.expand(page: page, userInitiated: true)
+                #expect(model.island.presentation == .expanded(page))
+                controller.collapse()
+                let next = controller.pageOpenedNext
+                #expect(next == (page == .timer ? .timer : model.pickerPages.first))
+                controller.expand(userInitiated: true)
+                #expect(next.map { model.island.presentation == .expanded($0) } == true)
+                controller.collapse()
+            }
+        }
+    }
+
     /// With an agent's question up a plain opening brings its card, also after Siri or Settings took the
     /// panel's place.
     @Test func theQuestionsCardIsBackAfterSiriOrSettings() async throws {

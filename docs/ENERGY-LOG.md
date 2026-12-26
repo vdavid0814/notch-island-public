@@ -1977,3 +1977,8 @@ sound, the last digits are not.
 - The line of lyrics being sung as the page turned or the panel closed ran to its end unseen: ~970 mW behind the Battery page
   against 17-36 with nothing under it, ~210 under a question's card. It rests with its page now (`UnseenRest`), and goes on
   from where the song is when shown again.
+- Memory: closed on What's New, the panel was kept on it for ten minutes though no opening comes back to it. The page the next
+  opening shows is kept in its place 1.5 s after the close: 104 -> 88 MB (footprint, from 61 after launch; A B A).
+- Tried and left: the visible lyrics in a window of their own, as the dot: 580 -> 460 mW only, for a second path of scrolling,
+  clicks and page turns. Looked at and clean: every new activity, the Lock Screen and Settings' pages have no layer animating
+  unseen (all of the app's layers listed with their animations).

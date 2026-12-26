@@ -101,6 +101,8 @@ struct ExpandedView: View {
             try? await Task.sleep(for: .seconds(0.45))
             guard !Task.isCancelled, !leaving.isEmpty else { return }
             withoutAnimation { leaving.removeAll() }
+            // Another page kept in its place, closed (`IslandContentStack.keptPage`).
+            if panelHiding?.isHidden == true, !model.island.presentation.isOpen { await letExtrasGo() }
         }
         .background { PanelOpenedOrClosed(opened: buildOthers, closed: letExtrasGo, settings: letOthersGo) }
     }

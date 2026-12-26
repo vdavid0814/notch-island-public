@@ -183,6 +183,8 @@ private struct IslandContentStack: View {
     /// (measured, October 14) — one opening pays for seven banners.
     static let keepDuration: Duration = .seconds(600)
 
+    private struct Kept: Equatable { var page: ExpandedPage?, isClosed: Bool }
+
     var body: some View {
         // The recording card is no page of the panel: it swaps in as the pill and the banners do.
         let shownPage: ExpandedPage? = if case .expanded(let page) = presentation, !page.isNoticeCard { page } else { nil }
@@ -252,8 +254,18 @@ private struct IslandContentStack: View {
         }
         // Kept for a while (`keepDuration`): hidden, it is part of every other update the island
         // makes (a volume banner ~4 mJ more, measured), and ~6 MB.
-        .task(id: shownPage == nil ? keptPage : nil) {
-            guard shownPage == nil, keptPage != nil else { return }
+        .task(id: Kept(page: shownPage == nil ? keptPage : nil, isClosed: !presentation.isOpen)) {
+            guard shownPage == nil, let page = keptPage else { return }
+            // Closed on a page no opening comes back to (What's New): the one the next opening shows is kept in its place.
+            // It stayed for all of the ten minutes otherwise, ~15 MB (measured, Dec 26).
+            if !presentation.isOpen, let next = model.controller.pageOpenedNext, next != page {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                return MainThrift.lowPowerTurn(unattended: true) {
+                    guard model.island.panelHiding.isHidden, !model.island.presentation.isOpen, keptPage == page else { return }
+                    withoutAnimation { keptPage = next }
+                }
+            }
             try? await Task.sleep(for: Self.keepDuration, tolerance: .seconds(1))
             guard !Task.isCancelled else { return }
             withoutAnimation { keptPage = nil }
