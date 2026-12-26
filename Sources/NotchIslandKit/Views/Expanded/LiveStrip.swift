@@ -24,6 +24,7 @@ struct LiveStrip: View {
             .infoTileBackground(radius: 20)
             // The rows make room and close up with the island's outline (the page's own size is set without a move: `IslandRootView`).
             .animation(IslandController.liveAnimation, value: items.map(\.id))
+            .onChange(of: items.map(\.id)) { FloatingDot.shared.islandMoves() }
         }
         .frame(height: layout.liveStripHeight, alignment: .top)
         .padding(.horizontal, IslandLayout.boardSideInset + layout.boardInset)
@@ -51,12 +52,12 @@ private struct LiveRow: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
                         if item.kind == .working {
-                            PulsingDot(color: NSColor(item.color), diameter: 6).frame(width: 6, height: 6)
+                            PulsingDot(color: NSColor(item.color), diameter: 6, floats: true).frame(width: 6, height: 6)
                         }
                     }
                     HStack(spacing: 0) {
                         if !item.text.isEmpty { Text(verbatim: item.since == nil ? item.text : item.text + " · ") }
-                        if let since = item.since { RecordingTime(since: since).monospacedDigit().layoutPriority(1) }
+                        if let since = item.since { TickingClock(anchor: since, countsDown: false).monospacedDigit().layoutPriority(1) }
                         if item.more > 0 { Text(" · \(item.more) more").layoutPriority(1) }
                     }
                     .font(.system(size: 11, weight: .medium))

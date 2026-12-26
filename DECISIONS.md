@@ -541,3 +541,4 @@ Format: `YYYY-MM-DD hh:mm` — the decision. *Why.*
 - Dec 25: the Lyrics widget goes down to two cells wide (asked for), its letters at 11.5 pt there and nearer the edge, for a word more on each row.
 - Dec 26: the list of lyrics takes all the scrolling over it, sideways too (the user could push the words left and right: it was the panel's page, following the fingers), and goes back to the line being sung 5 s after the last of it. So a swipe over the words turns no page.
 - Dec 26: what comes after 0.9.5 is noted in `docs/NEXT-RELEASE.md` until a release is asked for: 0.9.5's own notes are out and stay true to it.
+- Dec 26: the live row's pulsing dot is drawn in a small window of its own above the island while the panel stands still (`FloatingDot`), as anything that changes in the island's window has all of its glass rendered again. Fewer frames for it were not an option; it is the island's own before anything moves.

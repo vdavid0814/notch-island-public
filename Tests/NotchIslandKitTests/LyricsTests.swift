@@ -737,6 +737,44 @@ import Testing
         }
     }
 
+    /// Cut to its letters, a line is drawn as it is whole: its words, and the shine of one that is held.
+    @Test func aLineCutToItsLettersLooksTheSame() throws {
+        for text in ["Made up day we spend\nand more", "gjpq", "אבג דהו"] {
+            let line = string(text), size = CGSize(width: 320, height: line.size().height.rounded(.up)), scale: CGFloat = 2
+            let held = words(text).map { Lyrics.Word(from: $0.from, to: $0.to, start: $0.start, end: $0.start + 0.95) }
+            let layout = try #require(SungLayout.make(line, words: held, size: size, scale: scale))
+            let image = try #require(MarqueeTitleView.image(of: line, size: CGSize(width: size.width + 12, height: size.height + 12), scale: scale, at: CGPoint(x: 6, y: 6)))
+            let cut = try #require(LyricsInk(image, around: 5))
+            #expect(cut.image.width * cut.image.height * 2 < image.width * image.height, "\(text)")
+            func picture(_ ink: LyricsInk) throws -> Data {
+                let sung = SungLayer(layout, ink: ink, points: 16, margin: 6, scale: scale)
+                for ground in try #require(sung.layer.sublayers) {
+                    ground.mask = nil
+                    ground.sublayers?.forEach { $0.opacity = 1 }
+                }
+                // (From the top down, as in the list.)
+                let page = CALayer()
+                page.frame = CGRect(x: 0, y: 0, width: 340, height: 90)
+                page.isGeometryFlipped = true
+                sung.layer.frame = page.bounds
+                page.addSublayer(sung.layer)
+                let context = try #require(CGContext(data: nil, width: 700, height: 200, bitsPerComponent: 8, bytesPerRow: 2800, space: CGColorSpaceCreateDeviceRGB(),
+                                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.translateBy(x: 10, y: 10)
+                context.scaleBy(x: scale, y: scale)
+                page.render(in: context)
+                return Data(bytes: try #require(context.data), count: 2800 * 200)
+            }
+            let whole = try picture(LyricsInk(whole: image))
+            #expect(whole.contains { $0 != 0 })
+            // (Scaled as it is drawn here, a picture's edges round one step differently.)
+            let furthest = zip(try picture(cut), whole).map { abs(Int($0) - Int($1)) }.max() ?? 255
+            #expect(furthest <= 1, "\(text): \(furthest)")
+        }
+        let clear = try #require(MarqueeTitleView.image(of: string(" "), size: CGSize(width: 20, height: 20), scale: 2, at: .zero))
+        #expect(LyricsInk(clear, around: 5) == nil)
+    }
+
     @Test func syllablesRiseTogetherAndRightToLeftRunsBack() throws {
         let text = "Island lights"
         let parts = [Lyrics.Word(from: 0, to: 2, start: 1, end: 1.5), Lyrics.Word(from: 2, to: 6, start: 1.5, end: 2), Lyrics.Word(from: 7, to: 13, start: 2, end: 3)]

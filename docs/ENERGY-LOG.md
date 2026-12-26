@@ -1951,3 +1951,27 @@ Widgets **~14–16 % CPU for as long as it stays open** (its live previews), eve
 
 CPU 82 → 74 ms (max 197 → 78), top POWER mean 2.68 → 1.84, max 28.0 → 5.4.
 
+
+## December 26 2026: the new features after 0.9.5, at rest and open
+
+Release builds, on the charger, a still backdrop, 3-6 s each, old and new in turn; medians. "WS" is WindowServer's whole
+power, so it holds whatever else is on the screen (~5-15 mW with nothing going on). One Mac, one night: the ratios are
+sound, the last digits are not.
+
+| what | before | after |
+|---|---|---|
+| Panel open, "Claude Code is working" row, WS | 513-557 mW | 148-204 mW |
+| An agent's question, the panel kept hidden under it, WS | 144 mW | 16 mW |
+| Panel open while recording, app CPU | 35-43 ms/s | 17-19 ms/s |
+| Panel open while recording, WS | 40-57 mW | 25-28 mW |
+| Footprint after launch (the menu bar's menu made on opening) | 61.9 MB | ~61.6 MB |
+| Footprint after lyrics were open once | 72.1-72.2 MB | 70.8-70.9 MB |
+
+- The row's dot (six points, `PulsingDot`) had the panel's glass rendered whole ~50 times a second. It is now in a window of
+  its own while the panel stands still (`FloatingDot`), at the same pace: brightness over time measured from 60 fps
+  recordings is the same (49.7-93.6 before, 49.9-93.4 after), and the change between the two is not seen.
+- The same dot went on in the panel kept hidden under a question's card. It stops once the panel has closed.
+- The row's time was SwiftUI's timer text, which updates the panel's whole graph several times a second: now `TickingClock`.
+- Lyrics' pictures are cut to their letters, and waiting windows are asked for three attributes in one call. Their energy is
+  within the noise.
+- Left alone: the line of lyrics sung as the panel closes runs to its end unseen (up to ~210 mW under a card, for that line).

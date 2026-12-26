@@ -387,7 +387,7 @@ import Observation
     @ObservationIgnored private var isFollowingTransitions = false
     /// Commands that arrive before `start()`: a URL that launches the app is delivered before
     /// `applicationDidFinishLaunching`.
-    @ObservationIgnored private var pendingCommands: [AppCommand] = []
+    @ObservationIgnored private(set) var pendingCommands: [AppCommand] = []
 
     /// The feature state last applied; nil while stopped.
     @ObservationIgnored private var appliedFeatures: FeatureState?

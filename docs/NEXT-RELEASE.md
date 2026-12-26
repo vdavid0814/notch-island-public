@@ -39,8 +39,11 @@ Summary: Join calls, follow lyrics and answer coding agents, all from the notch.
 - Opening Siri and Settings no longer updates the whole app for its menu bar icon.
 - The panel is prepared at every hover delay in Settings, the shortest included.
 - Turning pages takes less work, and the hidden panel no longer animates while the charging card is shown.
+- The open island uses much less energy while a coding agent works (about 520 → 150 mW), and so does an agent’s question that comes
+  after the island was open (about 144 → 16 mW).
+- Less work each second while the screen is recorded and the island is open.
 
-(Numbers: `docs/ENERGY-LOG.md`, December 24 and 25. Take only what is measured there.)
+(Numbers: `docs/ENERGY-LOG.md`, December 24 to 26. Take only what is measured there.)
 
 ## Fixes
 

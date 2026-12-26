@@ -129,10 +129,15 @@ final class SungLayer {
     private var clock: PlaybackClock?
 
     /// `image`: the line as it is drawn, `margin` points of room around it.
-    init(_ layout: SungLayout, image: CGImage, points: CGFloat, margin: CGFloat, scale: CGFloat) {
+    convenience init(_ layout: SungLayout, image: CGImage, points: CGFloat, margin: CGFloat, scale: CGFloat) {
+        self.init(layout, ink: LyricsInk(whole: image), points: points, margin: margin, scale: scale)
+    }
+
+    /// `ink`: the line as it is drawn, `margin` points of room around it.
+    init(_ layout: SungLayout, ink: LyricsInk, points size: CGFloat, margin: CGFloat, scale: CGFloat) {
         self.margin = margin
-        softness = (points * 1.1).rounded()
-        rise = max((points * 0.05 * scale).rounded(), 1) / scale
+        softness = (size * 1.1).rounded()
+        rise = max((size * 0.05 * scale).rounded(), 1) / scale
         let black = NSColor.black.cgColor, grey = NSColor.black.withAlphaComponent(Self.waiting).cgColor
         for row in layout.rows {
             let ground = CALayer(), edge = CAGradientLayer()
@@ -152,11 +157,18 @@ final class SungLayer {
                 if slice.rect.minX <= 0 { cut.origin.x -= margin; cut.size.width += margin }
                 if slice.rect.maxX >= row.rect.width { cut.size.width += margin }
                 let pixels = CGRect(x: cut.minX * scale, y: cut.minY * scale, width: cut.width * scale, height: cut.height * scale).integral
-                guard let part = image.cropping(to: pixels) else { continue }
-                let place = CGRect(x: pixels.minX / scale, y: pixels.minY / scale, width: pixels.width / scale, height: pixels.height / scale)
-                    .offsetBy(dx: -ground.frame.minX, dy: -ground.frame.minY)
+                // What of it has letters in it; a layer of clear pixels would be drawn all the same.
+                let seen = pixels.intersection(ink.place)
+                guard !seen.isEmpty, let part = ink.image.cropping(to: seen.offsetBy(dx: -ink.place.minX, dy: -ink.place.minY)) else { continue }
+                func points(_ pixels: CGRect) -> CGRect {
+                    CGRect(x: pixels.minX / scale, y: pixels.minY / scale, width: pixels.width / scale, height: pixels.height / scale)
+                        .offsetBy(dx: -ground.frame.minX, dy: -ground.frame.minY)
+                }
+                let place = points(pixels)
                 var glow: CALayer?
-                if slice.isHeld, let shine = Self.blurred(part, radius: points * 0.22 * scale, around: Int((margin * scale).rounded())) {
+                // (The shine is that of the whole word's room: it reaches further than its letters.)
+                if slice.isHeld, let shine = Self.blurred(part, at: seen.offsetBy(dx: -pixels.minX, dy: -pixels.minY), of: pixels.size,
+                                                          radius: size * 0.22 * scale, around: Int((margin * scale).rounded())) {
                     let light = CALayer()
                     light.contentsScale = scale
                     light.contents = shine
@@ -168,7 +180,7 @@ final class SungLayer {
                 let word = CALayer()
                 word.contentsScale = scale
                 word.contents = part
-                word.frame = place
+                word.frame = points(seen)
                 ground.addSublayer(word)
                 words.append((slice, word, glow))
             }
@@ -257,15 +269,17 @@ final class SungLayer {
         layer.add(animation, forKey: Self.key)
     }
 
-    /// `image` out of focus, with `around` pixels more on each side.
-    static func blurred(_ image: CGImage, radius: CGFloat, around: Int) -> CGImage? {
-        let width = image.width + 2 * around, height = image.height + 2 * around
+    /// `image` out of focus, with `around` pixels more on each side; `at`: it stands there (from the top left) in a room this
+    /// large (`of`), which is clear otherwise.
+    static func blurred(_ image: CGImage, at place: CGRect? = nil, of room: CGSize? = nil, radius: CGFloat, around: Int) -> CGImage? {
+        let room = room ?? CGSize(width: image.width, height: image.height), place = place ?? CGRect(origin: .zero, size: room)
+        let width = Int(room.width) + 2 * around, height = Int(room.height) + 2 * around
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         guard let from = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info),
               let to = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info),
               let source = from.data, let target = to.data else { return nil }
-        from.draw(image, in: CGRect(x: around, y: around, width: image.width, height: image.height))
+        from.draw(image, in: CGRect(x: CGFloat(around) + place.minX, y: CGFloat(around) + room.height - place.maxY, width: place.width, height: place.height))
         var input = vImage_Buffer(data: source, height: UInt(height), width: UInt(width), rowBytes: from.bytesPerRow)
         var output = vImage_Buffer(data: target, height: UInt(height), width: UInt(width), rowBytes: to.bytesPerRow)
         // (A tent is as wide as two boxes; its size is odd.)

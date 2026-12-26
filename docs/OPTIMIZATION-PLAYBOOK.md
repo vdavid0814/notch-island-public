@@ -143,6 +143,14 @@ which did not, and how to keep the look identical. The numbers are in `ENERGY-LO
   sat wrong in the scaled view; SwiftUI's own hover gives the right points. The same graph now
   slides between readings: drawn once a reading into a layer, a linear `CABasicAnimation` carries
   it to where the next one comes in (`FanGraphLayerView`) — nothing on the main thread between.
+- **A layer nobody sees still costs if it animates**: with `isHidden`, or under a parent at opacity 0, a running animation has
+  the window server render the glass over it at every frame (a question's card over the kept panel: 144 mW against 16). Take
+  the animation off, with its `beginTime` kept to put it back in step. To find one: two screenshots alike while the window's
+  dirty rectangles keep coming.
+- **Something small that moves for long over glass goes in a window of its own** (`FloatingDot`): the glass under it is left
+  alone, at the same frame rate. Swap the two layers in one `CATransaction`, and back before anything moves.
+- **An isolated test copy that is not running must not be sent a URL**: `open -a` starts it without its environment, on the
+  user's own settings and hooks (Dec 26). Check the process first (`ps eww <pid>`).
 - **A model value that changes sixty times a second must be read by leaves only**: a small view or
   modifier for each place it is shown. Read in a widget's body (or by an `onChange` there), the
   whole widget is built again at every change.

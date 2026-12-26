@@ -622,6 +622,7 @@ import SwiftUI
                 PanelPageMotion.shared.follow()
                 ContentSwapMotion.shared.follow()
                 IslandRevealMotion.shared.follow()
+                FloatingDot.shared.follow()
             }
             IslandRevealMotion.shared.hostingLayer = hosting.layer
         }
@@ -633,6 +634,8 @@ import SwiftUI
     // MARK: Staging
 
     private func willTransition(from: IslandPresentation, to: IslandPresentation) {
+        // The live row's dot is the island's own again before anything of it moves.
+        FloatingDot.shared.islandMoves()
         if let kind = OpeningMeter.Kind.of(from: from, to: to, panelKept: model.island.isPanelKept) {
             OpeningMeter.shared.begin(kind)
         }

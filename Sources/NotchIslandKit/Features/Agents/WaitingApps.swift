@@ -257,6 +257,18 @@ actor WaitingWorker {
     private func text(_ element: AXUIElement, _ name: String) -> String { value(element, name) as? String ?? "" }
     private func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] { value(element, name) as? [AXUIElement] ?? [] }
 
+    /// More than one of its attributes for one question to the app; nil for one it does not have.
+    private func values(_ element: AXUIElement, _ names: [String]) -> [CFTypeRef?] {
+        var found: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &found) == .success,
+              let values = found as? [CFTypeRef], values.count == names.count else { return names.map { value(element, $0) } }
+        // (What it does not have comes as an error in its place, or as nothing.)
+        return values.map { value in
+            if CFGetTypeID(value) == CFNullGetTypeID() { return nil }
+            return CFGetTypeID(value) == AXValueGetTypeID() && AXValueGetType(value as! AXValue) == .axError ? nil : value
+        }
+    }
+
     func observe(_ pid: pid_t, _ names: [String], context: any AnyObject & Sendable) -> AXObserverRef? {
         var observer: AXObserver?
         guard AXObserverCreate(pid, waitingCallback, &observer) == .success, let observer else { return nil }
@@ -280,10 +292,11 @@ actor WaitingWorker {
             guard !result.contains(where: { $0.element == ref }) else { continue }
             AXUIElementSetMessagingTimeout(element, 0.25)
             var window = WaitingWindow()
-            let kind = text(element, kAXSubroleAttribute)
-            window.isSheet = text(element, kAXRoleAttribute) == kAXSheetRole
+            // (Asked of every window of an app each time it is left.)
+            let asked = values(element, [kAXSubroleAttribute, kAXRoleAttribute, kAXModalAttribute]), kind = asked[0] as? String
+            window.isSheet = asked[1] as? String == kAXSheetRole
             window.isDialog = kind == kAXDialogSubrole || kind == kAXSystemDialogSubrole
-            window.isModal = value(element, kAXModalAttribute) as? Bool ?? false
+            window.isModal = asked[2] as? Bool ?? false
             guard window.isSheet || window.isDialog || window.isModal, value(element, kAXMinimizedAttribute) as? Bool != true else { continue }
             window.canBeClosed = value(element, kAXCloseButtonAttribute) != nil
             window.title = text(element, kAXTitleAttribute)

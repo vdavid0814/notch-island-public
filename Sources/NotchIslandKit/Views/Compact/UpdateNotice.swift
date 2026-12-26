@@ -152,39 +152,51 @@ enum UpdateStyle {
 struct PulsingDot: NSViewRepresentable {
     let color: NSColor
     let diameter: CGFloat
+    /// On the panel's glass: drawn in a window of its own while the panel stands still (`FloatingDot`).
+    var floats = false
+
+    @Environment(\.islandGlassStyle) private var style
+    @Environment(\.panelHiding) private var panelHiding
 
     /// One fade out and back in.
     static let period: CFTimeInterval = 2.4
     static let dimmest: Float = 0.2
     static let key = "pulse"
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+    func makeNSView(context: Context) -> PulsingDotView {
+        let view = PulsingDotView()
         view.wantsLayer = true
-        let dot = CALayer()
-        view.layer?.addSublayer(dot)
-        context.coordinator.dot = dot
-        update(dot)
+        view.layer?.addSublayer(view.dot)
+        view.floats = floats
+        update(view)
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        guard let dot = context.coordinator.dot else { return }
-        update(dot)
+    func updateNSView(_ view: PulsingDotView, context: Context) {
+        update(view)
+        if floats, view.window != nil { FloatingDot.shared.look(at: view) }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    static func dismantleNSView(_ view: PulsingDotView, coordinator: ()) {
+        FloatingDot.shared.leave(view)
+    }
 
-    final class Coordinator { var dot: CALayer? }
+    private func update(_ view: PulsingDotView) {
+        view.halo = style.hasGlassSurface ? GlassLegibility.opacity : 0
+        view.hide(panelHiding?.isHidden == true) { [weak view] in if let view { draw(view) } }
+        draw(view)
+    }
 
-    private func update(_ dot: CALayer) {
+    private func draw(_ view: PulsingDotView) {
+        let dot = view.dot
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         dot.frame = CGRect(x: 0, y: 0, width: diameter, height: diameter)
         dot.cornerRadius = diameter / 2
         dot.backgroundColor = color.cgColor
         CATransaction.commit()
-        guard dot.animation(forKey: Self.key) == nil else { return }
+        guard !view.isQuiet else { return dot.removeAnimation(forKey: Self.key) }
+        guard !FloatingDot.shared.isAway(view), dot.animation(forKey: Self.key) == nil else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 1
         fade.toValue = Self.dimmest
@@ -195,6 +207,7 @@ struct PulsingDot: NSViewRepresentable {
         // A slow fade reads as smooth at 20 frames a second.
         fade.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 20)
         fade.isRemovedOnCompletion = false
+        fade.beginTime = view.began
         dot.add(fade, forKey: Self.key)
     }
 }

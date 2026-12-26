@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 /// The app's icon in the menu bar, with `MenuBarMenu` under it. Shown while the preference says so;
 /// dragged out of the menu bar (⌘-drag), the preference goes off with it.
@@ -12,6 +11,7 @@ import SwiftUI
 final class MenuBarItem {
     private let model: AppModel
     private var item: NSStatusItem?
+    private var menu: MenuBarMenu?
     private var removal: NSKeyValueObservation?
 
     init(model: AppModel) {
@@ -33,7 +33,9 @@ final class MenuBarItem {
         item.isVisible = true
         item.button?.image = NSImage(systemSymbolName: Self.symbol, accessibilityDescription: "NotchIsland")
         item.button?.setAccessibilityTitle("NotchIsland")
-        item.menu = NSHostingMenu(rootView: MenuBarMenu().environment(model))
+        let menu = MenuBarMenu(model: model)
+        item.menu = menu.menu
+        self.menu = menu
         self.item = item
         removal = item.observe(\.isVisible) { [weak self] _, _ in
             MainActor.assumeIsolated {
@@ -46,7 +48,7 @@ final class MenuBarItem {
     private func hide() {
         removal = nil
         if let item { NSStatusBar.system.removeStatusItem(item) }
-        item = nil
+        (item, menu) = (nil, nil)
     }
 
     /// A pill hugging the top edge — the island itself. Resolved once with a fallback because SF
