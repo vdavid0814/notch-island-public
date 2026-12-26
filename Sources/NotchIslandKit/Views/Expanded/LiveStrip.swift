@@ -31,7 +31,8 @@ struct LiveStrip: View {
     }
 }
 
-private struct LiveRow: View {
+/// (What's New shows some, made up, `ActivityPictureView`.)
+struct LiveRow: View {
     let item: LiveItem
     let height: CGFloat
 

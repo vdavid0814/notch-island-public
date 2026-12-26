@@ -11,7 +11,7 @@ of the top of the screen instead.
 </p>
 
 <h2 align="center">
-  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.5 (.dmg)</a>
+  <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/NotchIsland.dmg">⬇&nbsp;&nbsp;Download NotchIsland v0.9.6 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Latest version · macOS 27 · Mac with Apple silicon, with or without a notch · <a href="#download">How to install</a></sub>
@@ -25,6 +25,53 @@ How much energy each animation and the idle state take, measured before and afte
 Swift 6, SwiftUI, macOS 27.
 
 ---
+
+## What's new in v0.9.6
+
+Join calls, follow lyrics and answer coding agents, all from the notch.
+
+### The biggest changes
+
+- **Join calls from the notch.** A few minutes before an event in your calendar, the notch shows its title and how long is left. Calls in Zoom, Google Meet, Microsoft Teams, Webex, FaceTime and others get a Join button, and the notice comes again as the call starts.
+- **Lyrics.** See each line as it's sung, under the notch or on the new Lyrics widget. On the widget you can scroll through all the words, or click a line to play from there. Five seconds after you stop scrolling, it returns to the line being sung.
+- **Answer coding agents.** When Claude Code or Codex asks for a permission, the notch shows everything it wants to do, with Allow and Deny. Only your click allows anything, and Claude Code and Codex each have their own switch.
+- **Music on the Lock Screen.** While your Mac is locked, point at the cover beside the notch to play, pause or skip. You can also show a timer, or the battery while charging.
+- **Rows for what's going on.** Recordings, calls, updates and agents now have a row of their own under the open island's widgets, each with the button you need, such as Stop or Join.
+
+### Features
+
+- **Lyrics in Now Playing.** From 8 × 2 on, the widget can show the words beside the player. Turn on Lyrics in the widget's settings, then double-click the song's title to hide the words or bring them back.
+- **Up Next widget.** Your coming events with their times and calendar colors. Click an event to open it in Calendar, or join its call right from the widget.
+- **Choose your calendars.** Pick which calendars count, how early the notice comes, and whether to show only events held in a call.
+- **Agents at work.** A small terminal beside the notch shows that an agent is working, and a notice tells you when it's done. Point at the terminal to see what each agent is working on.
+- **Hidden questions.** When an app or macOS asks something in a window behind others, the notch tells you and takes you there. It never answers for you.
+- **New app icon.** NotchIsland's new icon comes in light, dark, clear and tinted versions and changes with your macOS icon style.
+
+### Performance
+
+- **Lighter openings.** Opening Siri or Settings no longer makes the whole app update for its menu bar icon.
+- **Ready at any delay.** The island now prepares while you hover at every delay you can set, including the shortest one.
+- **Lighter page turns.** Turning pages with two fingers takes less work, because everything on a page now moves as one.
+- **Nothing moves unseen.** The closed island no longer animates its hidden widgets, for example while the charging card is showing.
+
+### Fixes
+
+- **One click, one tap.** Clicks and slider presses are felt once on the trackpad. They used to be felt twice.
+- **Exact place in the song.** With some players the time was up to a second ahead. The progress bar and its times now move together.
+- **Switches stay put.** Bluetooth and other switches no longer jump back for a moment after you click them.
+- **No surprise closing.** The island no longer closes when it gets smaller under your pointer.
+- **Newer settings are kept.** If you return to 0.9.6 from a later version, it keeps the pages, widgets and styles it doesn't know.
+- **Anchored windows recover.** If macOS stops the live view of an anchored window, it starts again by itself, unless you chose Stop Sharing.
+
+### Good to know
+
+- **Off until you want them.** Lyrics, the Lock Screen and Permission Requests are off. Turn them on in Settings ▸ Live Activities.
+- **Calendar access.** Event notices and the Up Next widget need access to your calendars. Your events are read only on your Mac.
+- **Where lyrics come from.** To find lyrics, each song's title, artist and length are sent to [lrclib.net](https://lrclib.net), a free library its users add to. Music in browsers has a switch of its own, and not every song has lyrics.
+- **Visible while locked.** Anyone at your Mac can see what you show on the Lock Screen and use the song's controls.
+- **Agents' settings.** Permission Requests adds hooks to Claude Code's or Codex's settings and keeps a copy of the file. Turning it off removes them. Codex asks you to trust them once.
+- **Swiping over lyrics.** With the pointer over the words, a sideways swipe doesn't turn the page. Swipe anywhere else on the island.
+- **Bug reports.** Reports now leave out your name, your Mac's name, folder names and song titles.
 
 ## What's new in v0.9.5
 

@@ -42,6 +42,9 @@ import Testing
                 ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
                     WidgetPictureView(picture: picture).frame(width: room.size.width, height: room.size.height)
                 }
+                ForEach(Array(ReleaseNotes.Highlight.ActivityPicture.allCases.enumerated()), id: \.offset) { _, picture in
+                    ActivityPictureView(picture: picture).frame(width: room.size.width, height: room.size.height)
+                }
             }
         }
     }

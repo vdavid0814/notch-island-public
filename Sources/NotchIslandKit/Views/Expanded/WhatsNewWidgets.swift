@@ -32,7 +32,7 @@ struct WidgetPictureView: View {
 }
 
 /// A widget at `widget.frame`'s size on the standard island, on its dark plate.
-private struct DemoWidget: View {
+struct DemoWidget: View {
     let widget: IslandWidget
 
     init(_ widget: IslandWidget) { self.widget = widget }
@@ -68,10 +68,10 @@ private struct DemoWidget: View {
     }
 
     /// 9:41 on the day the version came.
-    static let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 9, minute: 41)) ?? .now
+    static let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 9, minute: 41)) ?? .now
 }
 
-private extension View {
+extension View {
     /// A scene drawn `canvas` large, as large as its tile lets it be. Never at nothing: a tile has no room for a moment as
     /// the page comes and goes, and AppKit ends the app over a scroll view (the gallery's) scaled to zero.
     func scaled(_ canvas: CGSize, most: CGFloat = 1.4) -> some View {
