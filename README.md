@@ -1,3 +1,3 @@
 # Notchev
 
-NotchIsland 0.9.5. The app is called Notchev now: https://notchevapp.com
+NotchIsland 0.9.6. The app is called Notchev now: https://notchevapp.com
