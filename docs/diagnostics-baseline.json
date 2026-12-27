@@ -1,0 +1,44 @@
+{
+  "build": "29",
+  "created": "2026-10-05T16:26:09Z",
+  "machine": "Mac17,3 \u00b7 Apple M5",
+  "metrics": {
+    "appSearchSeconds": 0.01,
+    "cpuPercent": 0.07,
+    "gallerySeconds": 0.09,
+    "helpersPowerMW": 0,
+    "logErrorsPerHour": 1.67,
+    "memoryMB": 239.45,
+    "peakMemoryMB": 250.72,
+    "powerMW": 0.41,
+    "powerOnBatteryMW": 0.29,
+    "recentPowerMW": 0.83,
+    "spotlightMissingPercent": 2.2,
+    "wakeupsPerSecond": 0.4,
+    "worstPowerMW": 9.06
+  },
+  "rules": {
+    "memoryMB": {
+      "factor": 2,
+      "minimum": 150
+    },
+    "powerMW": {
+      "factor": 2,
+      "minimum": 25
+    },
+    "powerOnBatteryMW": {
+      "factor": 2,
+      "minimum": 25
+    },
+    "recentPowerMW": {
+      "factor": 2,
+      "minimum": 25
+    },
+    "wakeupsPerSecond": {
+      "factor": 2,
+      "minimum": 20
+    }
+  },
+  "uptimeHours": 7.6,
+  "version": "0.7.3.2"
+}
