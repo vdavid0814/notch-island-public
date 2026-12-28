@@ -20,7 +20,7 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 </p>
 
 <h2 align="center">
-  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.7.1 (.dmg)</a>
+  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.7.2 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Opens with the license key from your purchase · macOS 27 · Mac with Apple silicon, with or without a notch · <a href="#download">How to install</a></sub>
@@ -29,6 +29,10 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 What every version brought: the **[Releases page](https://github.com/vdavid0814/notch-island-public/releases)**.
 
 ---
+
+## What's new in v0.9.7.2
+
+A small update without new features. License keys now come from notchevapp.com, and the one you have keeps working by itself.
 
 ## What's new in v0.9.7.1
 
@@ -1906,7 +1910,7 @@ No advertising, and no account in the app. What the app sends, and where:
 | Diagnostics: energy, errors, features in use and the Mac's model under a random ID; a full report after a crash or fault, which can include what you typed into search, Shelf files with their folders, the model of your headphones and your apps, and your name if you filled it in. Your account's, your Mac's and your devices' names and the song playing are left out | Sentry and Mixpanel (EU) | On by default: Settings ▸ About ▸ Send Diagnostics |
 | Bug reports and requests you write, with what you attach | Sentry (EU) and Discord | Only when you press Send |
 | Looking for a new version (and, with diagnostics on, comparison figures) | GitHub | The update check has no switch |
-| Your license key, a code made from the Mac's hardware ID and the Mac's model: when you put the key in, then once a day | Polar, who sells Notchev | Needed to use the app |
+| Your license key, a code made from the Mac's hardware ID and the Mac's model: when you put the key in, then once a day | notchevapp.com (Cloudflare) | Needed to use the app |
 | Lyrics: the song's title, artist and length | lrclib.net | Off by default |
 | Exchange rates in search | European Central Bank | Off by default |
 | Pictures in Siri's answers | Wikipedia | Only while you use Siri AI in search |
