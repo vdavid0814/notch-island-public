@@ -70,11 +70,13 @@ One look for all your widgets, pages that stay with your fingers, and lyrics fro
 - **Volume and brightness leave on time.** They stay exactly as long as you set. With the pointer on them they wait 2 seconds longer.
 - **No more stray labels.** The little gray labels that popped up under a resting pointer are gone, on the island and in Settings.
 - **Complete bug reports.** On a busy Mac, the newest hours were missing from the diagnostics of a report.
+- **Back after an update.** Notchev could stay closed after it updated itself. From this version on it makes sure that it opened again.
 - **No question out of nowhere.** A new Mac asked about Apple Music at the first launch without a reason. Now it has its turn and says why.
 
 ### Good to know
 
 - **Your setup stays as it is.** The new start is only for a Mac that never had Notchev. Your pages, widgets and settings don't change.
+- **If Notchev is gone after this update,** open it from Applications. The version before could stay closed, though the update went in.
 - **Accessibility still takes a few clicks.** On macOS 27.3 and later you add the app there by hand. Notchev opens the list and shows the steps beside it.
 - **Lyrics and the internet.** Where you show lyrics, the song's title, artist and length go to lrclib.net, videos in browsers included. Where you don't, nothing is sent.
 - **New widgets** come on a plate at 20 %. A new Battery Chart comes without the level, and a new System with graphics too.
