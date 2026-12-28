@@ -80,7 +80,7 @@ One look for all your widgets, pages that stay with your fingers, and lyrics fro
 - **Accessibility still takes a few clicks.** On macOS 27.3 and later you add the app there by hand. Notchev opens the list and shows the steps beside it.
 - **Lyrics and the internet.** Where you show lyrics, the song's title, artist and length go to lrclib.net, videos in browsers included. Where you don't, nothing is sent.
 - **New widgets** come on a plate at 20 %. A new Battery Chart comes without the level, and a new System with graphics too.
-- **Have a coupon?** There is a place for it on [notchevapp.com](https://notchevapp.com), under the price.
+- **Have a coupon?** It goes in on the payment page, at Add promotion code.
 
 ## What's new in v0.9.7.2
 
