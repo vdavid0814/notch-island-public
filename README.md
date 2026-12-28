@@ -20,7 +20,7 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 </p>
 
 <h2 align="center">
-  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.7.2 (.dmg)</a>
+  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.8 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Opens with the license key from your purchase · macOS 27 · Mac with Apple silicon, with or without a notch · <a href="#download">How to install</a></sub>
@@ -29,6 +29,56 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 What every version brought: the **[Releases page](https://github.com/vdavid0814/notch-island-public/releases)**.
 
 ---
+
+## What's new in v0.9.8
+
+One look for all your widgets, pages that stay with your fingers, and lyrics from the moment you add them.
+
+### The biggest changes
+
+- **One look for all widgets.** Pick a background, a color and an opacity for one widget in Customize Look, then click **Apply to All Widgets**: every widget on every page has it. What you set stays as you set it. Changing the island's look no longer changes colors by itself.
+- **Pages stay with your fingers.** Swipe with two fingers and the page moves exactly as they do, also when they rest halfway or draw an arc. It turns a little earlier, and a quick flick is enough.
+- **Lyrics right away.** Add the Lyrics widget, or switch lyrics on in Now Playing, and the words are there. There is no switch to turn on first, and songs playing in a browser are included.
+- **System as bars or dials.** Processor, graphics and memory are always bars, or dials if you switch **Dials** on. What you arrange in Customize is kept for each of the two.
+- **All permissions in one go.** Settings ▸ About ▸ Permissions ▸ **Allow Everything** brings up each one that is missing, opens System Settings at the right list and shows on a card beside it what to click. The next one follows by itself.
+
+### Features
+
+- **Notch Background.** Blur or color what is behind the whole notch, as for a widget. It is in Customize Look, in Customize and in General.
+- **All of a widget's settings at once.** In Customize Look they fit under the preview, with nothing to scroll. A color's mixer opens out of its Mix button and leaves the elements in view.
+- **Lyrics on Wi-Fi only.** A switch in the Lyrics widget's settings, off at first. It looks for no lyrics over mobile data or a phone's hotspot; the ones already on your Mac still show.
+- **Liquid Glass sliders** in Settings and Customize Look.
+- **Only what you use.** A feature that is switched off in Settings shows only its switch. Its picture and options come back when you turn it on.
+- **A new first opening.** On a new Mac, a full-screen welcome goes through every permission: what it is for in one line, a short film of where to click, and an arrow at the right button. You can turn down any of them, or finish later. At the end you choose whether to help with diagnostics: not at all, the usual ones or detailed ones.
+- **A finished start.** A new Mac begins with music, lyrics, a timer, screen recording and the chip's temperature on Home, and with a Battery and a System page.
+- **Into Applications.** Opened from the disk image, Notchev shows how to drag it into Applications first. If it is already there, it opens that one.
+- **The key in one click.** Paste puts your license key in and activates it.
+
+### Performance
+
+- **Always ready.** The panel opens at once after a launch and after hours of rest, and nothing on it loads again. Every page is there for the first swipe. Opened again while it closes, it turns round where it is.
+- **Sliders keep up.** They stay under the pointer however fast you drag, and the number beside them follows at every step.
+- **Send takes no time.** Report a Bug and Request a Feature close at once, and what you wrote goes by itself. Without a connection it waits and goes later.
+- **Fewer reports.** With diagnostics on, a full report goes only when something really broke, not after a force quit or at every launch without Accessibility.
+
+### Fixes
+
+- **Backgrounds stay as you set them.** Changing the island's look or a widget's background could change colors and opacity. The notice about it is gone, too.
+- **System stays inside its widget.** After a switch, its parts could run out of the widget or over one another.
+- **The graph's names.** System's graph keeps its CPU, GPU and RAM names whatever time it covers.
+- **Pages no longer jump back** when your fingers rest or move in an arc.
+- **Volume and brightness leave on time.** They stay exactly as long as you set. With the pointer on them they wait 2 seconds longer.
+- **No more stray labels.** The little gray labels that popped up under a resting pointer are gone, on the island and in Settings.
+- **Complete bug reports.** On a busy Mac, the newest hours were missing from the diagnostics of a report.
+- **No question out of nowhere.** A new Mac asked about Apple Music at the first launch without a reason. Now it has its turn and says why.
+
+### Good to know
+
+- **Your setup stays as it is.** The new start is only for a Mac that never had Notchev. Your pages, widgets and settings don't change.
+- **Accessibility still takes a few clicks.** On macOS 27.3 and later you add the app there by hand. Notchev opens the list and shows the steps beside it.
+- **Lyrics and the internet.** Where you show lyrics, the song's title, artist and length go to lrclib.net, videos in browsers included. Where you don't, nothing is sent.
+- **New widgets** come on a plate at 20 %. A new Battery Chart comes without the level, and a new System with graphics too.
+- **Have a coupon?** There is a place for it on [notchevapp.com](https://notchevapp.com), under the price.
 
 ## What's new in v0.9.7.2
 
@@ -1848,14 +1898,16 @@ Every click with pictures: [notchevapp.com/start](https://notchevapp.com/start)
    Security**, scroll down and click **Open Anyway** next to Notchev, and
    confirm. This is needed only once.
 5. Paste the license key from your purchase and click **Activate**.
-6. As it starts for the first time, it asks for what its features need, one after
-   another: **System Audio Recording** (the music bars), **Calendars** (coming events),
-   **Input Monitoring** and **Accessibility** (⌘Space, and the volume and brightness
-   keys). Allow the ones you want. On macOS 27.3 and later, Accessibility is a list called
+6. As it starts for the first time, a full-screen welcome goes through what its features
+   need, one after another, and shows where to click: **System Audio Recording** (the music
+   bars), **Calendars** (coming events), **Input Monitoring** and **Accessibility** (⌘Space,
+   and the volume and brightness keys) and a few more. Allow the ones you want, skip the
+   others. On macOS 27.3 and later, Accessibility is a list called
    **System & App Protection Override** where every app is added by hand; Notchev
    opens it and shows the steps beside it. **Automation** for Music or Spotify is asked
-   for once you play something. Settings ▸ About ▸ Permissions shows each one, what it
-   turns on and where its switch is.
+   for once you play something. At the end you choose whether to send diagnostics.
+   Settings ▸ About ▸ Permissions shows each permission, what it turns on and where its
+   switch is.
 7. Later versions install themselves from Settings ▸ About ▸ **Update Now**, keeping
    your settings and permissions.
 
@@ -1907,11 +1959,11 @@ No advertising, and no account in the app. What the app sends, and where:
 
 | What | Where | Turning it off |
 |---|---|---|
-| Diagnostics: energy, errors, features in use and the Mac's model under a random ID; a full report after a crash or fault, which can include what you typed into search, Shelf files with their folders, the model of your headphones and your apps, and your name if you filled it in. Your account's, your Mac's and your devices' names and the song playing are left out | Sentry and Mixpanel (EU) | On by default: Settings ▸ About ▸ Send Diagnostics |
+| Diagnostics: energy, errors, features in use and the Mac's model under a random ID; a full report after a crash or fault, which can include what you typed into search, Shelf files with their folders, the model of your headphones and your apps, and your name if you filled it in. Your account's, your Mac's and your devices' names and the song playing are left out | Sentry and Mixpanel (EU) | On unless you say no, at the first opening or in Settings ▸ About ▸ Send Diagnostics |
 | Bug reports and requests you write, with what you attach | Sentry (EU) and Discord | Only when you press Send |
 | Looking for a new version (and, with diagnostics on, comparison figures) | GitHub | The update check has no switch |
 | Your license key, a code made from the Mac's hardware ID and the Mac's model: when you put the key in, then once a day | notchevapp.com (Cloudflare) | Needed to use the app |
-| Lyrics: the song's title, artist and length | lrclib.net | Off by default |
+| Lyrics: the title, artist and length of a song, or of a video in a browser | lrclib.net | Only where you show lyrics |
 | Exchange rates in search | European Central Bank | Off by default |
 | Pictures in Siri's answers | Wikipedia | Only while you use Siri AI in search |
 | A Spotify cover macOS doesn't hand over | Spotify's servers | With Now Playing |
