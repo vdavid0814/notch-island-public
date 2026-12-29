@@ -3,8 +3,8 @@
 Turns the MacBook notch into a Dynamic-Island-style surface made of Liquid Glass.
 Rest the pointer on the notch and it grows into a panel; music, timers, battery
 events, volume/brightness and dropped files live there the rest of the time.
-On a screen without a notch, such as a monitor or a MacBook Air M1, it comes out
-of the top of the screen instead.
+On a screen without a notch, such as a monitor or a MacBook Air M1, it is a capsule
+that floats under the top edge instead, or only a faint line.
 
 Notchev was called NotchIsland until version 0.9.7. It is the same app: updating keeps your settings and permissions.
 
@@ -20,7 +20,7 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 </p>
 
 <h2 align="center">
-  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.8 (.dmg)</a>
+  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.8.1 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Opens with the license key from your purchase · macOS 27 · Mac with Apple silicon, with or without a notch · <a href="#download">How to install</a></sub>
@@ -29,6 +29,44 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 What every version brought: the **[Releases page](https://github.com/vdavid0814/notch-island-public/releases)**.
 
 ---
+
+## What's new in v0.9.8.1
+
+No notch? On a MacBook without one and on a monitor, Notchev is now a capsule that floats under the edge of the screen and springs open.
+
+### The biggest changes
+
+- **A capsule where there is no notch.** On a monitor and on MacBooks without a notch (the 13-inch Air and Pro with M1 or M2, the MacBook Neo), the island is a capsule of its own. Point at it and it springs open; as it closes it hops back into place.
+- **All the notch can do.** Music, timers, meetings, volume and brightness, your AI agents, the shelf and search are all there, as they are at a notch.
+- **Capsule or line.** Prefer less? Choose the faint line that was there before. It shows nothing while the island is closed.
+- **Close the MacBook and it moves.** With the lid closed the island is on your monitor, also when you set it to the MacBook.
+- **Clear, Fade or Black.** With Clear the closed capsule is see-through too, with the blur and color you set for the background. With Fade it is black and fades when open. With Black it is all black.
+- **A new welcome.** The first opening has a warm new look, and it comes back after a reinstall if permissions are missing.
+- **Fewer Allow cards.** What T3 Code allows by itself no longer asks you at the notch.
+
+### Features
+
+- **Your size.** Set the capsule's width, height and distance from the top in Settings ▸ General ▸ **Closed Island**, or **On the Monitor** if your MacBook has a notch.
+- **The line's own settings.** Its visibility, length and thickness are in the same place. What needs room beside a notch is gray in Settings while you use it, with a button that takes you to the capsule.
+- **Out of the way of full-screen apps.** The closed capsule hides over an app in full screen, so it covers nothing of it. Point at the top edge to bring it back. Notices still come. **Hide over full-screen apps** switches this off.
+- **Asked at the start.** On a Mac without a notch, the first opening asks whether you want the capsule or the line, and shows each at the top of the screen as you pick.
+- **Pictures of your own island.** Without a notch, every picture in Settings shows the capsule or the line, and the words say it that way.
+
+### Fixes
+
+- **"Notchev Not Opened" again and again.** After deleting Notchev and downloading it again, macOS's warning could keep coming back while an AI agent such as Claude Code was working, until the app was allowed. Now it comes once.
+- **Allow cards with nothing to allow.** T3 Code's agents put up a card for things T3 Code had already allowed (full access, or allowed for the whole session), and it stood there until the command was done. Now a card comes only when T3 Code really asks you.
+- **The setup screen after a reinstall.** Downloaded again and put in by hand, Notchev shows it for the permissions that are missing. Your settings and widgets stay.
+- **Openings stay whole.** Now and then the island's content was cut off while it opened. Now it grows with it every time.
+- **Quick with the pointer.** Flicked to the notch or off it, the pointer was sometimes missed: the island opened late, or stayed open until you went back to it. Now it opens and closes right away.
+- **Every click is felt.** When you opened and closed the island quickly, the trackpad often left out the click for one of them. Now you feel each one.
+
+### Good to know
+
+- **A MacBook with a notch stays as it is.** The capsule is only for screens without one.
+- **Used to the line?** After this update you see the capsule. Choose **Line** in Settings ▸ General to have the line back.
+- **Displays** is in Settings ▸ General only while a monitor is plugged in.
+- **Codex in T3 Code** is answered in T3 Code. Its card in the notch takes you there.
 
 ## What's new in v0.9.8
 
