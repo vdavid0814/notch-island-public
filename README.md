@@ -20,7 +20,7 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 </p>
 
 <h2 align="center">
-  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.8.1 (.dmg)</a>
+  <a href="https://notchevapp.com">Buy Notchev</a> &nbsp;·&nbsp; <a href="https://github.com/vdavid0814/notch-island-public/releases/latest/download/Notchev.dmg">⬇&nbsp;Download Notchev v0.9.9 (.dmg)</a>
 </h2>
 <p align="center">
   <sub>Opens with the license key from your purchase · macOS 27 · Mac with Apple silicon, with or without a notch · <a href="#download">How to install</a></sub>
@@ -29,6 +29,67 @@ Notchev was called NotchIsland until version 0.9.7. It is the same app: updating
 What every version brought: the **[Releases page](https://github.com/vdavid0814/notch-island-public/releases)**.
 
 ---
+
+## What's new in v0.9.9
+
+A new shelf for files, screenshots and copied text, clearer questions from your agents, and a lighter app.
+
+### The biggest changes
+
+- **A new shelf, as large as you need.** Files lie on the same glass as your widgets, and pictures are much larger and keep their shape. The button in the shelf's top left corner grows it over the screen, with every file on it.
+- **Screenshots on the shelf.** Each one you take lies there too, ready to drag. macOS saves it as always.
+- **Agents ask clearly.** When one needs your OK, the large line says what for ("Build the app and run its tests", "Edit forecast.ts"), and the line under it who asks. The whole command or change stays below.
+- **Pick several at once.** Draw a box around files, as in Finder. Then copy, AirDrop or share them together.
+- **Lighter on the battery.** Opening and closing the island takes 45% less energy than before this work. It looks and moves the same.
+- **Copied text waits too.** The last 20 texts you copied lie on the shelf for a day.
+- **About 300 fixes.** The ones you may have met are below.
+
+### Features
+
+- **Over the whole screen.** Click the button in the shelf's corner to see every file at once. Click beside the shelf to go back. Drag over it and it stays large; slip off for a moment and it waits.
+- **Copied text as paper.** Each text you copy lies there as a sheet with its beginning on it. Click it to read it all and pick a passage, or drag it out. Choose for how long in Settings ▸ Live Activities ▸ Shelf: an hour, a day or not at all.
+- **Screenshots, for as long as you like.** The shelf shows them for an hour, a day or a week. After that it can also move the file to the Trash or delete it, if you choose so. One you moved, renamed, changed or tagged is always kept.
+- **Draw a box.** Start on any free spot of the shelf. ⌘-click adds one more file, and a click elsewhere lets them all go.
+- **Copy All.** One button copies everything on the shelf, files and texts together. Pick a few first, and it copies just those.
+- **Films and sounds.** Click a film on the shelf to play or stop it, and drag its line: the picture follows. Closing the island pauses it.
+- **Volume without taps.** The trackpad taps at each step as you change the volume or the brightness in the notch. Turn off just that with **Haptic feedback** in Settings ▸ Live Activities ▸ Volume and Brightness.
+- **Into the notch.** As the island closes, a soft black comes out of the notch and the glass melts into it. It opens the same way.
+
+### Performance
+
+Measured on a MacBook Air M5, the builds before and after this work in turn:
+
+- **Opening and closing: 45% less energy**, and **48% less** for turning a page.
+- **Music beside the notch: 71% less power.** A lyric line under the notch takes a little over a third of what it did.
+- **Settings left open** costs next to nothing while you only look at it, and typing in Siri takes about a third less.
+- **Films and games.** With the island closed, whatever moves on your screen costs hardly more than without Notchev.
+- **Smooth on a busy Mac.** The icons beside the notch now move with the rest as it opens and closes, even while the Mac works hard.
+- **Less memory.** After a look around Settings, about 10 MB less stays in use.
+
+### Fixes
+
+- **Settings stay as you set them.** "Videos and browsers" turned off in Music stays off after a restart, a saved style that lacks one of your pages keeps your island too, and a size of its own for the shelf no longer moves Home's widgets.
+- **Nothing on the shelf is lost.** One damaged file no longer empties the whole shelf, and screenshots dragged in one after the other all arrive.
+- **Every copy is kept.** All you copy after a break is in Clipboard, not only the last.
+- **The capsule opens at the edge.** Throw the pointer to the top edge, and it opens.
+- **The island stays open** as it gets smaller under the pointer, and what you open from the large shelf is in front of it.
+- **Siri.** Return opens an app or file with a long name instead of asking Siri. Numbers such as 1.234,56 are read as on your Mac, and Return after Empty Trash empties the Trash.
+- **Music and videos.** The line and times follow videos and podcasts at any speed, Repeat One starts the line and lyrics again, and a title with several dashes keeps the song's name.
+- **Sound Output** names the new device at once.
+- **Notices.** A loose charger cable no longer opens the notch twice, and a timer that ends on a locked Mac is told when you are back.
+- **Agents that ended** no longer stay at work beside the notch, and you are told one is done while another's question waits.
+- **Calendar** events show up as soon as you allow them, and headphones of other makers are no longer taken for AirPods.
+- **It says why.** An update that can't be installed, or a window that can't be anchored, now tells you the reason.
+- **Private reports.** They no longer name your displays, AirPods or other computers, nor carry the beginning of texts dropped on the shelf.
+- **Fans go back.** macOS has them again, also with the last fan widget taken off.
+
+### Good to know
+
+- **macOS may ask once.** To see new screenshots, Notchev looks into the folder they are saved in, usually the Desktop. Click Allow.
+- **Rather without them?** Turn off **Add screenshots** in Settings ▸ Live Activities ▸ Shelf. macOS saves them as before.
+- **Passwords stay away.** What a password manager copies never comes to the shelf. Set **Keep copied text** to Off, and no text does.
+- **Scroll up and down.** A full shelf now scrolls down, row by row. A sideways swipe always goes to the next page.
+- **First pick, then open.** With several files picked, a click leaves just that one picked. The next click opens it.
 
 ## What's new in v0.9.8.1
 
